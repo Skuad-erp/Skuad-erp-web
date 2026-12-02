@@ -1,0 +1,14 @@
+// import.meta.env 타입 — Vite 기본 타입(vite/client)은 tsconfig.app.json의 types에서 이미 불러옴
+
+// 선언하지 않은 이름(오타 등)으로 import.meta.env를 읽으면 타입 오류로 만든다
+interface ViteTypeOptions {
+    strictImportMetaEnv: unknown
+}
+
+interface ImportMetaEnv {
+    readonly VITE_API_BASE_URL: string
+}
+
+interface ImportMeta {
+    readonly env: ImportMetaEnv
+}
