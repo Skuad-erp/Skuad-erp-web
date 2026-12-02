@@ -1,1 +1,89 @@
 @import "tailwindcss";
+
+@theme {
+    /* Tailwind 기본 색을 모두 지움 — Figma 규칙: 색 스타일 13개 + 흰색 · dim 45%만 */
+    --color-*: initial;
+
+    /* 흰색 — Figma 디자인 시스템 규칙에 있는 색(표 · 카드 · 입력칸 바탕, 주색 위 글자) */
+    --color-white: #FFFFFF;
+
+    /* 색 스타일 13개 — Figma color/ 이름 그대로 */
+
+    /* 주색 · 버튼 · 선택 */
+    --color-primary: #1F3A5F;
+    /* 본문 글자 */
+    --color-text: #1E2329;
+    /* 보조 글자 */
+    --color-text-secondary: #5B6470;
+    /* 안내 · placeholder */
+    --color-text-hint: #687079;
+    /* 구분선 */
+    --color-divider: #E3E6EA;
+    /* 입력칸 테두리 */
+    --color-border-input: #8A929C;
+    /* 주색 위 보조 글자 */
+    --color-on-primary-secondary: #D6DEE8;
+    /* 부족(안전재고 미만) */
+    --color-warning: #9A5B00;
+    /* 없음 · 거절 · 에러 */
+    --color-danger: #B42318;
+    /* 활성 · 완료 */
+    --color-success: #1A7F37;
+    /* 표 머리 · 사이드바 */
+    --color-surface-subtle: #F6F7F9;
+    /* 읽기 전용 입력 */
+    --color-surface-readonly: #F3F5F7;
+    /* 사이드바 선택 */
+    --color-nav-selected: #E4EAF1;
+
+    /* 글꼴 — Pretendard (불러오기는 main.tsx) */
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+
+    /* 글자 스타일 10개 — Figma web/ 이름 그대로. 행간은 Figma Auto = CSS normal(label만 16px) */
+    --text-number: 28px;
+    --text-number--line-height: normal;
+    --text-number--font-weight: 600;
+
+    --text-title: 24px;
+    --text-title--line-height: normal;
+    --text-title--font-weight: 600;
+
+    --text-heading: 18px;
+    --text-heading--line-height: normal;
+    --text-heading--font-weight: 600;
+
+    --text-status: 16px;
+    --text-status--line-height: normal;
+    --text-status--font-weight: 600;
+
+    --text-logo: 16px;
+    --text-logo--line-height: normal;
+    --text-logo--font-weight: 700;
+
+    --text-body-strong: 14px;
+    --text-body-strong--line-height: normal;
+    --text-body-strong--font-weight: 600;
+
+    --text-body: 14px;
+    --text-body--line-height: normal;
+    --text-body--font-weight: 400;
+
+    --text-caption-strong: 13px;
+    --text-caption-strong--line-height: normal;
+    --text-caption-strong--font-weight: 500;
+
+    --text-caption: 13px;
+    --text-caption--line-height: normal;
+    --text-caption--font-weight: 400;
+
+    --text-label: 12px;
+    --text-label--line-height: 16px;
+    --text-label--font-weight: 400;
+}
+
+/* 기본 글자색 — 지정하지 않으면 브라우저 기본 검정(#000)이 나오는데, 토큰이 아님 */
+@layer base {
+    body {
+        color: var(--color-text);
+    }
+}
