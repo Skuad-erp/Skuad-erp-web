@@ -8,8 +8,8 @@ React 19 · TypeScript 6 · Vite 8 · React Router 8 · TanStack Query 5 · Tail
 ## 실행
 ```bash
 npm install
-# .env.local 에 VITE_API_BASE_URL=<Gateway 주소>
-npm run dev   # http://localhost:5173
+cp .env.example .env.local   # Windows PowerShell: Copy-Item .env.example .env.local
+npm run dev                  # http://localhost:5173
 ```
 
 ## 명령어
