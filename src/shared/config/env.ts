@@ -1,0 +1,18 @@
+// 환경 변수를 읽는 곳은 이 파일 한 곳뿐이다.
+// 다른 파일은 import.meta.env를 직접 읽지 않고 여기의 env를 가져다 쓴다.
+
+// vite-env.d.ts의 타입(string)은 약속일 뿐이라, 실제로 값이 들어왔는지 실행할 때 확인한다.
+// 비어 있으면 앱 시작 때 바로 멈춰서, 엉뚱한 주소로 요청이 나가기 전에 원인을 알려 준다.
+function required(name: string, value: string | undefined): string {
+    if (!value) {
+        throw new Error(
+            `환경 변수 ${name} 값이 비어 있습니다. .env.example을 복사해 .env.local을 만들어 주세요.`,
+        )
+    }
+    return value
+}
+
+export const env = {
+    // API Gateway 주소 — 예: http://localhost:8080 (끝 / 와 /api 없음)
+    apiBaseUrl: required('VITE_API_BASE_URL', import.meta.env.VITE_API_BASE_URL),
+} as const
