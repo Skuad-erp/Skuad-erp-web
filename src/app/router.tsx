@@ -21,15 +21,17 @@ import { ItemsPage } from '@/pages/items'
 import { WarehousesPage } from '@/pages/warehouses'
 import { VendorsPage } from '@/pages/vendors'
 import { NotFoundPage } from '@/pages/errors'
+import { AppLayout } from './layout'
 
 export const router = createBrowserRouter([
     // 사이드바 없는 화면
     { path: '/login', element: <LoginPage /> },
     { path: '/password/change', element: <PasswordChangePage /> },
 
-    // 사이드바 있는 화면 — element 자리에 AppLayout이 들어감(#4). 비워 두면 자식 화면이 그대로 그려짐
+    // 사이드바 있는 화면
     {
         path: '/',
+        element: <AppLayout />,
         children: [
             { index: true, element: <HomeRedirect /> },
 
