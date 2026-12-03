@@ -80,7 +80,6 @@
     --text-label--line-height: 16px;
     --text-label--font-weight: 400;
 
-
     /* Figma 글자 스타일 밖 — CM-01 · 02 오류 숫자(18:2239, 64px Regular). 스타일 없이 쓰인 글자가 이것 하나라 여기에만 이름을 붙여 둠 */
     --text-error-code: 64px;
     --text-error-code--line-height: normal;
