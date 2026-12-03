@@ -1,4 +1,90 @@
-// AU-01 로그인 — 빈 화면
+// AU-01 로그인 — 화면 명세 AU-01 · Figma 18:294(기본) · 39:4532(로그인 실패) · 103:2(정지 계정)
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Navigate, useLocation, type Location } from 'react-router'
+import { ApiError, useLogin } from '@/shared/api'
+import { useAuthStore } from '@/shared/auth'
+import { HOME_BY_ROLE, loginSchema, type LoginForm } from '@/shared/lib'
+import { Button, TextField } from '@/shared/ui'
+
+// 서버 message가 비었을 때만 쓰는 문구(화면 명세 AU-01)
+const SUSPENDED_FALLBACK = '비활성 계정입니다. 관리자에게 문의'
+
 export function LoginPage() {
-    return <h1 className="text-title">로그인</h1>
+    const user = useAuthStore((s) => s.user)
+    const location = useLocation() // 훅이라 아래 if (user) return보다 위에
+    const login = useLogin()
+    const { register, handleSubmit, setError, formState: { errors } } = useForm<LoginForm>({
+        resolver: zodResolver(loginSchema),
+        defaultValues: { employeeNumber: '', password: '' },
+    })
+
+    // 로그인 성공(useLogin이 user를 채움)과 '이미 로그인한 채로 들어옴'을 같은 규칙으로 — Figma 메모 2
+    if (user) {
+        // RequireAuth가 담아 보낸 원래 주소. /login을 직접 열었으면 없음
+        // (React Router 8의 state 타입이 any라 오타를 잡으려고 타입을 붙임 — state는 URL에 없어 우리 코드만 넣음)
+        const from = (location.state as { from?: Location } | null)?.from
+        // PENDING은 원래 주소와 상관없이 강제 변경 화면(변경 뒤에는 AU-02가 권한별 첫 화면으로)
+        const to = user.status === 'PENDING' ? '/password/change' : (from ?? HOME_BY_ROLE[user.role])
+        return <Navigate to={to} replace />
+    }
+
+    const onSubmit = handleSubmit((values) => {
+        login.mutate(values, {
+            onError: (error) => {
+                if (!(error instanceof ApiError)) return
+                if (error.code === 'AUTH_LOGIN_FAILED') {
+                    // 어느 쪽이 틀렸는지 알리지 않음 — 비밀번호 칸 아래 한 줄 + 빨간 테두리
+                    setError('password', { message: error.message })
+                } else if (error.code === 'VALIDATION_ERROR') {
+                    // 서버 details = { 요청 필드 이름: 메시지 } — 칸 이름이 같아서 그대로 붙임
+                    const details = error.details as Partial<Record<keyof LoginForm, string>> | undefined
+                    if (details?.employeeNumber) setError('employeeNumber', { message: details.employeeNumber })
+                    if (details?.password) setError('password', { message: details.password })
+                }
+                // 403 정지는 아래에서 login.error로 그림. 5xx · 응답 없음 토스트는 Toast를 만드는 PR 2에서
+            },
+        })
+    })
+
+    const suspendedMessage =
+        login.error instanceof ApiError && login.error.code === 'AUTH_ACCOUNT_SUSPENDED'
+            ? login.error.message || SUSPENDED_FALLBACK
+            : null
+
+    return (
+        <main className="flex min-h-screen items-center justify-center bg-white">
+            <div className="w-90">
+                <p className="text-logo text-primary">SKUad</p>
+                <h1 className="mt-3 text-title text-text">로그인</h1>
+
+                <form onSubmit={(e) => { login.reset(); void onSubmit(e) }} className="mt-8 flex flex-col gap-4">
+                    <TextField
+                        label="사번"
+                        placeholder="예: HQ001"
+                        autoComplete="username"
+                        error={errors.employeeNumber?.message}
+                        {...register('employeeNumber')}
+                    />
+                    <TextField
+                        label="비밀번호"
+                        type="password"
+                        placeholder="비밀번호"
+                        autoComplete="current-password"
+                        error={errors.password?.message}
+                        {...register('password')}
+                    />
+                    <Button type="submit" pending={login.isPending} className="mt-3 w-full">
+                        로그인
+                    </Button>
+                </form>
+
+                {/* 정지 — 계정 상태 안내라 칸 테두리는 그대로, 버튼 아래(Figma 103:2) */}
+                {suspendedMessage && <p role="alert" className="mt-2 text-caption text-danger">{suspendedMessage}</p>}
+
+                <hr className="mt-7 border-divider" />
+                <p className="mt-4 text-caption text-text-secondary">비밀번호를 잊었다면 관리자에게 초기화를 요청하세요.</p>
+            </div>
+        </main>
+    )
 }
