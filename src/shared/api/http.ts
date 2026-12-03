@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { env } from '@/shared/config'
-import { tokenStore } from '@/shared/auth'
+import { tokenStore, useAuthStore } from '@/shared/auth'
+import type { AuthResult } from './auth' // 타입만 — 실행 때는 auth.ts를 불러오지 않아 순환 import가 아님
 
 // 서버 공통 응답 형식 (User/Auth 상세 명세 '공통 응답')
 type ApiEnvelope<T> = {
@@ -64,12 +65,77 @@ http.interceptors.request.use((config) => {
     return config
 })
 
+// 401로 한 번 다시 보낸 요청 표시 — 또 401이면 재발급을 되풀이하지 않음
+declare module 'axios' {
+    interface InternalAxiosRequestConfig {
+        _retried?: boolean
+    }
+}
+
+// 로그인 · 재발급은 Access 없이 부르는 공개 API — 401이 와도 자동 재발급하지 않음(명세)
+const PUBLIC_AUTH = ['/api/auth/login', '/api/auth/refresh']
+
+// 세션이 이미 끝나 재발급할 수 없을 때 원래 요청을 실패시키는 오류(화면 이동은 RequireAuth가 함)
+const sessionGone = () =>
+    new ApiError(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
+
+// 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지)
+async function reissueTokens(): Promise<void> {
+    const run = async () => {
+        const generation = tokenStore.getGeneration()
+        // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
+        const refreshToken = tokenStore.getRefresh()
+        if (!refreshToken) {
+            // 저장소가 비었음 = 이 탭이나 다른 탭에서 로그아웃. 이 탭이 아직 로그인 중이면 함께 로그아웃(문구 없음)
+            if (useAuthStore.getState().user) useAuthStore.getState().endSession({ reason: 'logout' })
+            throw sessionGone()
+        }
+        try {
+            const { data } = await http.post<AuthResult>('/api/auth/refresh', { refreshToken })
+            // 그사이 이 탭에서 로그아웃함 — 늦게 온 응답으로 로그인을 되살리지 않음(AU-03)
+            if (generation !== tokenStore.getGeneration()) throw sessionGone()
+            tokenStore.save(data)
+            useAuthStore.getState().setUser(data.user) // 권한 · 상태가 바뀌었을 수 있어 user도 새 값으로
+        } catch (error) {
+            // 그사이 세션이 이미 끝났으면(로그아웃 등) 그 이유를 덮어쓰지 않음
+            if (generation === tokenStore.getGeneration() && error instanceof ApiError) {
+                const { endSession } = useAuthStore.getState()
+                if (error.status === 401) endSession({ reason: 'expired', message: error.message })
+                else if (error.code === 'AUTH_ACCOUNT_SUSPENDED') endSession({ reason: 'suspended', message: error.message })
+            }
+            throw error // 응답 없음 · 5xx는 로그인 유지 — 원래 요청만 실패(CM-10 · CM-08)
+        }
+    }
+    // 탭 사이에서도 한 번에 하나(Refresh는 한 번만 쓸 수 있음). Web Locks가 없는 http://IP 접속이면 잠금 없이
+    await (navigator.locks ? navigator.locks.request('skuad-token-reissue', run) : run())
+}
+
+// 동시에 난 401들이 함께 기다리는 재발급 하나
+let refreshing: Promise<void> | null = null
+
 http.interceptors.response.use(
     (response) => {
         // { success, data, error }를 벗겨 data만 남긴다 → 부르는 쪽은 res.data가 곧 업무 데이터
         response.data = (response.data as ApiEnvelope<unknown>).data
         return response
     },
-    // 3단계에서 401 재발급 · 403 정지 · 403 비밀번호 변경 처리를 이 앞에 추가
-    (error: unknown) => Promise.reject(toApiError(error)),
+    async (error: unknown) => {
+        // 401 → 재발급 한 번 뒤 같은 요청을 다시 보냄. 공개 API와 이미 다시 보낸 요청은 제외(무한 반복 방지)
+        if (
+            axios.isAxiosError(error) &&
+            error.response?.status === 401 &&
+            error.config &&
+            !error.config._retried &&
+            !PUBLIC_AUTH.includes(error.config.url ?? '')
+        ) {
+            const { config } = error
+            config._retried = true
+            refreshing ??= reissueTokens().finally(() => {
+                refreshing = null
+            })
+            await refreshing // 재발급이 실패하면 그 오류가 원래 요청의 실패가 됨
+            return http(config) // 새 Access는 위 요청 인터셉터가 붙임
+        }
+        throw toApiError(error)
+    },
 )
