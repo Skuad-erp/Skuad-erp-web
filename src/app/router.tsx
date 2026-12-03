@@ -1,0 +1,84 @@
+// 설계 2장 라우트 표. 화면 lazy · errorElement는 다듬기 이슈, RequireAuth는 로그인 · 재발급 이슈에서 추가
+import { createBrowserRouter } from 'react-router'
+import { ADMIN_ONLY, BRANCH, HQ, HQ_MANAGERS } from '@/shared/lib'
+import { HomeRedirect, RequireRole } from './guards'
+import { LoginPage } from '@/pages/login'
+import { PasswordChangePage } from '@/pages/password-change'
+import { MyPage } from '@/pages/my-page'
+import { UsersPage } from '@/pages/users'
+import { DashboardPage } from '@/pages/dashboard'
+import { InventoryPage } from '@/pages/inventory'
+import { MovementHistoryPage } from '@/pages/movement-history'
+import { PurchaseOrderDetailPage, PurchaseOrderFormPage, PurchaseOrderListPage } from '@/pages/purchase-orders'
+import {
+    SalesOrderArrivePage,
+    SalesOrderCreatePage,
+    SalesOrderDetailPage,
+    SalesOrderListPage,
+    SalesOrderShipPage,
+} from '@/pages/sales-orders'
+import { ItemsPage } from '@/pages/items'
+import { WarehousesPage } from '@/pages/warehouses'
+import { VendorsPage } from '@/pages/vendors'
+import { NotFoundPage } from '@/pages/errors'
+
+export const router = createBrowserRouter([
+    // 사이드바 없는 화면
+    { path: '/login', element: <LoginPage /> },
+    { path: '/password/change', element: <PasswordChangePage /> },
+
+    // 사이드바 있는 화면 — element 자리에 AppLayout이 들어감(#4). 비워 두면 자식 화면이 그대로 그려짐
+    {
+        path: '/',
+        children: [
+            { index: true, element: <HomeRedirect /> },
+
+            // 전원
+            { path: 'me', element: <MyPage /> },
+            { path: 'me/password', element: <PasswordChangePage /> },
+            { path: 'inventory', element: <InventoryPage /> },
+            { path: 'inventory/history', element: <MovementHistoryPage /> },
+            { path: 'sales-orders', element: <SalesOrderListPage /> },
+            { path: 'sales-orders/:soNumber', element: <SalesOrderDetailPage /> },
+            { path: 'items', element: <ItemsPage /> },
+
+            // ADMIN
+            {
+                element: <RequireRole roles={ADMIN_ONLY} />,
+                children: [{ path: 'users', element: <UsersPage /> }],
+            },
+
+            // 본사(HQ)
+            {
+                element: <RequireRole roles={HQ} />,
+                children: [
+                    { path: 'dashboard', element: <DashboardPage /> },
+                    { path: 'purchase-orders', element: <PurchaseOrderListPage /> },
+                    { path: 'purchase-orders/new', element: <PurchaseOrderFormPage /> },
+                    { path: 'purchase-orders/:poNumber', element: <PurchaseOrderDetailPage /> },
+                    { path: 'purchase-orders/:poNumber/edit', element: <PurchaseOrderFormPage /> },
+                    { path: 'sales-orders/:soNumber/ship', element: <SalesOrderShipPage /> },
+                    { path: 'warehouses', element: <WarehousesPage /> },
+                ],
+            },
+
+            // 지점(BRANCH)
+            {
+                element: <RequireRole roles={BRANCH} />,
+                children: [
+                    { path: 'sales-orders/new', element: <SalesOrderCreatePage /> },
+                    { path: 'sales-orders/:soNumber/arrive', element: <SalesOrderArrivePage /> },
+                ],
+            },
+
+            // ADMIN · HQ_MANAGER
+            {
+                element: <RequireRole roles={HQ_MANAGERS} />,
+                children: [{ path: 'vendors', element: <VendorsPage /> }],
+            },
+
+            // 없는 주소 — 사이드바는 그대로(CM-02)
+            { path: '*', element: <NotFoundPage /> },
+        ],
+    },
+])
