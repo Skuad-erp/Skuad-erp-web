@@ -34,7 +34,7 @@ export const tokenStore = {
         localStorage.setItem(REFRESH_KEY, tokens.refreshToken)
     },
 
-    // 로그아웃 성공 · 재발급 401 · 정지 계정(403 AUTH_ACCOUNT_SUSPENDED) 때 부른다.
+    // authStore.endSession만 부른다(로그아웃 성공 · 재발급 401 · 정지 403) — 사용자 정보와 함께 지워야 해서
     clear(): void {
         accessToken = null
         localStorage.removeItem(REFRESH_KEY)
