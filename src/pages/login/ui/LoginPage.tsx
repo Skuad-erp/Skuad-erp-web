@@ -52,7 +52,7 @@ export function LoginPage() {
                 <p className="text-logo text-primary">SKUad</p>
                 <h1 className="mt-3 text-title text-text">로그인</h1>
 
-                <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">
+                <form onSubmit={(e) => { login.reset(); void onSubmit(e) }} className="mt-8 flex flex-col gap-4">
                     <TextField
                         label="사번"
                         placeholder="예: HQ001"
