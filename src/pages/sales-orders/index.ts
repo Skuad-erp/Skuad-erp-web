@@ -1,0 +1,5 @@
+export { SalesOrderListPage } from './ui/SalesOrderListPage'
+export { SalesOrderCreatePage } from './ui/SalesOrderCreatePage'
+export { SalesOrderDetailPage } from './ui/SalesOrderDetailPage'
+export { SalesOrderShipPage } from './ui/SalesOrderShipPage'
+export { SalesOrderArrivePage } from './ui/SalesOrderArrivePage'
