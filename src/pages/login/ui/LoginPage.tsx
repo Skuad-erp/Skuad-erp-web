@@ -1,7 +1,7 @@
 // AU-01 로그인 — 화면 명세 AU-01 · Figma 18:294(기본) · 39:4532(로그인 실패) · 103:2(정지 계정)
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation, type Location } from 'react-router'
 import { ApiError, useLogin } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { HOME_BY_ROLE, loginSchema, type LoginForm } from '@/shared/lib'
@@ -12,6 +12,7 @@ const SUSPENDED_FALLBACK = '비활성 계정입니다. 관리자에게 문의'
 
 export function LoginPage() {
     const user = useAuthStore((s) => s.user)
+    const location = useLocation() // 훅이라 아래 if (user) return보다 위에
     const login = useLogin()
     const { register, handleSubmit, setError, formState: { errors } } = useForm<LoginForm>({
         resolver: zodResolver(loginSchema),
@@ -20,7 +21,12 @@ export function LoginPage() {
 
     // 로그인 성공(useLogin이 user를 채움)과 '이미 로그인한 채로 들어옴'을 같은 규칙으로 — Figma 메모 2
     if (user) {
-        return <Navigate to={user.status === 'PENDING' ? '/password/change' : HOME_BY_ROLE[user.role]} replace />
+        // RequireAuth가 담아 보낸 원래 주소. /login을 직접 열었으면 없음
+        // (React Router 8의 state 타입이 any라 오타를 잡으려고 타입을 붙임 — state는 URL에 없어 우리 코드만 넣음)
+        const from = (location.state as { from?: Location } | null)?.from
+        // PENDING은 원래 주소와 상관없이 강제 변경 화면(변경 뒤에는 AU-02가 권한별 첫 화면으로)
+        const to = user.status === 'PENDING' ? '/password/change' : (from ?? HOME_BY_ROLE[user.role])
+        return <Navigate to={to} replace />
     }
 
     const onSubmit = handleSubmit((values) => {
