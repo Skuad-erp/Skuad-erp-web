@@ -1,0 +1,1 @@
+export { TenancyChip } from './TenancyChip'
