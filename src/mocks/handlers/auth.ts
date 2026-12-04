@@ -1,22 +1,28 @@
 import { http } from 'msw/http'
 import { env } from '@/shared/config'
-import { db, type MockUser } from '../db'
+import { db, sessions, type MockUser } from '../db'
 import { fail, ok } from '../respond'
 
 // axios가 baseURL(Gateway)을 붙여 보내므로 같은 절대 주소로 맞춘다(상대 경로면 5173으로 해석됨)
 const AUTH = `${env.apiBaseUrl}/api/auth`
 
+const SESSION_MS = 12 * 60 * 60_000 // 세션 12시간 — 로그인 때 정하고 재발급해도 늘지 않음(AU-02)
+
 const utf8Bytes = (v: string) => new TextEncoder().encode(v).length
 
-// 인증 결과(AU-01 · 02 · 04 공통 data). 토큰은 진짜 JWT가 아니라 목 서버만 아는 문자열
-function authResult(user: MockUser) {
-    const now = Date.now()
+// 인증 결과(AU-01 · 02 · 04 공통 data). 토큰은 진짜 JWT가 아니라 목 서버만 아는 문자열.
+// 새 Access · Refresh를 세션(sid)에 묶는다 — 이전 Refresh는 여기서 덮여 바로 무효
+function issueTokens(user: MockUser, sid: string, sessionExpiresAt: number) {
+    const accessToken = `mock-access-${crypto.randomUUID()}`
+    const refreshToken = `mock-refresh-${crypto.randomUUID()}`
+    sessions.save(sid, { employeeNumber: user.employeeNumber, refreshToken, expiresAt: sessionExpiresAt })
+    sessions.bindAccess(accessToken, sid)
     return {
         tokenType: 'Bearer',
-        accessToken: `mock-access-${crypto.randomUUID()}`,
-        accessTokenExpiresAt: new Date(now + 30 * 60_000).toISOString(), // 30분
-        refreshToken: `mock-refresh-${crypto.randomUUID()}`,
-        refreshTokenExpiresAt: new Date(now + 12 * 60 * 60_000).toISOString(), // 12시간
+        accessToken,
+        accessTokenExpiresAt: new Date(Date.now() + 30 * 60_000).toISOString(), // 30분
+        refreshToken,
+        refreshTokenExpiresAt: new Date(sessionExpiresAt).toISOString(),
         // 비밀번호는 응답에 넣지 않는다
         user: {
             employeeNumber: user.employeeNumber,
@@ -51,6 +57,35 @@ export const authHandlers = [
         if (user.status === 'SUSPENDED') {
             return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의')
         }
-        return ok(authResult(user))
+        // 로그인마다 새 세션 — 다른 기기 · 탭의 세션은 그대로
+        return ok(issueTokens(user, crypto.randomUUID(), Date.now() + SESSION_MS))
+    }),
+
+    // AU-02 재발급 — Access 없이 Refresh만 받음
+    http.post(`${AUTH}/refresh`, async ({ request }) => {
+        const body = (await request.json()) as { refreshToken?: string }
+        if (!body.refreshToken) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.')
+
+        const session = sessions.findByRefresh(body.refreshToken)
+        const user = db.users.find((u) => u.employeeNumber === session?.employeeNumber)
+        // 모르는 토큰 · 이미 교체된 토큰 · 로그아웃한 세션 · 12시간 지난 세션을 구분하지 않고 401 하나(명세)
+        if (!session || !user || session.expiresAt <= Date.now()) {
+            return fail(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
+        }
+        if (user.status === 'SUSPENDED') {
+            return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의')
+        }
+        // 같은 sid · 같은 만료 시각에 토큰만 바꿈
+        return ok(issueTokens(user, session.sid, session.expiresAt))
+    }),
+
+    // AU-03 로그아웃 — 본인 Access 필요(PENDING도 가능), 본문 없음. 이 세션만 지움
+    http.post(`${AUTH}/logout`, ({ request }) => {
+        const accessToken = request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
+        const sid = sessions.sidOfAccess(accessToken)
+        // Gateway 흉내. 화면은 이 401을 '로그아웃됨'으로 보지 않고 재발급 뒤 다시 요청(AU-03)
+        if (!sid) return fail(401, 'AUTH_ACCESS_TOKEN_INVALID', '인증이 필요합니다. 다시 로그인해 주세요.')
+        sessions.remove(sid)
+        return ok(null)
     }),
 ]

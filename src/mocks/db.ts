@@ -1,4 +1,4 @@
-// 목 서버의 메모리 데이터 — 새로고침하면 처음 값으로 돌아간다(서버 DB가 아님)
+// 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
 import type { AuthUser } from '@/shared/auth'
 import { HQ, type Role } from '@/shared/lib'
 
@@ -46,4 +46,51 @@ export const db = {
         makeUser('BR006', '김현장', 'BRANCH_STAFF', 'WH-BR-001', 'PENDING'), // US-04 명세 예시의 등록 직후 사용자
         makeUser('BR007', '정지계정', 'BRANCH_STAFF', 'WH-BR-001', 'SUSPENDED'),
     ],
+}
+
+// ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
+type MockSession = { employeeNumber: string; refreshToken: string; expiresAt: number }
+
+// 사용자 목록과 달리 localStorage에 둔다 — MSW 핸들러는 페이지 안에서 돌아 새로고침하면 메모리가 비는데,
+// 그러면 앱 시작 재발급이 늘 401이라 '새로고침해도 로그인 유지'를 시험할 수 없음. 개발 전용
+const SESSIONS_KEY = 'skuad.mock.sessions'
+
+function readSessions(): Record<string, MockSession> {
+    try {
+        return JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? '{}')
+    } catch {
+        return {} // 개발자 도구에서 손으로 고쳐 깨졌으면 세션 없음으로
+    }
+}
+
+function writeSessions(all: Record<string, MockSession>) {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(all))
+}
+
+// Access 토큰 → sid. 메모리에만 — 새로고침하면 화면도 Access를 잃고(메모리 보관) 재발급으로 새로 받음
+const accessToSid = new Map<string, string>()
+
+export const sessions = {
+    // 로그인(새 sid) · 재발급(같은 sid에 새 Refresh — 이전 Refresh는 덮여서 무효)
+    save(sid: string, session: MockSession) {
+        writeSessions({ ...readSessions(), [sid]: session })
+    },
+    // 재발급: 지금 쓰는 Refresh가 아니면(교체됨 · 로그아웃) null
+    findByRefresh(refreshToken: string) {
+        const found = Object.entries(readSessions()).find(([, s]) => s.refreshToken === refreshToken)
+        return found ? { sid: found[0], ...found[1] } : null
+    },
+    remove(sid: string) {
+        const all = readSessions()
+        delete all[sid]
+        writeSessions(all)
+    },
+    bindAccess(accessToken: string, sid: string) {
+        accessToSid.set(accessToken, sid)
+    },
+    // 보호 API: 세션이 남아 있는 Access면 sid, 아니면 null(→ 401). 로그아웃하면 그 세션의 Access도 함께 무효
+    sidOfAccess(accessToken: string) {
+        const sid = accessToSid.get(accessToken)
+        return sid && readSessions()[sid] ? sid : null
+    },
 }

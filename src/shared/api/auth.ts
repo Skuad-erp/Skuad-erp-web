@@ -1,7 +1,7 @@
 // src/shared/api/auth.ts
-import { useMutation } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
-import { http } from './http'
+import { http, reissueTokens } from './http'
 
 // 칸 이름 = API 필드 이름 → 서버 details 키를 setError에 그대로 쓸 수 있음
 export type LoginBody = { employeeNumber: string; password: string }
@@ -18,6 +18,8 @@ export type AuthResult = {
 
 export const authApi = {
     login: (body: LoginBody) => http.post<AuthResult>('/api/auth/login', body).then((res) => res.data),
+    // AU-03 — 본문 없음, 성공 data null. 지금 세션만 지움(같은 계정의 다른 PC · 브라우저 로그인은 그대로)
+    logout: () => http.post<null>('/api/auth/logout').then(() => undefined),
 }
 
 export function useLogin() {
@@ -29,4 +31,46 @@ export function useLogin() {
             setUser(result.user) // 그다음 사용자
         },
     })
+}
+
+// 로그아웃이 진행 중인지 AppLayout도 알 수 있게 붙이는 이름
+const LOGOUT_KEY = ['auth', 'logout'] as const
+
+// AU-03 로그아웃 — 서버가 성공한 뒤에만 토큰 · 사용자를 지움 → RequireAuth가 /login으로(안내 · 원래 주소 없음).
+// Access가 만료됐으면 http 인터셉터가 재발급 한 번 뒤 다시 보냄. 실패 안내(토스트)는 부르는 화면이 정함
+export function useLogout() {
+    const queryClient = useQueryClient()
+    const endSession = useAuthStore((s) => s.endSession)
+    const mutation = useMutation({
+        mutationKey: LOGOUT_KEY,
+        mutationFn: authApi.logout,
+        // useMutation 옵션에 둠 — mutate()에 넘긴 콜백은 부른 화면이 사라지면 실행되지 않아서
+        onSuccess: () => endSession({ reason: 'logout' }),
+    })
+    // 요청 중이면 무시(AU-03 중복 요청). 렌더 때 값(isPending)이 아니라 부르는 순간의 값을 봄 — 실패 토스트의
+    // '다시 시도'는 옛 렌더에서 만든 함수라 isPending이 옛 값이고, 토스트는 AppLayout inert 밖이라 눌림
+    const logout = (options?: Parameters<typeof mutation.mutate>[1]) => {
+        if (queryClient.isMutating({ mutationKey: LOGOUT_KEY }) > 0) return
+        mutation.mutate(undefined, options)
+    }
+    return { logout }
+}
+
+// 로그아웃 요청 중인지 — AppLayout이 그동안 화면 전체를 잠금(AU-03 '중복 클릭과 새 업무 요청을 막고')
+export function useIsLoggingOut() {
+    return useIsMutating({ mutationKey: LOGOUT_KEY }) > 0
+}
+
+// 앱 시작 재발급 — 저장된 Refresh로 로그인을 되살린다(설계 4장 1번).
+// main.tsx가 한 번 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면 재발급이 두 번 나감.
+// Web Locks가 없는 http://IP 접속이면 같은 Refresh로 겹쳐 두 번째가 401 → 방금 로그인이 풀림)
+export async function bootstrap(): Promise<void> {
+    try {
+        // 저장된 로그인이 없으면 요청 없이 끝냄 → RequireAuth가 /login으로
+        if (tokenStore.getRefresh()) await reissueTokens()
+    } catch {
+        // 실패 처리는 reissueTokens가 이미 함 — 401 만료 · 403 정지는 endSession, 응답 없음 · 5xx는 Refresh를 지우지 않음(로그아웃 아님)
+    } finally {
+        useAuthStore.getState().finishBoot() // 성공이든 실패든 로딩을 끝내고 라우터를 그림
+    }
 }
