@@ -2,13 +2,18 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { RouterProvider } from 'react-router/dom'
+import { useAuthStore } from '@/shared/auth'
+import { FullPageLoading } from '@/shared/ui'
 import { queryClient } from './queryClient'
 import { router } from './router'
 
 export function App() {
+    // 앱 시작 재발급이 끝날 때까지 라우터 전체(/login 포함)를 기다림(12/3) —
+    // 저장된 로그인이 있을 때 로그인 폼이 잠깐 보였다 넘어가거나, 그 사이 로그인 요청이 겹치지 않게
+    const booting = useAuthStore((s) => s.booting)
     return (
         <QueryClientProvider client={queryClient}>
-            <RouterProvider router={router} />
+            {booting ? <FullPageLoading /> : <RouterProvider router={router} />}
             {/* 개발 때만 들어감 — 운영 빌드에서는 패키지가 스스로 빠짐 */}
             <ReactQueryDevtools />
         </QueryClientProvider>

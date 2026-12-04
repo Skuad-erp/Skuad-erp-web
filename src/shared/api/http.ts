@@ -79,8 +79,9 @@ const PUBLIC_AUTH = ['/api/auth/login', '/api/auth/refresh']
 const sessionGone = () =>
     new ApiError(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
 
-// 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지)
-async function reissueTokens(): Promise<void> {
+// 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지).
+// 앱 시작 재발급(auth.ts의 bootstrap)도 이 함수를 씀 — 같은 세그먼트 안에서만 쓰니 index.ts로는 내보내지 않음
+export async function reissueTokens(): Promise<void> {
     const run = async () => {
         const generation = tokenStore.getGeneration()
         // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
