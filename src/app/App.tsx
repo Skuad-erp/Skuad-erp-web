@@ -1,9 +1,9 @@
-// 앱 전체 공급자 — 설계 9장. ToastProvider는 공통 UI 이슈에서 추가
+// 앱 전체 공급자 — 설계 9장
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { RouterProvider } from 'react-router/dom'
 import { useAuthStore } from '@/shared/auth'
-import { FullPageLoading } from '@/shared/ui'
+import { FullPageLoading, ToastProvider } from '@/shared/ui'
 import { queryClient } from './queryClient'
 import { router } from './router'
 
@@ -13,7 +13,10 @@ export function App() {
     const booting = useAuthStore((s) => s.booting)
     return (
         <QueryClientProvider client={queryClient}>
-            {booting ? <FullPageLoading /> : <RouterProvider router={router} />}
+            {/* 라우터 바깥 — 화면을 옮겨도 토스트가 남음(예: 등록 뒤 상세로 이동, 로그인 화면에서도 씀) */}
+            <ToastProvider>
+                {booting ? <FullPageLoading /> : <RouterProvider router={router} />}
+            </ToastProvider>
             {/* 개발 때만 들어감 — 운영 빌드에서는 패키지가 스스로 빠짐 */}
             <ReactQueryDevtools />
         </QueryClientProvider>
