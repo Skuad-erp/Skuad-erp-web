@@ -1,5 +1,5 @@
 // src/shared/api/auth.ts
-import { useIsMutating, useMutation } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
 import { http, reissueTokens } from './http'
 
@@ -39,13 +39,21 @@ const LOGOUT_KEY = ['auth', 'logout'] as const
 // AU-03 로그아웃 — 서버가 성공한 뒤에만 토큰 · 사용자를 지움 → RequireAuth가 /login으로(안내 · 원래 주소 없음).
 // Access가 만료됐으면 http 인터셉터가 재발급 한 번 뒤 다시 보냄. 실패 안내(토스트)는 부르는 화면이 정함
 export function useLogout() {
+    const queryClient = useQueryClient()
     const endSession = useAuthStore((s) => s.endSession)
-    return useMutation({
+    const mutation = useMutation({
         mutationKey: LOGOUT_KEY,
         mutationFn: authApi.logout,
         // useMutation 옵션에 둠 — mutate()에 넘긴 콜백은 부른 화면이 사라지면 실행되지 않아서
         onSuccess: () => endSession({ reason: 'logout' }),
     })
+    // 요청 중이면 무시(AU-03 중복 요청). 렌더 때 값(isPending)이 아니라 부르는 순간의 값을 봄 — 실패 토스트의
+    // '다시 시도'는 옛 렌더에서 만든 함수라 isPending이 옛 값이고, 토스트는 AppLayout inert 밖이라 눌림
+    const logout = (options?: Parameters<typeof mutation.mutate>[1]) => {
+        if (queryClient.isMutating({ mutationKey: LOGOUT_KEY }) > 0) return
+        mutation.mutate(undefined, options)
+    }
+    return { logout }
 }
 
 // 로그아웃 요청 중인지 — AppLayout이 그동안 화면 전체를 잠금(AU-03 '중복 클릭과 새 업무 요청을 막고')
