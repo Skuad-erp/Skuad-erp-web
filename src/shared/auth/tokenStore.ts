@@ -4,6 +4,9 @@
 //   XSS에 약하므로 dangerouslySetInnerHTML 금지, 토큰을 console · 로그에 남기지 않는다.
 
 const REFRESH_KEY = 'skuad.refreshToken'
+// Refresh 주인(사번) — 저장소는 같은 브라우저의 모든 탭이 같이 쓰므로, 다른 탭에서 다른 사람이
+// 로그인했는지 알려고 함께 둔다(사번은 토큰 sub에도 있는 값)
+const OWNER_KEY = 'skuad.refreshOwner'
 
 let accessToken: string | null = null
 
@@ -12,11 +15,12 @@ let accessToken: string | null = null
 // (그사이 로그아웃됨) 그 응답을 버려서 로그인 상태가 되살아나지 않게 한다.
 let generation = 0
 
-// 로그인 · 재발급 · 비밀번호 변경 응답(인증 결과)에서 쓰는 토큰 두 개.
+// 로그인 · 재발급 · 비밀번호 변경 응답(인증 결과)에서 쓰는 토큰 두 개와 주인 사번.
 // shared/api를 import하지 않으려고 필요한 모양만 적었다 — 인증 결과 객체를 그대로 넘겨도 된다.
 type Tokens = {
     accessToken: string
     refreshToken: string
+    user: { employeeNumber: string }
 }
 
 export const tokenStore = {
@@ -29,16 +33,28 @@ export const tokenStore = {
         return localStorage.getItem(REFRESH_KEY)
     },
 
+    // 저장된 Refresh의 주인 사번 — 재발급 전에 이 탭의 사용자와 같은지 본다(http.ts)
+    getRefreshOwner(): string | null {
+        return localStorage.getItem(OWNER_KEY)
+    },
+
     save(tokens: Tokens): void {
         accessToken = tokens.accessToken
         localStorage.setItem(REFRESH_KEY, tokens.refreshToken)
+        localStorage.setItem(OWNER_KEY, tokens.user.employeeNumber)
     },
 
-    // authStore.endSession만 부른다(로그아웃 성공 · 재발급 401 · 정지 403) — 사용자 정보와 함께 지워야 해서
-    clear(): void {
+    // authStore.endSession만 부른다(로그아웃 성공 · 재발급 401 · 정지 403) — 사용자 정보와 함께 지워야 해서.
+    // owner = 이 탭의 사용자 사번(로그인 전이면 null). 이 탭의 Access · 세대 번호는 늘 지우고,
+    // 공유 저장소는 주인이 다른 사람이면 둔다 — 다른 탭에서 로그인한 그 사람까지 로그아웃시키지 않게
+    clear(owner: string | null): void {
         accessToken = null
-        localStorage.removeItem(REFRESH_KEY)
         generation += 1
+        const storedOwner = localStorage.getItem(OWNER_KEY)
+        if (owner === null || storedOwner === null || storedOwner === owner) {
+            localStorage.removeItem(REFRESH_KEY)
+            localStorage.removeItem(OWNER_KEY)
+        }
     },
 
     getGeneration(): number {

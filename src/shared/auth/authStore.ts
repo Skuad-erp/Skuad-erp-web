@@ -30,16 +30,17 @@ type AuthState = {
     finishBoot: () => void
 }
 
-export const useAuthStore = create<AuthState>()((set) => ({
+export const useAuthStore = create<AuthState>()((set, get) => ({
     user: null,
     booting: true,
     sessionEnd: null,
     // 새 세션이 시작되면 지난번에 끝난 이유는 지운다
     setUser: (user) => set({ user, sessionEnd: null }),
     // 토큰과 사용자를 한 번에 비운다 — 따로 부르면 하나를 빠뜨릴 수 있어서.
-    // 토큰을 먼저 지움: user가 비는 순간 구독자(가드 · 캐시 비우기)가 움직이는데, 그때 토큰이 남아 있으면 안 됨
+    // 토큰을 먼저 지움: user가 비는 순간 구독자(가드 · 캐시 비우기)가 움직이는데, 그때 토큰이 남아 있으면 안 됨.
+    // 이 탭의 사번을 넘겨, 공유 저장소의 Refresh가 다른 사람 것이면 tokenStore가 그것은 남긴다
     endSession: (end) => {
-        tokenStore.clear()
+        tokenStore.clear(get().user?.employeeNumber ?? null)
         set({ user: null, sessionEnd: end })
     },
     finishBoot: () => set({ booting: false }),

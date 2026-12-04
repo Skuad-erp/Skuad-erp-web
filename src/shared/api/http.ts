@@ -62,13 +62,14 @@ export const http = axios.create({
 http.interceptors.request.use((config) => {
     const accessToken = tokenStore.getAccess()
     if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
+    config._generation = tokenStore.getGeneration() // 보낼 때의 로그인 세대 — 아래 401 처리에서 봄
     return config
 })
 
-// 401로 한 번 다시 보낸 요청 표시 — 또 401이면 재발급을 되풀이하지 않음
 declare module 'axios' {
     interface InternalAxiosRequestConfig {
-        _retried?: boolean
+        _retried?: boolean // 401로 한 번 다시 보낸 요청 — 또 401이면 재발급을 되풀이하지 않음
+        _generation?: number // 보낼 때의 로그인 세대 번호
     }
 }
 
@@ -86,9 +87,13 @@ export async function reissueTokens(): Promise<void> {
         const generation = tokenStore.getGeneration()
         // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
         const refreshToken = tokenStore.getRefresh()
-        if (!refreshToken) {
-            // 저장소가 비었음 = 이 탭이나 다른 탭에서 로그아웃. 이 탭이 아직 로그인 중이면 함께 로그아웃(문구 없음)
-            if (useAuthStore.getState().user) useAuthStore.getState().endSession({ reason: 'logout' })
+        const { user, endSession } = useAuthStore.getState()
+        // ① 저장소가 비었음 = 이 탭이나 다른 탭에서 로그아웃
+        // ② 주인이 이 탭의 사용자와 다름 = 다른 탭에서 로그아웃한 뒤 다른 사람이 로그인 — 그 사람의 Refresh로
+        //    재발급하면 이 탭이 그 사람으로 바뀌고 원래 요청도 그 사람 이름으로 다시 나감(앱 시작 때는 user가 없어 안 봄)
+        // → 이 탭이 아직 로그인 중이면 함께 로그아웃(문구 없음). 다른 사람의 Refresh는 endSession이 남김
+        if (!refreshToken || (user && tokenStore.getRefreshOwner() !== user.employeeNumber)) {
+            if (user) endSession({ reason: 'logout' })
             throw sessionGone()
         }
         try {
@@ -100,7 +105,6 @@ export async function reissueTokens(): Promise<void> {
         } catch (error) {
             // 그사이 세션이 이미 끝났으면(로그아웃 등) 그 이유를 덮어쓰지 않음
             if (generation === tokenStore.getGeneration() && error instanceof ApiError) {
-                const { endSession } = useAuthStore.getState()
                 if (error.status === 401) endSession({ reason: 'expired', message: error.message })
                 else if (error.code === 'AUTH_ACCOUNT_SUSPENDED') endSession({ reason: 'suspended', message: error.message })
             }
@@ -130,6 +134,9 @@ http.interceptors.response.use(
             !PUBLIC_AUTH.includes(error.config.url ?? '')
         ) {
             const { config } = error
+            // 보낸 뒤 이 탭에서 세션이 끝났음(로그아웃 · 만료 — 그 뒤 다른 사람이 로그인했을 수도) → 지금 세션의 토큰으로
+            // 다시 보내지 않고 실패로 끝냄. 재발급 때가 아니라 보낼 때의 번호로 봐야 늦게 온 401을 가려낼 수 있음
+            if (config._generation !== tokenStore.getGeneration()) throw toApiError(error)
             config._retried = true
             refreshing ??= reissueTokens().finally(() => {
                 refreshing = null
