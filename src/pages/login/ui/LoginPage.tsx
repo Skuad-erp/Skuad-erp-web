@@ -6,7 +6,7 @@ import { Navigate, useLocation, type Location } from 'react-router'
 import { ApiError, useLogin } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { HOME_BY_ROLE, loginSchema, type LoginForm } from '@/shared/lib'
-import { Button, TextField } from '@/shared/ui'
+import { Button, TextField, useToast } from '@/shared/ui'
 
 // 서버 message가 비었을 때만 쓰는 문구(화면 명세 AU-01 · 공통 레이아웃 오류 처리)
 const SUSPENDED_FALLBACK = '비활성 계정입니다. 관리자에게 문의'
@@ -18,6 +18,7 @@ export function LoginPage() {
     const [tried, setTried] = useState(false) // 로그인 버튼을 눌렀는지 — 누른 뒤로는 이번 시도의 결과만 보여 줌
     const location = useLocation() // 훅이라 아래 if (user) return보다 위에
     const login = useLogin()
+    const showToast = useToast()
     const { register, handleSubmit, setError, formState: { errors } } = useForm<LoginForm>({
         resolver: zodResolver(loginSchema),
         defaultValues: { employeeNumber: '', password: '' },
@@ -36,17 +37,26 @@ export function LoginPage() {
     const onSubmit = handleSubmit((values) => {
         login.mutate(values, {
             onError: (error) => {
-                if (!(error instanceof ApiError)) return
+                if (!(error instanceof ApiError)) return // 코드 버그 — 콘솔에만
+                // 403 정지는 아래 notice가 login.error로 그림(버튼 아래 한 줄)
+                if (error.code === 'AUTH_ACCOUNT_SUSPENDED') return
                 if (error.code === 'AUTH_LOGIN_FAILED') {
                     // 어느 쪽이 틀렸는지 알리지 않음 — 비밀번호 칸 아래 한 줄 + 빨간 테두리
                     setError('password', { message: error.message })
-                } else if (error.code === 'VALIDATION_ERROR') {
+                    return
+                }
+                if (error.code === 'VALIDATION_ERROR') {
                     // 서버 details = { 요청 필드 이름: 메시지 } — 칸 이름이 같아서 그대로 붙임
                     const details = error.details as Partial<Record<keyof LoginForm, string>> | undefined
                     if (details?.employeeNumber) setError('employeeNumber', { message: details.employeeNumber })
                     if (details?.password) setError('password', { message: details.password })
+                    if (details?.employeeNumber || details?.password) return
+                    // 붙일 칸이 없으면 아래 토스트로(설계 5장 '칸이 없는 필드는 토스트')
                 }
-                // 403 정지는 아래에서 login.error로 그림. 5xx · 응답 없음 토스트는 Toast를 만드는 PR 2에서
+                // 5xx · 응답 없음(status 0) · 예상 밖 응답 — 화면 명세 AU-01 '5xx: 토스트'
+                // 상태 코드로 거르지 않음: 예상 밖 4xx(주소 오류 404 등)에서 아무 반응이 없으면 안 돼서(로그아웃과 같은 기준)
+                // 다시 시도는 로그인 버튼(입력값이 남아 있음) — 토스트에 동작 없음
+                showToast({ message: error.message })
             },
         })
     })
