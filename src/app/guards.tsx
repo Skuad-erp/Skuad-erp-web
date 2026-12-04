@@ -5,12 +5,17 @@ import { HOME_BY_ROLE, type Role } from '@/shared/lib'
 import { ForbiddenPage } from '@/pages/errors'
 
 // 로그인 전이면 /login으로 — 원래 주소를 state.from에 담아 로그인 뒤 돌려보냄.
+// 로그아웃으로 끝났으면 담지 않음: 이어서 다른 권한 사용자가 로그인하면 그 주소가 403(예: 지점 사용자가 /dashboard)
 // PENDING(강제 변경 대상)은 /password/change 밖으로 못 나감.
 // booting은 보지 않음 — App이 재발급이 끝날 때까지 라우터 대신 FullPageLoading을 그림(12/3)
 export function RequireAuth() {
     const user = useAuthStore((s) => s.user)
+    const sessionEnd = useAuthStore((s) => s.sessionEnd)
     const location = useLocation()
-    if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+    if (!user) {
+        const state = sessionEnd?.reason === 'logout' ? undefined : { from: location }
+        return <Navigate to="/login" replace state={state} />
+    }
     if (user.status === 'PENDING' && location.pathname !== '/password/change') {
         return <Navigate to="/password/change" replace />
     }

@@ -32,7 +32,8 @@ export function useLogin() {
 }
 
 // 앱 시작 재발급 — 저장된 Refresh로 로그인을 되살린다(설계 4장 1번).
-// main.tsx가 한 번 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면 같은 Refresh로 재발급이 두 번 나가 두 번째가 401)
+// main.tsx가 한 번 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면 재발급이 두 번 나감.
+// Web Locks가 없는 http://IP 접속이면 같은 Refresh로 겹쳐 두 번째가 401 → 방금 로그인이 풀림)
 export async function bootstrap(): Promise<void> {
     try {
         // 저장된 로그인이 없으면 요청 없이 끝냄 → RequireAuth가 /login으로
