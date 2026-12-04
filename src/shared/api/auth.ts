@@ -1,5 +1,5 @@
 // src/shared/api/auth.ts
-import { useMutation } from '@tanstack/react-query'
+import { useIsMutating, useMutation } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
 import { http, reissueTokens } from './http'
 
@@ -18,6 +18,8 @@ export type AuthResult = {
 
 export const authApi = {
     login: (body: LoginBody) => http.post<AuthResult>('/api/auth/login', body).then((res) => res.data),
+    // AU-03 — 본문 없음, 성공 data null. 지금 세션만 지움(같은 계정의 다른 PC · 브라우저 로그인은 그대로)
+    logout: () => http.post<null>('/api/auth/logout').then(() => undefined),
 }
 
 export function useLogin() {
@@ -29,6 +31,26 @@ export function useLogin() {
             setUser(result.user) // 그다음 사용자
         },
     })
+}
+
+// 로그아웃이 진행 중인지 AppLayout도 알 수 있게 붙이는 이름
+const LOGOUT_KEY = ['auth', 'logout'] as const
+
+// AU-03 로그아웃 — 서버가 성공한 뒤에만 토큰 · 사용자를 지움 → RequireAuth가 /login으로(안내 · 원래 주소 없음).
+// Access가 만료됐으면 http 인터셉터가 재발급 한 번 뒤 다시 보냄. 실패 안내(토스트)는 부르는 화면이 정함
+export function useLogout() {
+    const endSession = useAuthStore((s) => s.endSession)
+    return useMutation({
+        mutationKey: LOGOUT_KEY,
+        mutationFn: authApi.logout,
+        // useMutation 옵션에 둠 — mutate()에 넘긴 콜백은 부른 화면이 사라지면 실행되지 않아서
+        onSuccess: () => endSession({ reason: 'logout' }),
+    })
+}
+
+// 로그아웃 요청 중인지 — AppLayout이 그동안 화면 전체를 잠금(AU-03 '중복 클릭과 새 업무 요청을 막고')
+export function useIsLoggingOut() {
+    return useIsMutating({ mutationKey: LOGOUT_KEY }) > 0
 }
 
 // 앱 시작 재발급 — 저장된 Refresh로 로그인을 되살린다(설계 4장 1번).
