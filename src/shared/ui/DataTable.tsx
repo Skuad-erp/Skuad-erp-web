@@ -23,7 +23,8 @@ type DataTableProps<T, S extends string> = {
     rowKey: (row: T) => string
     data: { items: T[]; totalCount: number; totalPages: number } | undefined
     isError: boolean
-    isFetching: boolean
+    // 다시 부르는 중 표시(isFetching)는 받지 않음 — 데이터 없이 실패한 조회를 다시 부르면 TanStack Query가
+    // 상태를 pending으로 바꿔 로딩(회색 줄)으로 넘어가서, [다시 시도]의 '처리 중'은 보일 때가 없음(12/7 브라우저 확인)
     onRefresh: () => void // [새로고침] · [다시 시도] — 목록과 숫자 상자를 함께 다시 부르도록 화면이 정함(AC-13)
     list: ListControls<S>
     emptyAction?: ReactNode // 정상 0건 — 권한 있으면 등록 버튼
@@ -41,7 +42,6 @@ export function DataTable<T, S extends string>({
     rowKey,
     data,
     isError,
-    isFetching,
     onRefresh,
     list,
     emptyAction,
@@ -145,7 +145,7 @@ export function DataTable<T, S extends string>({
                         title="목록을 불러오지 못했습니다"
                         description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
                         action={
-                            <Button variant="secondary" pending={isFetching} onClick={onRefresh} className="w-30">
+                            <Button variant="secondary" onClick={onRefresh} className="w-30">
                                 다시 시도
                             </Button>
                         }
