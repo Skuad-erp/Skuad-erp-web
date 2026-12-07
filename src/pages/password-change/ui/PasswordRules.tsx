@@ -3,12 +3,13 @@ import { IconCheck } from '@tabler/icons-react'
 import { passwordRules } from '@/shared/lib'
 
 type Props = {
+    id: string // 새 비밀번호 칸의 aria-describedby가 가리킴
     newPassword: string
     newPasswordConfirm: string
     submitted: boolean // [변경]을 한 번 눌렀으면 값이 있는데 안 맞는 조건을 danger로(화면 명세 '검사는 [변경]을 누를 때 한 번 더')
 }
 
-export function PasswordRules({ newPassword, newPasswordConfirm, submitted }: Props) {
+export function PasswordRules({ id, newPassword, newPasswordConfirm, submitted }: Props) {
     const rules = passwordRules(newPassword)
     // filled: 판정할 칸에 값이 있는지 — 빈칸은 칸 아래 한 줄로만 알리고 조건 상자는 빈 동그라미 그대로(화면 명세 AU-02
     // '빈칸은 칸 아래 한 줄' · '확인 칸이 비어 있으면 빈 동그라미'). danger는 값이 있는데 안 맞을 때만
@@ -20,7 +21,7 @@ export function PasswordRules({ newPassword, newPasswordConfirm, submitted }: Pr
     ]
 
     return (
-        <ul aria-label="비밀번호 조건" className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-dashed border-divider bg-surface-subtle p-4">
+        <ul id={id} aria-label="비밀번호 조건" className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-dashed border-divider bg-surface-subtle p-4">
             {items.map(({ label, met, filled }) => {
                 const failed = submitted && filled && !met
                 return (

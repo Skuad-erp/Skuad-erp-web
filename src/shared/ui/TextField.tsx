@@ -10,7 +10,18 @@ type TextFieldProps = Omit<ComponentProps<'input'>, 'className'> & {
     icon?: Icon // 칸 왼쪽 아이콘(AU-02 자물쇠)
 }
 
-export function TextField({ label, hint, error, invalid = false, icon: LeadingIcon, type = 'text', readOnly, id, ...rest }: TextFieldProps) {
+export function TextField({
+    label,
+    hint,
+    error,
+    invalid = false,
+    icon: LeadingIcon,
+    type = 'text',
+    readOnly,
+    id,
+    'aria-describedby': describedBy, // 칸 밖의 설명(AU-02 조건 상자) — 아래 안내 문구 id와 함께 붙임
+    ...rest
+}: TextFieldProps) {
     const autoId = useId()
     const inputId = id ?? autoId
     const messageId = `${inputId}-message`
@@ -32,7 +43,7 @@ export function TextField({ label, hint, error, invalid = false, icon: LeadingIc
                     type={isPassword && shown ? 'text' : type}
                     readOnly={readOnly}
                     aria-invalid={isInvalid ? true : undefined}
-                    aria-describedby={message ? messageId : undefined}
+                    aria-describedby={[describedBy, message ? messageId : undefined].filter(Boolean).join(' ') || undefined}
                     className="min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text-hint"
                 />
                 {isPassword && (

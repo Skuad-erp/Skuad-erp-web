@@ -1,6 +1,6 @@
 // AU-02 비밀번호 변경 — 강제(/password/change, PENDING · 사이드바 없음) · 자율(/me/password, MY-01에서 진입)
 // Figma 18:369 강제 · 18:391 자율 · 204:4 입력 오류
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router'
@@ -20,6 +20,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
     const navigate = useNavigate()
     const changePassword = useChangePassword()
     const showToast = useToast()
+    const rulesId = useId() // 조건 상자 — 새 비밀번호 칸의 설명으로 연결(화면 읽기 프로그램이 위반 이유를 읽게, PR #11 리뷰)
     const {
         register,
         control,
@@ -90,6 +91,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
                     autoComplete="new-password"
                     error={rulesFailed ? undefined : newPasswordError}
                     invalid={rulesFailed}
+                    aria-describedby={rulesId}
                     {...register('newPassword')}
                 />
                 <TextField
@@ -101,7 +103,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
                     error={errors.newPasswordConfirm?.message}
                     {...register('newPasswordConfirm')}
                 />
-                <PasswordRules newPassword={newPassword} newPasswordConfirm={newPasswordConfirm} submitted={isSubmitted} />
+                <PasswordRules id={rulesId} newPassword={newPassword} newPasswordConfirm={newPasswordConfirm} submitted={isSubmitted} />
                 {/* 버튼은 비활성으로 두지 않음 — 누르면 검사해 틀린 곳을 알려 줌(화면 명세 AU-02) */}
                 <Button type="submit" pending={changePassword.isPending} className="mt-1 w-full">
                     변경
