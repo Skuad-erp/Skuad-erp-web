@@ -21,7 +21,9 @@ export function PasswordRules({ id, newPassword, newPasswordConfirm, submitted }
     ]
 
     return (
-        <ul id={id} aria-label="비밀번호 조건" className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-dashed border-divider bg-surface-subtle p-4">
+        // aria-label 없음 — aria-describedby는 가리킨 요소의 '이름'을 읽는데, aria-label이 있으면 그게 이름이 되어
+        // 조건 · 충족 여부 대신 "비밀번호 조건"만 읽힘(PR #11 리뷰 2차). 이름이 없으면 안의 글자(조건 + 충족 · 미충족)를 읽음
+        <ul id={id} className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-dashed border-divider bg-surface-subtle p-4">
             {items.map(({ label, met, filled }) => {
                 const failed = submitted && filled && !met
                 return (
