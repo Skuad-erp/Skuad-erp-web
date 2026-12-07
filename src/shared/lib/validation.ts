@@ -16,3 +16,44 @@ export const loginSchema = z.object({
 })
 
 export type LoginForm = z.infer<typeof loginSchema>
+
+// ── AU-02 비밀번호 변경(US-02 직접 입력도 같은 규칙) ──
+
+// 조건 상자의 앞 세 칸(백엔드 비밀번호 정책). 72바이트를 넘으면 '8~64자'를 충족으로 보지 않음(화면 명세 AU-02)
+export const passwordRules = (v: string) => ({
+    length: v.length >= 8 && v.length <= 64 && utf8Bytes(v) <= 72,
+    letter: /[A-Za-z]/.test(v),
+    digit: /[0-9]/.test(v),
+})
+
+// 조건 상자가 대신 알려 주는 오류 — 칸 아래 문구 없이 빨간 테두리만(화면이 이 값을 보고 문구를 숨김)
+export const PASSWORD_RULES_ERROR = 'PASSWORD_RULES'
+
+const BYTES_MESSAGE = '비밀번호는 UTF-8 기준 72바이트 이하여야 합니다.'
+
+// 칸 이름 = API 요청 필드 이름 → 서버 details 키를 그대로 setError.
+// 객체 refine은 칸 검사가 실패해도 돌아(Zod 4.6 확인) 틀린 칸을 한 번에 다 보여 줌. 한 칸에 오류가 여럿이면 앞의 것 하나만(RHF 기본)
+export const changePasswordSchema = z
+    .object({
+        currentPassword: z
+            .string()
+            .min(1, '현재 비밀번호를 입력해 주세요')
+            .refine((v) => utf8Bytes(v) <= 72, BYTES_MESSAGE),
+        newPassword: z
+            .string()
+            .min(1, '새 비밀번호를 입력해 주세요')
+            .refine((v) => utf8Bytes(v) <= 72, BYTES_MESSAGE)
+            .refine((v) => Object.values(passwordRules(v)).every(Boolean), PASSWORD_RULES_ERROR),
+        newPasswordConfirm: z.string().min(1, '새 비밀번호를 한 번 더 입력해 주세요'),
+    })
+    // 둘 다 입력했을 때만 — 빈칸이면 위의 '입력해 주세요'가 먼저
+    .refine((f) => !f.newPasswordConfirm || f.newPassword === f.newPasswordConfirm, {
+        path: ['newPasswordConfirm'],
+        message: '비밀번호가 일치하지 않습니다',
+    })
+    .refine((f) => !f.currentPassword || !f.newPassword || f.newPassword !== f.currentPassword, {
+        path: ['newPassword'],
+        message: '현재 비밀번호와 다른 비밀번호를 입력해 주세요',
+    })
+
+export type ChangePasswordForm = z.infer<typeof changePasswordSchema>
