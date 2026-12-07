@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router'
 import { IconLock } from '@tabler/icons-react'
 import { useLogoutAction } from '@/features/logout'
-import { ApiError, useChangePassword, useIsLoggingOut } from '@/shared/api'
+import { ApiError, useChangePassword, useIsChangingPassword, useIsLoggingOut } from '@/shared/api'
 import { changePasswordSchema, PASSWORD_RULES_ERROR, type ChangePasswordForm } from '@/shared/lib'
 import { Button, TextField, useToast } from '@/shared/ui'
 import { PasswordRules } from './PasswordRules'
@@ -133,11 +133,13 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
     )
 }
 
-// 강제 모드 — 사이드바 없는 화면 가운데. 로그아웃 요청 중에는 화면 전체를 잠금(AU-03, AppLayout과 같은 inert)
+// 강제 모드 — 사이드바 없는 화면 가운데. 로그아웃 · 비밀번호 변경 요청 중에는 화면 전체를 잠금(AU-03, AppLayout과 같은 inert).
+// 변경 중에 로그아웃 링크가 눌리면 서버는 비밀번호를 바꿨는데 화면은 응답을 버림(PR #11 리뷰 2차)
 function ForcedLayout({ children }: { children: ReactNode }) {
     const loggingOut = useIsLoggingOut()
+    const changingPassword = useIsChangingPassword()
     return (
-        <main inert={loggingOut} className="flex min-h-screen flex-col items-center justify-center bg-white py-8">
+        <main inert={loggingOut || changingPassword} className="flex min-h-screen flex-col items-center justify-center bg-white py-8">
             <p className="text-logo text-primary">SKUad</p>
             <h1 className="mt-3 text-title text-text">비밀번호 변경</h1>
             <p className="mt-2 text-body text-text-secondary">
