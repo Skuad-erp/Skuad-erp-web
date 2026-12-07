@@ -83,7 +83,8 @@ const sessionGone = () =>
 // 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지).
 // 앱 시작 재발급(auth.ts의 bootstrap)도 이 함수를 씀 — 같은 세그먼트 안에서만 쓰니 index.ts로는 내보내지 않음
 export async function reissueTokens(): Promise<void> {
-    const run = async () => {
+    // retried: 보내는 사이 다른 탭이 저장소 Refresh를 바꿔 401이 났을 때 새 Refresh로 한 번 더 보낸 것인지
+    const run = async (retried = false): Promise<void> => {
         const generation = tokenStore.getGeneration()
         // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
         const refreshToken = tokenStore.getRefresh()
@@ -92,7 +93,7 @@ export async function reissueTokens(): Promise<void> {
         // ② 주인이 이 탭의 사용자와 다름 = 다른 탭에서 로그아웃한 뒤 다른 사람이 로그인 — 그 사람의 Refresh로
         //    재발급하면 이 탭이 그 사람으로 바뀌고 원래 요청도 그 사람 이름으로 다시 나감(앱 시작 때는 user가 없어 안 봄)
         // → 이 탭이 아직 로그인 중이면 함께 로그아웃(문구 없음). 다른 사람의 Refresh는 endSession이 남김
-        if (!refreshToken || (user && tokenStore.getRefreshOwner() !== user.employeeNumber)) {
+        if (!refreshToken || (user && !tokenStore.heldBy(user.employeeNumber))) {
             if (user) endSession({ reason: 'logout' })
             throw sessionGone()
         }
@@ -103,6 +104,18 @@ export async function reissueTokens(): Promise<void> {
             tokenStore.save(data)
             useAuthStore.getState().setUser(data.user) // 권한 · 상태가 바뀌었을 수 있어 user도 새 값으로
         } catch (error) {
+            // 보내는 사이 다른 탭이 저장소 Refresh를 바꿈(비밀번호 변경 · 로그인 — 재발급 잠금 밖에서 씀). 이 401은 서버가 이미 지운
+            // 이전 Refresh 때문이라, 여기서 세션을 끝내면 새 Refresh까지 지워 그 탭도 로그아웃됨 → 새 Refresh로 한 번만 다시
+            // (주인 사번 검사도 다시 거침 — 다른 사람으로 바뀌었으면 위에서 함께 로그아웃, PR #11 리뷰 3차)
+            if (
+                !retried &&
+                error instanceof ApiError &&
+                error.status === 401 &&
+                generation === tokenStore.getGeneration() &&
+                tokenStore.getRefresh() !== refreshToken
+            ) {
+                return run(true)
+            }
             // 그사이 세션이 이미 끝났으면(로그아웃 등) 그 이유를 덮어쓰지 않음
             if (generation === tokenStore.getGeneration() && error instanceof ApiError) {
                 if (error.status === 401) endSession({ reason: 'expired', message: error.message })
@@ -112,7 +125,8 @@ export async function reissueTokens(): Promise<void> {
         }
     }
     // 탭 사이에서도 한 번에 하나(Refresh는 한 번만 쓸 수 있음). Web Locks가 없는 http://IP 접속이면 잠금 없이
-    await (navigator.locks ? navigator.locks.request('skuad-token-reissue', run) : run())
+    // run을 그대로 넘기면 잠금 객체가 첫 인자(retried)로 들어가서 감쌈
+    await (navigator.locks ? navigator.locks.request('skuad-token-reissue', () => run()) : run())
 }
 
 // 동시에 난 401들이 함께 기다리는 재발급 하나

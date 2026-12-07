@@ -34,9 +34,10 @@ export const tokenStore = {
         return localStorage.getItem(REFRESH_KEY)
     },
 
-    // 저장된 Refresh의 주인 사번 — 재발급 전에 이 탭의 사용자와 같은지 본다(http.ts)
-    getRefreshOwner(): string | null {
-        return localStorage.getItem(OWNER_KEY)
+    // 저장소의 Refresh가 이 사람 것인지 — 비었으면(어느 탭에서 로그아웃) · 주인이 다르면(다른 탭에서 다른 사람 로그인) false.
+    // 재발급 전(http.ts)과 비밀번호 변경 성공을 저장하기 전(auth.ts)에 같은 규칙으로 봄
+    heldBy(employeeNumber: string): boolean {
+        return localStorage.getItem(REFRESH_KEY) !== null && localStorage.getItem(OWNER_KEY) === employeeNumber
     },
 
     save(tokens: Tokens): void {
