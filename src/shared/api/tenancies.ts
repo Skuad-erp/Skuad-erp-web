@@ -26,7 +26,8 @@ export const tenanciesApi = {
 }
 
 // 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔) — 소속 목록은 코드를 이름으로
-// 바꾸는 보조 조회라, 실패하면 그 칸만 "—"(화면 명세 MY-01 '소속 목록만 실패: 소속 칸만 —', PR #12 리뷰)
+// 바꾸는 보조 조회라, 처음 불러오기가 실패하면 그 칸만 "—"(화면 명세 MY-01 '소속 목록만 실패: 소속 칸만 —', PR #12 리뷰).
+// 다시 불러오기(창 포커스 등)가 실패하면 이전 data가 남아 보던 이름을 그대로 둠 — 쓰는 화면이 data를 먼저 보는 규칙(MY-01 12/7)
 export function useTenancies(params: TenancyListParams) {
     return useQuery({
         queryKey: tenancyKeys.list(params),

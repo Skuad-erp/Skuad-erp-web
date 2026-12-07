@@ -29,7 +29,8 @@ export function MyPage() {
 const orDash = (value: string | null) => value ?? '—'
 
 // 소속 코드 → 이름. 폐점 지점 소속일 수 있어 비활성 포함으로 부름(화면 명세 MY-01).
-// 불러오는 중이면 빈칸, 소속 목록만 실패하면 "—"(내 정보까지 실패로 보이지 않게)
+// 불러오는 중이면 빈칸, 소속 목록 처음 불러오기가 실패하면 "—"(내 정보까지 실패로 보이지 않게).
+// 다시 불러오기가 실패하면 보던 이름 유지 — 내 정보와 같은 '데이터 → 오류 → 로딩' 순서(PR #12 리뷰 2차)
 function useTenancyName(tenancyCode: string) {
     const { data, isPending } = useTenancies({ includeInactive: true })
     return data?.find((t) => t.tenancyCode === tenancyCode)?.name ?? (isPending ? '' : '—')
