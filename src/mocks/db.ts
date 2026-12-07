@@ -55,7 +55,7 @@ const tenancies: Tenancy[] = [
 ]
 
 // ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──
-export type MockItem = { sku: string; name: string; category: string; safetyStock: number; active: boolean }
+export type MockItem = { sku: string; name: string; category: string; unit: string; safetyStock: number; active: boolean }
 export type MockWarehouse = { warehouseCode: string; name: string; type: 'HQ' | 'BRANCH'; active: boolean }
 // 창고 × 부품 한 줄. 상태 · 적용 안전재고는 저장하지 않고 응답 때 계산(출고 · 도착 · 조정으로 현재고가 바뀌어도 맞게)
 export type MockStock = {
@@ -71,6 +71,7 @@ const items: MockItem[] = seed.items.map((row) => ({
     sku: row.sku,
     name: row.name,
     category: row.category,
+    unit: row.unit,
     safetyStock: Number(row.safety_stock),
     active: row.active === 'true',
 }))
@@ -97,6 +98,31 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
     }
 })
 
+// 이동 이력(원장, FR-MV-01) — 지금은 IV-01 상세 패널의 최근 이동 5건에만 씀. IV-02 조정 · 출고 · 도착 · 입고가 붙으면 여기에 쌓음
+export type MockMovement = {
+    sku: string
+    warehouseCode: string
+    type: 'INBOUND' | 'OUTBOUND' | 'ADJUST'
+    quantity: number // 부호 포함
+    actorName: string
+    movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
+}
+
+// 시드 적재 시각 — 목 전용 가정(팀 시드에 적재 시각이 없음). 서버는 실제 적재 때 시각을 씀
+const SEED_LOADED_AT = '2026-11-20 09:00'
+
+// 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건, 사유 '초기 재고', 실행자 SYSTEM(화면 표시는 Figma처럼 '시스템' — 가정)
+const movements: MockMovement[] = stocks
+    .filter((s) => s.currentStock > 0)
+    .map((s) => ({
+        sku: s.sku,
+        warehouseCode: s.warehouseCode,
+        type: 'ADJUST',
+        quantity: s.currentStock,
+        actorName: '시스템',
+        movedAt: SEED_LOADED_AT,
+    }))
+
 export const db = {
     users: [
         // 팀 공통 시드 master/users.csv 8명(모두 ACTIVE)
@@ -118,6 +144,7 @@ export const db = {
     items, // 42개, 비활성 2개(ENG-OIL-15W40-4L · WPR-BLD-22)
     warehouses, // 본사 5 · 지점 80(WH-BR-016만 비활성, 재고 행 없음)
     stocks, // 801행, 현재고 0인 행 49개
+    movements, // 초기 재고 752건(현재고 양수 행) — 뒤에 쌓인 것일수록 최근
 }
 
 // ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──

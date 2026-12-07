@@ -8,5 +8,15 @@ export { useTenancies } from './tenancies'
 export type { Tenancy } from './tenancies'
 export { useWarehouseOptions, warehouseKeys } from './warehouses'
 export type { WarehouseOption } from './warehouses'
-export { STOCK_SORT_FIELDS, STOCK_STATUSES, stockKeys, useStockSummary, useStocks } from './inventory'
-export type { StockListParams, StockRow, StockSortField, StockStatus, StockSummary } from './inventory'
+export { MOVEMENT_TYPES, STOCK_SORT_FIELDS, STOCK_STATUSES, stockKeys, useStockItemDetail, useStockSummary, useStocks } from './inventory'
+export type {
+    MovementType,
+    RecentMovement,
+    StockItemDetail,
+    StockListParams,
+    StockRow,
+    StockSortField,
+    StockStatus,
+    StockSummary,
+    StockWarehouseRow,
+} from './inventory'
