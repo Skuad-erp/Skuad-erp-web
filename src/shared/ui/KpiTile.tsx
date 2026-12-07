@@ -47,7 +47,8 @@ export function KpiTile({ label, value, isError = false, onRetry, onClick, selec
     }
     if (onClick) {
         return (
-            <button type="button" onClick={onClick} className={`${box} cursor-pointer`}>
+            // aria-pressed — 선택(필터 적용)이 색으로만 보이지 않게 화면 읽기 프로그램에도 '눌림 · 안 눌림'으로
+            <button type="button" onClick={onClick} aria-pressed={selected} className={`${box} cursor-pointer`}>
                 {text}
                 <IconChevronRight size={16} aria-hidden className="text-text-secondary" />
             </button>
