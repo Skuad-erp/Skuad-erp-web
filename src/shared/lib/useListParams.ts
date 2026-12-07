@@ -1,6 +1,6 @@
 // 목록 조건(검색 · 필터 · 정렬 · 페이지) ↔ URL 쿼리
 // 새로고침 · 뒤로 가기 · 상세 다녀오기에도 조건이 남고, 쿼리 키에 그대로 넣음(설계 6장)
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 export type SortDirection = 'ASC' | 'DESC'
@@ -122,14 +122,19 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update, params.sortBy, params.direction, defaultSort],
     )
 
-    // CM-03 [필터 초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠
+    // 초기화 번호 — 검색칸은 Enter 전 글자를 따로 들고 있어서, 적용된 검색어가 원래 없으면(초기화 전후 모두 '')
+    // 주소가 바뀌지 않아 그 글자가 남음(PR #19 리뷰). 화면이 <SearchInput key={list.resetVersion}>로 새로 그려 비움
+    const [resetVersion, setResetVersion] = useState(0)
+
+    // CM-03 [필터 초기화] · 필터 줄 [초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠
     const resetFilters = useCallback(() => {
         const patch: Patch = { page: undefined }
         for (const name of Object.keys(spec)) patch[name] = undefined
         update(patch)
+        setResetVersion((v) => v + 1)
     }, [update, spec])
 
-    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, resetFilters }
+    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, resetFilters, resetVersion }
 }
 
 // 범위 밖 페이지 — 서버는 200 + 빈 items + totalPages를 줌(백엔드 페이지 규칙).

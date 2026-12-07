@@ -1,9 +1,9 @@
 // 필터 줄 선택칸(여러 개 고르기) — 닫힌 모양은 Select와 같음(Figma 00 Select 306:1772, IV-01 창고 필터).
-// 펼친 모양은 Figma에 없어 부품 검색 펼침(448:2990)의 상자 모양(흰 바탕 · color/divider · 모서리 8 · 그림자)에
-// 체크 상자 줄을 둠. 누를 때마다 바로 적용(Select와 같음) — 아무것도 안 고르면 '전체'
-import { useEffect, useId, useRef, useState } from 'react'
+// 펼친 모양은 Select와 같은 상자(dropdown.ts)에 체크 상자 줄을 둠. 누를 때마다 바로 적용(Select와 같음) — 아무것도 안 고르면 '전체'
+import { useCallback, useId, useRef, useState } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconChevronDown } from '@tabler/icons-react'
+import { DROPDOWN_PANEL, DROPDOWN_ROW, useCloseOnOutsidePointer } from './dropdown'
 import type { SelectOption } from './Select'
 
 type MultiSelectProps = {
@@ -23,15 +23,8 @@ export function MultiSelect({ label, icon: LeadingIcon, values, options, onChang
     const panelId = useId()
     const locked = disabled || options.length === 0
 
-    // 바깥을 누르면 닫음 — 펼친 동안만 듣기
-    useEffect(() => {
-        if (!open) return
-        const close = (e: PointerEvent) => {
-            if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-        }
-        document.addEventListener('pointerdown', close)
-        return () => document.removeEventListener('pointerdown', close)
-    }, [open])
+    const close = useCallback(() => setOpen(false), [])
+    useCloseOnOutsidePointer(rootRef, open, close)
 
     const toggle = (value: string) => {
         const next = values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
@@ -68,6 +61,8 @@ export function MultiSelect({ label, icon: LeadingIcon, values, options, onChang
                 {LeadingIcon && <LeadingIcon size={16} aria-hidden className="shrink-0 text-text-secondary" />}
                 <span className="flex min-w-0 flex-1 gap-2 text-body whitespace-nowrap text-text">
                     <span>{label}</span>
+                    {' '}
+                    {/* 화면 읽기 이름이 '상태 전체'로 띄어 읽히게 — flex 안 공백 글자는 화면에 안 그려짐(간격은 gap-2) */}
                     <span className="truncate">{summary(values, options)}</span>
                 </span>
                 {/* 잠기면(지점 고정) 펼침 화살표를 숨김 — 눌러도 열리지 않는 칸으로 보이게 */}
@@ -78,10 +73,10 @@ export function MultiSelect({ label, icon: LeadingIcon, values, options, onChang
                     id={panelId}
                     role="group"
                     aria-label={label}
-                    className="absolute top-full left-0 z-10 mt-1 max-h-72 w-max max-w-80 min-w-full overflow-y-auto rounded-lg border border-divider bg-white py-1 shadow-dropdown"
+                    className={DROPDOWN_PANEL}
                 >
                     {options.map((o) => (
-                        <label key={o.value} className="flex h-9 cursor-pointer items-center gap-2 px-3 text-body whitespace-nowrap text-text hover:bg-surface-subtle">
+                        <label key={o.value} className={`${DROPDOWN_ROW} hover:bg-surface-subtle`}>
                             <input type="checkbox" checked={values.includes(o.value)} onChange={() => toggle(o.value)} className="size-4 shrink-0 cursor-pointer accent-primary" />
                             {o.label}
                         </label>
