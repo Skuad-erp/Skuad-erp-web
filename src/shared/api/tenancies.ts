@@ -25,6 +25,12 @@ export const tenanciesApi = {
             .then((res) => res.data),
 }
 
+// 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔) — 소속 목록은 코드를 이름으로
+// 바꾸는 보조 조회라, 실패하면 그 칸만 "—"(화면 명세 MY-01 '소속 목록만 실패: 소속 칸만 —', PR #12 리뷰)
 export function useTenancies(params: TenancyListParams) {
-    return useQuery({ queryKey: tenancyKeys.list(params), queryFn: ({ signal }) => tenanciesApi.list(params, signal) })
+    return useQuery({
+        queryKey: tenancyKeys.list(params),
+        queryFn: ({ signal }) => tenanciesApi.list(params, signal),
+        throwOnError: false,
+    })
 }
