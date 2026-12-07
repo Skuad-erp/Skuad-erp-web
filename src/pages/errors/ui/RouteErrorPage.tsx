@@ -11,11 +11,21 @@ export function RouteErrorPage() {
     const error = useRouteError()
     const queryClient = useQueryClient()
 
-    // 던진 조회를 캐시에서 지운다. throwOnError인 조회가 오류로 캐시에 남아 있으면 TanStack Query는 다시 마운트될 때
+    // 403으로 끝난 조회를 캐시에서 지운다. throwOnError인 조회가 오류로 캐시에 남아 있으면 TanStack Query는 다시 마운트될 때
     // 요청을 보내지 않고(오류 화면 반복을 막으려 retryOnMount를 끔) 그 오류를 바로 다시 던진다 → 다른 화면에 갔다 와도
-    // 서버에 다시 묻지 않고 CM-01이 그대로(12/7 브라우저 확인). 지우면 다시 열 때 새로 요청해 지금 권한으로 판단
+    // 서버에 다시 묻지 않고 CM-01이 그대로(12/7 브라우저 확인). 지우면 다시 열 때 새로 요청해 지금 권한으로 판단.
+    // 던진 조회 하나만이 아니라 함께 403으로 끝난 조회도 — 한 화면의 조회 둘이 함께 실패하면 던져지는 건 하나뿐이라
+    // 나머지가 다음 방문 때 CM-01을 다시 띄움(PR #12 리뷰). 지켜보는 화면이 없는 것만: 던진 화면은 이 effect 전에
+    // 내려가 구독이 끊겼고(React는 지운 화면의 effect 정리를 새 effect보다 먼저 돌림), 사이드바처럼 경계 밖에서
+    // 아직 쓰는 조회는 건드리지 않음
     useEffect(() => {
-        queryClient.removeQueries({ predicate: (query) => query.state.error === error })
+        queryClient.removeQueries({
+            predicate: (query) =>
+                query.state.status === 'error' &&
+                query.state.error instanceof ApiError &&
+                query.state.error.status === 403 &&
+                query.getObserversCount() === 0,
+        })
     }, [queryClient, error])
 
     if (error instanceof ApiError && error.status === 403) return <ForbiddenPage />
