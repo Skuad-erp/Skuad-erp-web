@@ -168,18 +168,27 @@ http.interceptors.response.use(
             return http(config) // 새 Access는 위 요청 인터셉터가 붙임
         }
         const apiError = toApiError(error)
-        // 403 정지(보호 API 어디서든) — 재발급 · 재요청 없이 인증 정보를 지우고 로그인 화면에 서버 문구(화면 명세 공통 레이아웃 오류 처리).
-        // 로그인 · 재발급의 정지 403은 각자 처리(로그인 화면 · reissueTokens). 보낸 뒤 세션이 바뀌었으면 새 세션을 끝내지 않음.
-        // 403의 나머지(비밀번호 변경 필요 · 권한 없음)는 403 공통 처리 이슈에서
-        if (
-            apiError instanceof ApiError && // 취소 · 코드 버그는 ApiError가 아니라 그대로 넘어옴
-            apiError.code === 'AUTH_ACCOUNT_SUSPENDED' &&
+        // 아래 403 두 가지는 보호 API이고, 보낸 뒤 이 탭의 세션이 그대로일 때만 — 늦게 온 응답이 새 세션을 바꾸지 않게.
+        // 로그인 · 재발급의 403은 각자 처리(로그인 화면 · reissueTokens)
+        const sameSession =
             axios.isAxiosError(error) &&
-            error.config &&
+            !!error.config &&
             !PUBLIC_AUTH.includes(error.config.url ?? '') &&
             error.config._generation === tokenStore.getGeneration()
-        ) {
-            useAuthStore.getState().endSession({ reason: 'suspended', message: apiError.message })
+        // 취소 · 코드 버그는 ApiError가 아니라 그대로 넘어옴
+        if (apiError instanceof ApiError && sameSession) {
+            if (apiError.code === 'AUTH_ACCOUNT_SUSPENDED') {
+                // 정지 — 재발급 · 재요청 없이 인증 정보를 지우고 로그인 화면에 서버 문구(화면 명세 공통 레이아웃 오류 처리)
+                useAuthStore.getState().endSession({ reason: 'suspended', message: apiError.message })
+            } else if (apiError.code === 'AUTH_PASSWORD_CHANGE_REQUIRED') {
+                // 비밀번호 변경 필요 — 서버는 이 사용자를 PENDING으로 봄(이 탭의 user가 오래됨). 인증 정보 유지 · 재발급 안 함
+                // (User/Auth 상세 명세 '프론트 인증 오류 처리'). 인터셉터는 라우터를 부르지 않고 user만 PENDING으로 바꿈
+                // → RequireAuth가 /password/change(강제 모드)로 보냄. 사번이 같아 서버 데이터 캐시는 비우지 않음
+                const { user, setUser } = useAuthStore.getState()
+                if (user) setUser({ ...user, status: 'PENDING', passwordChangeRequired: true })
+            }
+            // 그 밖의 403(권한 없음)은 화면 몫 — 조회는 app/queryClient가 라우트 에러 화면(CM-01)으로 던지고,
+            // 처리 요청은 서버 문구 토스트 + 재조회(설계 5장)
         }
         throw apiError
     },
