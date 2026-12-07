@@ -32,7 +32,7 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
             // 사이드바 없는 화면 — PENDING은 여기만 열 수 있음
-            { path: '/password/change', element: <PasswordChangePage /> },
+            { path: '/password/change', element: <PasswordChangePage mode="forced" /> },
 
             // 사이드바 있는 화면
             {
@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
 
                     // 전원
                     { path: 'me', element: <MyPage /> },
-                    { path: 'me/password', element: <PasswordChangePage /> },
+                    { path: 'me/password', element: <PasswordChangePage mode="self" /> },
                     { path: 'inventory', element: <InventoryPage /> },
                     { path: 'inventory/history', element: <MovementHistoryPage /> },
                     { path: 'sales-orders', element: <SalesOrderListPage /> },
