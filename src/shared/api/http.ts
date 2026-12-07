@@ -83,7 +83,7 @@ const sessionGone = () =>
 // 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지).
 // 앱 시작 재발급(auth.ts의 bootstrap)도 이 함수를 씀 — 같은 세그먼트 안에서만 쓰니 index.ts로는 내보내지 않음
 export async function reissueTokens(): Promise<void> {
-    // retried: 보내는 사이 다른 탭이 저장소 Refresh를 바꿔 401이 났을 때 새 Refresh로 한 번 더 보낸 것인지
+    // retried: 보내는 사이 다른 탭이 저장소 Refresh를 바꿔서(응답이 401이든 성공이든) 새 Refresh로 한 번 더 보낸 것인지
     const run = async (retried = false): Promise<void> => {
         const generation = tokenStore.getGeneration()
         // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
@@ -97,12 +97,10 @@ export async function reissueTokens(): Promise<void> {
             if (user) endSession({ reason: 'logout' })
             throw sessionGone()
         }
+        // 요청만 try로 감쌈 — 아래 검사에서 던지는 sessionGone(401)이 catch의 만료 처리에 걸리면 저장소의 새 Refresh까지 지워서
+        let result: AuthResult
         try {
-            const { data } = await http.post<AuthResult>('/api/auth/refresh', { refreshToken })
-            // 그사이 이 탭에서 로그아웃함 — 늦게 온 응답으로 로그인을 되살리지 않음(AU-03)
-            if (generation !== tokenStore.getGeneration()) throw sessionGone()
-            tokenStore.save(data)
-            useAuthStore.getState().setUser(data.user) // 권한 · 상태가 바뀌었을 수 있어 user도 새 값으로
+            result = (await http.post<AuthResult>('/api/auth/refresh', { refreshToken })).data
         } catch (error) {
             // 보내는 사이 다른 탭이 저장소 Refresh를 바꿈(비밀번호 변경 · 로그인 — 재발급 잠금 밖에서 씀). 이 401은 서버가 이미 지운
             // 이전 Refresh 때문이라, 여기서 세션을 끝내면 새 Refresh까지 지워 그 탭도 로그아웃됨 → 새 Refresh로 한 번만 다시
@@ -123,6 +121,17 @@ export async function reissueTokens(): Promise<void> {
             }
             throw error // 응답 없음 · 5xx는 로그인 유지 — 원래 요청만 실패(CM-10 · CM-08)
         }
+        // 그사이 이 탭에서 로그아웃함 — 늦게 온 응답으로 로그인을 되살리지 않음(AU-03)
+        if (generation !== tokenStore.getGeneration()) throw sessionGone()
+        // 보내는 사이 다른 탭이 저장소 Refresh를 바꿈 — 성공이어도 쓰지 않음. 서버가 이 재발급을 먼저, 다른 탭의 비밀번호 변경을 뒤에
+        // 처리했으면 이 응답의 Refresh는 이미 지워진 세션 것이라, 저장하면 새 Refresh를 무효인 값으로 덮음(PR #11 리뷰 4차).
+        // 401과 같은 규칙 — 새 Refresh로 한 번만 다시. 다시 보낸 뒤에도 또 바뀌었으면 원래 요청만 실패(로그아웃 안 함, 끝없이 돌지 않게)
+        if (tokenStore.getRefresh() !== refreshToken) {
+            if (!retried) return run(true)
+            throw sessionGone()
+        }
+        tokenStore.save(result)
+        useAuthStore.getState().setUser(result.user) // 권한 · 상태가 바뀌었을 수 있어 user도 새 값으로
     }
     // 탭 사이에서도 한 번에 하나(Refresh는 한 번만 쓸 수 있음). Web Locks가 없는 http://IP 접속이면 잠금 없이
     // run을 그대로 넘기면 잠금 객체가 첫 인자(retried)로 들어가서 감쌈
