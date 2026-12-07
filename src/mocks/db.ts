@@ -54,6 +54,49 @@ const tenancies: Tenancy[] = [
         .map((w): Tenancy => ({ tenancyType: 'BRANCH', tenancyCode: w.code, name: w.name, active: w.active === 'true' })),
 ]
 
+// ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──
+export type MockItem = { sku: string; name: string; category: string; safetyStock: number; active: boolean }
+export type MockWarehouse = { warehouseCode: string; name: string; type: 'HQ' | 'BRANCH'; active: boolean }
+// 창고 × 부품 한 줄. 상태 · 적용 안전재고는 저장하지 않고 응답 때 계산(출고 · 도착 · 조정으로 현재고가 바뀌어도 맞게)
+export type MockStock = {
+    sku: string
+    warehouseCode: string
+    currentStock: number
+    safetyStock: number | null // 창고별 안전재고, null이면 부품 기본값을 씀(FR-ST-02)
+    location: string | null
+    lastAdjustedAt: string | null // 시드는 조정 이력이 없어 null — IV-02 조정에서 채움
+}
+
+const items: MockItem[] = seed.items.map((row) => ({
+    sku: row.sku,
+    name: row.name,
+    category: row.category,
+    safetyStock: Number(row.safety_stock),
+    active: row.active === 'true',
+}))
+
+const warehouses: MockWarehouse[] = seed.warehouses.map((row) => ({
+    warehouseCode: row.code,
+    name: row.name,
+    type: row.type as MockWarehouse['type'],
+    active: row.active === 'true',
+}))
+
+// initial_stocks.csv는 행마다 안전재고를 채워 둬서 창고별 값인지 부품 기본값을 옮겨 적은 건지 알 수 없음
+// → 부품 기본값과 같으면 '기본값을 씀'(null)으로 봄(목 전용 가정 — "기본" 표시를 시험할 수 있게)
+const stocks: MockStock[] = seed.initialStocks.map((row) => {
+    const itemDefault = items.find((i) => i.sku === row.sku)?.safetyStock
+    const safetyStock = Number(row.safety_stock)
+    return {
+        sku: row.sku,
+        warehouseCode: row.warehouse_code,
+        currentStock: Number(row.current_stock),
+        safetyStock: safetyStock === itemDefault ? null : safetyStock,
+        location: row.location || null,
+        lastAdjustedAt: null,
+    }
+})
+
 export const db = {
     users: [
         // 팀 공통 시드 master/users.csv 8명(모두 ACTIVE)
@@ -71,7 +114,10 @@ export const db = {
         makeUser({ employeeNumber: 'BR006', name: '김현장', position: null, role: 'BRANCH_STAFF', tenancyCode: 'WH-BR-001', createdAt: '2026-12-01', status: 'PENDING' }), // US-04 명세 예시의 등록 직후 사용자
         makeUser({ employeeNumber: 'BR007', name: '정지계정', position: null, role: 'BRANCH_STAFF', tenancyCode: 'WH-BR-001', createdAt: '2026-12-01', status: 'SUSPENDED' }),
     ],
-    tenancies, // 지점 79곳 중 WH-BR-016(서울 중랑지점)만 비활성 — '비활성 포함'을 시험할 수 있음
+    tenancies, // 지점 80곳 중 WH-BR-016(서울 중랑지점)만 비활성 — '비활성 포함'을 시험할 수 있음
+    items, // 42개, 비활성 2개(ENG-OIL-15W40-4L · WPR-BLD-22)
+    warehouses, // 본사 5 · 지점 80(WH-BR-016만 비활성, 재고 행 없음)
+    stocks, // 801행, 현재고 0인 행 49개
 }
 
 // ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
