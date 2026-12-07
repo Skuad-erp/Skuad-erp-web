@@ -1,0 +1,136 @@
+// 목록 조건(검색 · 필터 · 정렬 · 페이지) ↔ URL 쿼리
+// 새로고침 · 뒤로 가기 · 상세 다녀오기에도 조건이 남고, 쿼리 키에 그대로 넣음(설계 6장)
+import { useCallback, useEffect, useMemo } from 'react'
+import { useSearchParams } from 'react-router'
+
+export type SortDirection = 'ASC' | 'DESC'
+
+// 필터 하나 — 'text'는 자유 입력(검색어 · 코드), 배열은 그 값만 받음(그 밖은 '전체')
+type FilterSpec = Record<string, 'text' | readonly string[]>
+type FilterValues<F extends FilterSpec> = {
+    [K in keyof F]?: F[K] extends readonly (infer V extends string)[] ? V : string
+}
+
+export type ListConfig<F extends FilterSpec, S extends string> = {
+    filters: F
+    sortFields: readonly S[]
+    defaultSort: { sortBy: S; direction: SortDirection }
+    sizes?: readonly number[] // 페이지당 허용값 — API가 받는 값만(User/Auth 10 · 20 · 50)
+    defaultSize?: number
+}
+
+// DataTable · Pagination이 쓰는 부분 — 화면마다 다른 필터 이름과 상관없음
+export type ListControls<S extends string = string> = {
+    params: { page: number; size: number; sortBy: S; direction: SortDirection }
+    sizes: readonly number[]
+    hasFilters: boolean
+    setPage: (page: number, options?: { replace?: boolean }) => void
+    setSize: (size: number) => void
+    toggleSort: (field: S) => void
+    resetFilters: () => void
+}
+
+const DEFAULT_SIZES: readonly number[] = [10, 20, 50]
+const DIRECTIONS: readonly SortDirection[] = ['ASC', 'DESC']
+
+type Patch = Record<string, string | number | undefined>
+
+// config는 화면 파일 맨 위 상수(as const)로 넘김 — 렌더마다 새 객체면 params도 매번 새로 만들어짐
+export function useListParams<F extends FilterSpec, S extends string>(config: ListConfig<F, S>) {
+    const { filters: spec, sortFields, defaultSort, sizes = DEFAULT_SIZES, defaultSize = 20 } = config
+    const [searchParams, setSearchParams] = useSearchParams()
+
+    // 주소 값 → 조건. 허용값이 아니면 기본값 — 손으로 고친 주소 때문에 400이 나지 않게(설계 5장)
+    const { params, hasFilters } = useMemo(() => {
+        const pageValue = Number(searchParams.get('page'))
+        const sizeValue = Number(searchParams.get('size'))
+        const filters: Record<string, string> = {}
+        for (const [name, allowed] of Object.entries(spec)) {
+            const value = searchParams.get(name)?.trim()
+            if (!value) continue // 빈 값 = 전체 → 파라미터를 뺌(ALL 금지)
+            if (allowed === 'text' || allowed.includes(value)) filters[name] = value
+        }
+        return {
+            params: {
+                ...(filters as FilterValues<F>),
+                page: Number.isInteger(pageValue) && pageValue >= 1 ? pageValue : 1,
+                size: sizes.includes(sizeValue) ? sizeValue : defaultSize,
+                sortBy: sortFields.find((f) => f === searchParams.get('sortBy')) ?? defaultSort.sortBy,
+                direction: DIRECTIONS.find((d) => d === searchParams.get('direction')) ?? defaultSort.direction,
+            },
+            hasFilters: Object.keys(filters).length > 0,
+        }
+    }, [searchParams, spec, sortFields, defaultSort, sizes, defaultSize])
+
+    // 이 목록의 조건만 고치고 다른 쿼리(?selected= 등)는 그대로. undefined면 주소에서 지움
+    const update = useCallback(
+        (patch: Patch, replace = false) => {
+            setSearchParams(
+                (prev) => {
+                    const next = new URLSearchParams(prev)
+                    for (const [key, value] of Object.entries(patch)) {
+                        if (value === undefined) next.delete(key)
+                        else next.set(key, String(value))
+                    }
+                    return next
+                },
+                { replace },
+            )
+        },
+        [setSearchParams],
+    )
+
+    // 1페이지 · 기본 크기 · 기본 정렬은 주소에서 뺌 — 같은 조건이 늘 같은 주소가 되게
+    const setPage = useCallback(
+        (page: number, options?: { replace?: boolean }) => update({ page: page > 1 ? page : undefined }, options?.replace),
+        [update],
+    )
+
+    // 크기 · 필터 · 정렬을 바꾸면 1페이지부터(백엔드 페이지 규칙 · 목록 표 공통 6)
+    const setSize = useCallback(
+        (size: number) => update({ size: size === defaultSize ? undefined : size, page: undefined }),
+        [update, defaultSize],
+    )
+
+    const setFilter = useCallback(
+        <K extends keyof F & string>(name: K, value: FilterValues<F>[K]) =>
+            update({ [name]: value ? String(value) : undefined, page: undefined }),
+        [update],
+    )
+
+    // 머리줄을 누름 — 같은 열이면 방향만 뒤집고, 다른 열이면 오름차순부터
+    const toggleSort = useCallback(
+        (field: S) => {
+            const direction: SortDirection = field === params.sortBy && params.direction === 'ASC' ? 'DESC' : 'ASC'
+            const isDefault = field === defaultSort.sortBy && direction === defaultSort.direction
+            update({ sortBy: isDefault ? undefined : field, direction: isDefault ? undefined : direction, page: undefined })
+        },
+        [update, params.sortBy, params.direction, defaultSort],
+    )
+
+    // CM-03 [필터 초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠
+    const resetFilters = useCallback(() => {
+        const patch: Patch = { page: undefined }
+        for (const name of Object.keys(spec)) patch[name] = undefined
+        update(patch)
+    }, [update, spec])
+
+    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, resetFilters }
+}
+
+// 범위 밖 페이지 — 서버는 200 + 빈 items + totalPages를 줌(백엔드 페이지 규칙).
+// 마지막 페이지로 주소를 바꿔 다시 요청. totalCount 0이면 그대로(빈 상태).
+// replace — 뒤로 가기에 빈 페이지가 남지 않게.
+// 생기는 때: 주소의 page를 손으로 키움 · 다른 사람이 지워 마지막 페이지가 줄어듦
+export function useLastPageFallback(
+    list: Pick<ListControls, 'params' | 'setPage'>,
+    data: { totalCount: number; totalPages: number } | undefined,
+) {
+    const { page } = list.params
+    const { setPage } = list
+    const totalCount = data?.totalCount
+    const totalPages = data?.totalPages
+    useEffect(() => {
+        if (totalCount && totalPages && page > totalPages) setPage(totalPages, { replace: true })
+    }, [page, totalCount, totalPages, setPage])
+}
