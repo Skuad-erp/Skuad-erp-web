@@ -13,12 +13,14 @@ export const STOCK_LIST = {
     (typeof STOCK_SORT_FIELDS)[number]
 >
 
-// 상태 이름은 화면 명세 IV-01 상태 판정(없음 · 부족 · 과잉 · 정상). 표에서 정상은 비워 둠(Figma — 문제 있는 행만 눈에 띄게)
+// 상태 이름은 화면 명세 IV-01 상태 판정(없음 · 부족 · 과잉 · 정상).
+// Figma는 정상 칸을 비워 뒀지만 '빈칸 = 값 없음'으로 읽힐 수 있어 정상도 적음 — 초록 점(12/7 박성현 결정).
+// 같은 색을 상태 필터 펼친 목록 줄 앞에도 둠(STOCK_STATUS_OPTIONS의 tone)
 export const STOCK_STATUS_LABEL: Record<StockStatus, string> = { OUT: '없음', SHORTAGE: '부족', NORMAL: '정상', EXCESS: '과잉' }
-export const STOCK_STATUS_TONE: Record<StockStatus, StatusTone | null> = {
+export const STOCK_STATUS_TONE: Record<StockStatus, StatusTone> = {
     OUT: 'danger',
     SHORTAGE: 'warning',
-    NORMAL: null,
+    NORMAL: 'success',
     EXCESS: 'default',
 }
 
@@ -26,4 +28,5 @@ export const STOCK_STATUS_TONE: Record<StockStatus, StatusTone | null> = {
 export const STOCK_STATUS_OPTIONS: readonly SelectOption<StockStatus>[] = STOCK_STATUSES.map((value) => ({
     value,
     label: STOCK_STATUS_LABEL[value],
+    tone: STOCK_STATUS_TONE[value],
 }))

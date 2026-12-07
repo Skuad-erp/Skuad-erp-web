@@ -108,7 +108,9 @@ export function InventoryPage() {
     )
 }
 
-// 7열(화면 명세 IV-01 — 상세 패널 자리 때문에 안전재고 대비 · 보관 위치는 뺌). 머리줄 이름은 Figma
+// 7열(화면 명세 IV-01 — 상세 패널 자리 때문에 안전재고 대비 · 보관 위치는 뺌). 머리줄 이름은 Figma.
+// 너비는 부품명만 비워 남은 폭을 갖게 하고 나머지는 고정 — 검색 · 필터로 행이 바뀌어도 열이 흔들리지 않게.
+// 값은 가장 긴 시드 값(SKU 15자 · '부산 광안리지점' · 'yyyy-MM-dd HH:mm')이 들어가는 폭. 상세 패널이 붙으면(PR C) 다시 맞춤
 const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
     {
         key: 'itemName',
@@ -122,14 +124,15 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
             </>
         ),
     },
-    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', render: (row) => row.sku },
-    { key: 'warehouse', header: '창고', sortField: 'warehouseName', render: (row) => row.warehouseName },
+    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', className: 'w-44', render: (row) => row.sku },
+    { key: 'warehouse', header: '창고', sortField: 'warehouseName', className: 'w-36', render: (row) => row.warehouseName },
     {
         key: 'currentStock',
         header: '현재고',
         sortField: 'currentStock',
         align: 'right',
         tone: 'strong',
+        className: 'w-24',
         render: (row) => formatNumber(row.currentStock),
     },
     {
@@ -138,6 +141,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'appliedSafetyStock',
         align: 'right',
         tone: 'muted',
+        className: 'w-28',
         // 부품 기본값을 쓰면 "기본"(화면 명세 IV-01) — 숫자 앞에 둬서 숫자 끝이 열 오른쪽에 맞게
         render: (row) => (
             <>
@@ -150,10 +154,8 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'status',
         header: '상태',
         sortField: 'status',
-        render: (row) => {
-            const tone = STOCK_STATUS_TONE[row.status]
-            return tone && <StatusDot tone={tone}>{STOCK_STATUS_LABEL[row.status]}</StatusDot>
-        },
+        className: 'w-24',
+        render: (row) => <StatusDot tone={STOCK_STATUS_TONE[row.status]}>{STOCK_STATUS_LABEL[row.status]}</StatusDot>,
     },
     {
         key: 'lastAdjustedAt',
@@ -161,6 +163,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'lastAdjustedAt',
         align: 'right',
         tone: 'muted',
+        className: 'w-40',
         render: (row) => row.lastAdjustedAt ?? '—',
     },
 ]

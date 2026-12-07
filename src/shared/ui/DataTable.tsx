@@ -14,7 +14,9 @@ export type Column<T, S extends string = string> = {
     sortField?: S // 있으면 머리줄을 눌러 정렬 — API 정렬 필드 이름
     align?: 'left' | 'right' // 숫자는 오른쪽(Figma TableCell '숫자')
     tone?: 'strong' | 'muted' // 강조(부품명 등) · 보조(SKU 등) — Figma TableCell
-    className?: string // 열 너비 등 — 머리칸 · 칸에 함께
+    // 열 너비 등 — 머리칸 · 칸에 함께. 표가 고정 배치(table-fixed)라 너비(w-*)를 준 열은 그 너비 그대로,
+    // 안 준 열들이 남은 폭을 나눠 가짐 — 보통 가장 긴 글자 열(부품명 등) 하나만 비워 둠
+    className?: string
 }
 
 type DataTableProps<T, S extends string> = {
@@ -74,7 +76,9 @@ export function DataTable<T, S extends string>({
 
             {/* 이 안만 스크롤 — 머리줄은 위에 붙고, 위 줄 · 아래 줄은 고정(목록 표 공통) */}
             <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-                <table className="w-full border-collapse">
+                {/* table-fixed: 열 너비를 머리칸 너비로만 정함 — 자동 배치면 검색 · 필터 · 페이지마다 칸 글자 길이에 따라
+                    열 너비가 바뀌어 표가 흔들림. 넘치는 글자는 칸 안에서 말줄임 */}
+                <table className="w-full table-fixed border-collapse">
                     <thead className="sticky top-0 bg-divider">
                         <tr>
                             {columns.map((col) => {
@@ -109,7 +113,7 @@ export function DataTable<T, S extends string>({
                                     {columns.map((col) => (
                                         <td
                                             key={col.key}
-                                            className={`h-11 border-b border-divider px-4 whitespace-nowrap ${
+                                            className={`h-11 truncate border-b border-divider px-4 ${
                                                 col.tone ? TONE[col.tone] : 'text-body text-text'
                                             } ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className ?? ''}`}
                                         >
