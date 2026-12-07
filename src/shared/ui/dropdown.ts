@@ -1,0 +1,21 @@
+// 필터 줄 선택칸(Select · MultiSelect)이 같이 쓰는 펼침 상자 모양 · 바깥 클릭 닫기
+import { useEffect, type RefObject } from 'react'
+
+// 펼침 상자 — Figma에 선택칸 펼친 모양이 없어 부품 검색 펼침(448:2990)의 상자(흰 바탕 · color/divider · 모서리 8 · 그림자)
+export const DROPDOWN_PANEL =
+    'absolute top-full left-0 z-10 mt-1 max-h-72 w-max max-w-80 min-w-full overflow-y-auto rounded-lg border border-divider bg-white py-1 shadow-dropdown'
+
+// 펼침 상자 한 줄 — 높이 36, 마우스를 올리면(또는 키보드로 가리키면) color/surface-subtle
+export const DROPDOWN_ROW = 'flex h-9 cursor-pointer items-center gap-2 px-3 text-body whitespace-nowrap text-text'
+
+// 펼친 동안만 바깥 누름을 듣고 닫음(Tab으로 나가는 건 각 부품의 onBlur)
+export function useCloseOnOutsidePointer(rootRef: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+    useEffect(() => {
+        if (!open) return
+        const onPointerDown = (e: PointerEvent) => {
+            if (!rootRef.current?.contains(e.target as Node)) close()
+        }
+        document.addEventListener('pointerdown', onPointerDown)
+        return () => document.removeEventListener('pointerdown', onPointerDown)
+    }, [rootRef, open, close])
+}
