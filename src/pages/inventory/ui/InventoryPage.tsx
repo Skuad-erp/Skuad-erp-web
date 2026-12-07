@@ -1,8 +1,9 @@
 // IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품) + 오른쪽 상세 패널(?selected=). Figma IV-01
 // 창고별 안전재고 수정 · 재고 조정 버튼은 다음 PR(D · IV-02)
 import { useSearchParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconRestore } from '@tabler/icons-react'
-import { useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
+import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatMonthDayTime, formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
@@ -38,12 +39,11 @@ export function InventoryPage() {
             { replace: true },
         )
 
-    // [새로고침] · [다시 시도] — 표 · 숫자 상자 · 상세 패널을 함께(서로 다른 시점의 값이 섞여 보이지 않게)
-    const refresh = () => {
-        void stocks.refetch()
-        void summary.refetch()
-        if (selectedSku) void detail.refetch()
-    }
+    // [새로고침] · [다시 시도] — 재고 키 전체를 무효화: 보이는 표 · 숫자 상자 · 상세 패널은 바로 다시 요청하고,
+    // 전에 본 다른 부품 상세 · 다른 페이지는 오래된 것으로 표시 → 다음에 열 때 다시 요청(30초 staleTime 안이라도
+    // 새로고침한 목록 옆에 이전 수량이 보이지 않게, PR #21 리뷰). 서로 다른 시점의 값이 섞여 보이지 않게
+    const queryClient = useQueryClient()
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: stockKeys.all })
 
     // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풀기(화면 명세 IV-01 '누르면 상태 필터가 그 값으로')
     const toggleStatus = (status: 'SHORTAGE' | 'OUT') => list.setFilter('status', list.params.status === status ? undefined : status)
