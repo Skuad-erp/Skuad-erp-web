@@ -62,10 +62,14 @@ function MyInfo({ me }: { me: UserDetail }) {
                             <InfoItem label="가입일" value={me.createdAt} />
                             <InfoItem label="마지막 로그인" value={orDash(me.lastLoginAt)} />
                         </dl>
-                        <p className="mt-4 flex items-center gap-1.5 text-caption text-text-secondary">
-                            <IconInfoCircle size={14} aria-hidden />
-                            본인 정보는 직접 수정할 수 없습니다. 변경이 필요하면 관리자에게 문의하세요.
-                        </p>
+                        {/* ADMIN은 숨김(12/7) — 문의할 관리자가 본인이고, 이름 · 직급은 사용자 관리(US-04)에서 직접 고칠 수 있음
+                            (User/Auth 상세 명세 US-04). 백엔드 명세는 'Role: 전체'라 확인 대기(handoff 7장) */}
+                        {me.role !== 'ADMIN' && (
+                            <p className="mt-4 flex items-center gap-1.5 text-caption text-text-secondary">
+                                <IconInfoCircle size={14} aria-hidden />
+                                본인 정보는 직접 수정할 수 없습니다. 변경이 필요하면 관리자에게 문의하세요.
+                            </p>
+                        )}
                     </div>
                 </div>
             </section>
