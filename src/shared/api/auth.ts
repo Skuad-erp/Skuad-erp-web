@@ -2,9 +2,11 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
 import { http, reissueTokens } from './http'
+import { userKeys } from './users'
 
 // 칸 이름 = API 필드 이름 → 서버 details 키를 setError에 그대로 쓸 수 있음
 export type LoginBody = { employeeNumber: string; password: string }
+export type ChangePasswordBody = { currentPassword: string; newPassword: string; newPasswordConfirm: string }
 
 // 인증 결과 — AU-01 · 02 · 04 공통 (User/Auth 상세 명세)
 export type AuthResult = {
@@ -20,6 +22,8 @@ export const authApi = {
     login: (body: LoginBody) => http.post<AuthResult>('/api/auth/login', body).then((res) => res.data),
     // AU-03 — 본문 없음, 성공 data null. 지금 세션만 지움(같은 계정의 다른 PC · 브라우저 로그인은 그대로)
     logout: () => http.post<null>('/api/auth/logout').then(() => undefined),
+    // AU-04 — PENDING · ACTIVE 모두. 성공하면 서버가 이 사용자의 모든 세션을 지우고 새 인증 결과를 줌
+    changePassword: (body: ChangePasswordBody) => http.patch<AuthResult>('/api/auth/password', body).then((res) => res.data),
 }
 
 export function useLogin() {
@@ -29,6 +33,22 @@ export function useLogin() {
         onSuccess: (result) => {
             tokenStore.save(result) // 먼저 토큰
             setUser(result.user) // 그다음 사용자
+        },
+    })
+}
+
+// AU-02 비밀번호 변경 — 서버가 기존 세션을 모두 지우므로 응답의 새 토큰으로 바로 교체(안 하면 다음 요청이 401 → 재발급 401 → 로그인 화면).
+// PENDING이면 user가 ACTIVE로 바뀌어 가드가 강제 화면 밖으로 보냄. 이동 · 안내는 부르는 화면이 정함
+export function useChangePassword() {
+    const queryClient = useQueryClient()
+    const setUser = useAuthStore((s) => s.setUser)
+    return useMutation({
+        mutationFn: authApi.changePassword,
+        onSuccess: (result) => {
+            tokenStore.save(result) // 로그인과 같은 순서 — 먼저 토큰
+            setUser(result.user)
+            // MY-01 '마지막 변경'이 새 날짜로 — 낙관적으로 고치지 않고 서버 값으로 다시 받음
+            void queryClient.invalidateQueries({ queryKey: userKeys.me })
         },
     })
 }

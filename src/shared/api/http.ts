@@ -144,6 +144,20 @@ http.interceptors.response.use(
             await refreshing // 재발급이 실패하면 그 오류가 원래 요청의 실패가 됨
             return http(config) // 새 Access는 위 요청 인터셉터가 붙임
         }
-        throw toApiError(error)
+        const apiError = toApiError(error)
+        // 403 정지(보호 API 어디서든) — 재발급 · 재요청 없이 인증 정보를 지우고 로그인 화면에 서버 문구(화면 명세 공통 레이아웃 오류 처리).
+        // 로그인 · 재발급의 정지 403은 각자 처리(로그인 화면 · reissueTokens). 보낸 뒤 세션이 바뀌었으면 새 세션을 끝내지 않음.
+        // 403의 나머지(비밀번호 변경 필요 · 권한 없음)는 403 공통 처리 이슈에서
+        if (
+            apiError instanceof ApiError && // 취소 · 코드 버그는 ApiError가 아니라 그대로 넘어옴
+            apiError.code === 'AUTH_ACCOUNT_SUSPENDED' &&
+            axios.isAxiosError(error) &&
+            error.config &&
+            !PUBLIC_AUTH.includes(error.config.url ?? '') &&
+            error.config._generation === tokenStore.getGeneration()
+        ) {
+            useAuthStore.getState().endSession({ reason: 'suspended', message: apiError.message })
+        }
+        throw apiError
     },
 )
