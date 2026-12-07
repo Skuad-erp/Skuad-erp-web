@@ -13,6 +13,15 @@ export const queryClient = new QueryClient({
                 if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
                 return failureCount < 1
             },
+            // 조회의 403(권한 없음)은 화면 자리에 CM-01 — 라우트 errorElement(RouteErrorPage)로 던진다.
+            // 화면마다 처리하지 않는 이유: CM-01은 pages/errors에 있고 pages 슬라이스끼리는 import할 수 없음.
+            // 정지 · 비밀번호 변경 필요는 인터셉터가 화면을 옮기므로 던지지 않음(던지면 CM-01이 잠깐 보였다 넘어감).
+            // 처리 요청(mutation)은 기본값(던지지 않음) 그대로 — 서버 문구 토스트 + 재조회
+            throwOnError: (error) =>
+                error instanceof ApiError &&
+                error.status === 403 &&
+                error.code !== 'AUTH_ACCOUNT_SUSPENDED' &&
+                error.code !== 'AUTH_PASSWORD_CHANGE_REQUIRED',
         },
         // 처리 요청(승인 · 출고 등)은 자동 재시도 없음 — 결과를 모르면 CM-08 '처리 결과 확인 중'으로
         mutations: { retry: false },
