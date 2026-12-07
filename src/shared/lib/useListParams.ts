@@ -5,10 +5,11 @@ import { useSearchParams } from 'react-router'
 
 export type SortDirection = 'ASC' | 'DESC'
 
-// 필터 하나 — 'text'는 자유 입력(검색어 · 코드), 배열은 그 값만 받음(그 밖은 '전체')
-type FilterSpec = Record<string, 'text' | readonly string[]>
+// 필터 하나 — 'text'는 자유 입력(검색어 · 코드), 배열은 그 값만 받음(그 밖은 '전체'),
+// 'multi'는 값 여러 개(창고 다중 선택 — 후보가 API에서 와서 미리 적을 수 없음). 주소는 같은 이름 되풀이(?wh=A&wh=B)
+type FilterSpec = Record<string, 'text' | 'multi' | readonly string[]>
 type FilterValues<F extends FilterSpec> = {
-    [K in keyof F]?: F[K] extends readonly (infer V extends string)[] ? V : string
+    [K in keyof F]?: F[K] extends readonly (infer V extends string)[] ? V : F[K] extends 'multi' ? string[] : string
 }
 
 export type ListConfig<F extends FilterSpec, S extends string> = {
@@ -33,7 +34,7 @@ export type ListControls<S extends string = string> = {
 const DEFAULT_SIZES: readonly number[] = [10, 20, 50]
 const DIRECTIONS: readonly SortDirection[] = ['ASC', 'DESC']
 
-type Patch = Record<string, string | number | undefined>
+type Patch = Record<string, string | number | string[] | undefined>
 
 // config는 화면 파일 맨 위 상수(as const)로 넘김 — 렌더마다 새 객체면 params도 매번 새로 만들어짐
 export function useListParams<F extends FilterSpec, S extends string>(config: ListConfig<F, S>) {
@@ -46,8 +47,14 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
     const { params, hasFilters } = useMemo(() => {
         const pageValue = Number(searchParams.get('page'))
         const sizeValue = Number(searchParams.get('size'))
-        const filters: Record<string, string> = {}
+        const filters: Record<string, string | string[]> = {}
         for (const [name, allowed] of Object.entries(spec)) {
+            if (allowed === 'multi') {
+                // 빈 값 · 같은 값 되풀이는 뺌. 하나도 없으면 전체(파라미터를 뺌)
+                const values = [...new Set(searchParams.getAll(name).map((v) => v.trim()).filter(Boolean))]
+                if (values.length > 0) filters[name] = values
+                continue
+            }
             const value = searchParams.get(name)?.trim()
             if (!value) continue // 빈 값 = 전체 → 파라미터를 뺌(ALL 금지)
             if (allowed === 'text' || allowed.includes(value)) filters[name] = value
@@ -71,8 +78,9 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
                 (prev) => {
                     const next = new URLSearchParams(prev)
                     for (const [key, value] of Object.entries(patch)) {
-                        if (value === undefined) next.delete(key)
-                        else next.set(key, String(value))
+                        next.delete(key)
+                        if (Array.isArray(value)) value.forEach((v) => next.append(key, v))
+                        else if (value !== undefined) next.set(key, String(value))
                     }
                     return next
                 },
@@ -94,9 +102,13 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update, defaultSize],
     )
 
+    // 빈 값 · 빈 배열은 '전체' — 주소에서 뺌
     const setFilter = useCallback(
         <K extends keyof F & string>(name: K, value: FilterValues<F>[K]) =>
-            update({ [name]: value ? String(value) : undefined, page: undefined }),
+            update({
+                [name]: Array.isArray(value) ? (value.length > 0 ? value : undefined) : value ? String(value) : undefined,
+                page: undefined,
+            }),
         [update],
     )
 

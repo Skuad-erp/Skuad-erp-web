@@ -56,6 +56,9 @@ export const http = axios.create({
     timeout: 10_000,
     headers: { Accept: 'application/json' },
     withCredentials: false, // 기본값이지만 명시 — 쿠키 인증 안 씀(Gateway CORS credentials false)
+    // 배열 파라미터는 같은 이름을 되풀이(warehouseCodes=A&warehouseCodes=B). axios 기본은 warehouseCodes[]=A라
+    // Spring의 List<...> 파라미터가 받지 못함(Procurement 목록 요청 statuses 확인, 12/7)
+    paramsSerializer: { indexes: null },
 })
 
 // 요청마다 메모리의 Access 토큰을 붙인다
