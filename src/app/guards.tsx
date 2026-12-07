@@ -1,5 +1,5 @@
 // 라우트 가드 — 설계 3장. App이 앱 시작 재발급이 끝난 뒤에만 라우터를 그려서, 여기 오면 user가 이미 정해져 있음
-import { Navigate, Outlet, useLocation } from 'react-router'
+import { matchPath, Navigate, Outlet, useLocation } from 'react-router'
 import { useAuthStore } from '@/shared/auth'
 import { HOME_BY_ROLE, type Role } from '@/shared/lib'
 import { ForbiddenPage } from '@/pages/errors'
@@ -17,10 +17,12 @@ export function RequireAuth() {
         const state = sessionEnd?.reason === 'logout' ? undefined : { from: location }
         return <Navigate to="/login" replace state={state} />
     }
-    if (user.status === 'PENDING' && location.pathname !== '/password/change') {
+    // 문자열 비교가 아니라 라우터와 같은 규칙(대소문자 무시 · 끝 슬래시 허용)으로 — /PASSWORD/change/도 같은 화면이라서(PR #11 리뷰)
+    const onForcedPage = matchPath('/password/change', location.pathname) !== null
+    if (user.status === 'PENDING' && !onForcedPage) {
         return <Navigate to="/password/change" replace />
     }
-    if (user.status !== 'PENDING' && location.pathname === '/password/change') {
+    if (user.status !== 'PENDING' && onForcedPage) {
         return <Navigate to={HOME_BY_ROLE[user.role]} replace />
     }
     return <Outlet />
