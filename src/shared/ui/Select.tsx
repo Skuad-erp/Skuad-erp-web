@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
-import { DROPDOWN_PANEL, DROPDOWN_ROW, useCloseOnOutsidePointer } from './dropdown'
+import { DROPDOWN_PANEL, DROPDOWN_ROW, DROPDOWN_ROW_ACTIVE, useCloseOnOutsidePointer } from './dropdown'
 import { StatusDot, type StatusTone } from './StatusDot'
 
 export type SelectOption<V extends string = string> = { value: V; label: string; tone?: StatusTone }
@@ -122,7 +122,7 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
                             aria-selected={index === selectedIndex}
                             onClick={() => choose(index)}
                             onMouseMove={() => setActive(index)}
-                            className={`${DROPDOWN_ROW} ${index === active ? 'bg-surface-subtle' : ''}`}
+                            className={`${DROPDOWN_ROW} ${index === active ? DROPDOWN_ROW_ACTIVE : ''}`}
                         >
                             {row.tone ? (
                                 <StatusDot tone={row.tone}>{row.label}</StatusDot>

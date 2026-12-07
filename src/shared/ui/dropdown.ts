@@ -5,8 +5,13 @@ import { useEffect, type RefObject } from 'react'
 export const DROPDOWN_PANEL =
     'absolute top-full left-0 z-10 mt-1 max-h-72 w-max max-w-80 min-w-full overflow-y-auto rounded-lg border border-divider bg-white py-1 shadow-dropdown'
 
-// 펼침 상자 한 줄 — 높이 36, 마우스를 올리면(또는 키보드로 가리키면) color/surface-subtle
+// 펼침 상자 한 줄 — 높이 36(가리킨 줄 표시는 아래 DROPDOWN_ROW_ACTIVE, MultiSelect는 마우스 올림만 연회색)
 export const DROPDOWN_ROW = 'flex h-9 cursor-pointer items-center gap-2 px-3 text-body whitespace-nowrap text-text'
+
+// 키보드(↑↓) · 마우스로 가리킨 줄 — 연회색 바탕만으로는 흰 바탕과 대비가 약 1.07:1이라 안 보임(PR #19 리뷰).
+// 표의 고른 줄(Figma IV-01: color/surface-subtle + 왼쪽 3px color/primary 막대)과 같은 표시를 씀
+export const DROPDOWN_ROW_ACTIVE =
+    'relative bg-surface-subtle before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-primary'
 
 // 펼친 동안만 바깥 누름을 듣고 닫음(Tab으로 나가는 건 각 부품의 onBlur)
 export function useCloseOnOutsidePointer(rootRef: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
