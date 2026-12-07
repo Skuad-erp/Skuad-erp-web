@@ -44,8 +44,13 @@ export function useChangePassword() {
     const setUser = useAuthStore((s) => s.setUser)
     return useMutation({
         mutationFn: authApi.changePassword,
-        onSuccess: (result) => {
-            tokenStore.save(result) // 로그인과 같은 순서 — 먼저 토큰
+        // 보낼 때의 세대 번호 — 응답이 왔을 때 읽으면 이미 바뀌었을 수 있어 요청 시작 때 기록
+        onMutate: () => ({ generation: tokenStore.getGeneration() }),
+        onSuccess: (result, _body, started) => {
+            // 기다리는 사이 이 탭의 세션이 끝났음(강제 모드 로그아웃 링크 · 만료 등) — 늦게 온 성공으로 로그인을
+            // 되살리거나 그 뒤 로그인한 사람을 덮어쓰지 않음(재발급 응답과 같은 기준, PR #11 리뷰)
+            if (started?.generation !== tokenStore.getGeneration()) return
+            tokenStore.replaceSession(result) // 로그인과 같은 순서 — 먼저 토큰. 세대도 올려 이전 세션의 늦은 응답을 버림
             setUser(result.user)
             // MY-01 '마지막 변경'이 새 날짜로 — 낙관적으로 고치지 않고 서버 값으로 다시 받음
             void queryClient.invalidateQueries({ queryKey: userKeys.me })

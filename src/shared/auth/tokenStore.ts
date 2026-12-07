@@ -10,9 +10,10 @@ const OWNER_KEY = 'skuad.refreshOwner'
 
 let accessToken: string | null = null
 
-// 로그인 세대 번호 — 로그아웃할 때마다 1씩 올린다.
-// 재발급 요청 전에 번호를 기억해 두고, 응답이 왔을 때 번호가 바뀌었으면
-// (그사이 로그아웃됨) 그 응답을 버려서 로그인 상태가 되살아나지 않게 한다.
+// 로그인 세대 번호 — 세션이 끝나거나(clear) 비밀번호 변경으로 새 세션으로 바뀔 때(replaceSession) 1씩 올린다.
+// 재발급 · 비밀번호 변경 요청 전에 번호를 기억해 두고, 응답이 왔을 때 번호가 바뀌었으면
+// (그사이 로그아웃 · 세션 교체) 그 응답을 버려서 로그인 상태가 되살아나거나 새 세션을 덮어쓰지 않게 한다.
+// 재발급(save)은 올리지 않는다 — 같은 세션이라, 재발급 전에 보낸 요청의 401도 재발급 · 재시도 대상이어야 해서
 let generation = 0
 
 // 로그인 · 재발급 · 비밀번호 변경 응답(인증 결과)에서 쓰는 토큰 두 개와 주인 사번.
@@ -42,6 +43,13 @@ export const tokenStore = {
         accessToken = tokens.accessToken
         localStorage.setItem(REFRESH_KEY, tokens.refreshToken)
         localStorage.setItem(OWNER_KEY, tokens.user.employeeNumber)
+    },
+
+    // 비밀번호 변경 성공 — 서버가 이전 세션을 모두 지우고 새 세션을 줌(AU-04). 세대를 올려, 이전 세션으로 보낸
+    // 요청 · 재발급의 늦은 응답(성공이든 401이든)이 새 토큰을 덮어쓰거나 endSession으로 지우지 않게 한다(http.ts 세대 검사)
+    replaceSession(tokens: Tokens): void {
+        generation += 1
+        tokenStore.save(tokens)
     },
 
     // authStore.endSession만 부른다(로그아웃 성공 · 재발급 401 · 정지 403) — 사용자 정보와 함께 지워야 해서.
