@@ -111,6 +111,12 @@ export const sessions = {
         delete all[sid]
         writeSessions(all)
     },
+    // 비밀번호 변경(AU-04): 이 사용자의 모든 세션 — 다른 기기 · 브라우저도 다음 재발급이 401
+    removeAllOf(employeeNumber: string) {
+        const all = readSessions()
+        for (const [sid, s] of Object.entries(all)) if (s.employeeNumber === employeeNumber) delete all[sid]
+        writeSessions(all)
+    },
     bindAccess(accessToken: string, sid: string) {
         accessToSid.set(accessToken, sid)
     },
