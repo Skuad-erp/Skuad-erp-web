@@ -1,7 +1,7 @@
 import { http } from 'msw/http'
 import { env } from '@/shared/config'
-import { db, sessions, type MockUser } from '../db'
-import { fail, ok } from '../respond'
+import { db, seoulNow, sessions, type MockUser } from '../db'
+import { fail, ok, unauthorized } from '../respond'
 
 // axios가 baseURL(Gateway)을 붙여 보내므로 같은 절대 주소로 맞춘다(상대 경로면 5173으로 해석됨)
 const AUTH = `${env.apiBaseUrl}/api/auth`
@@ -57,6 +57,7 @@ export const authHandlers = [
         if (user.status === 'SUSPENDED') {
             return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의')
         }
+        user.lastLoginAt = seoulNow() // 로그인 성공 때만 — 재발급은 바꾸지 않음(AU-01 · 02). 메모리라 새로고침하면 비워짐
         // 로그인마다 새 세션 — 다른 기기 · 탭의 세션은 그대로
         return ok(issueTokens(user, crypto.randomUUID(), Date.now() + SESSION_MS))
     }),
@@ -84,7 +85,7 @@ export const authHandlers = [
         const accessToken = request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
         const sid = sessions.sidOfAccess(accessToken)
         // Gateway 흉내. 화면은 이 401을 '로그아웃됨'으로 보지 않고 재발급 뒤 다시 요청(AU-03)
-        if (!sid) return fail(401, 'AUTH_ACCESS_TOKEN_INVALID', '인증이 필요합니다. 다시 로그인해 주세요.')
+        if (!sid) return unauthorized()
         sessions.remove(sid)
         return ok(null)
     }),

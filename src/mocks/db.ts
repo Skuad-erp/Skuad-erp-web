@@ -1,51 +1,77 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
+import type { Tenancy } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { HQ, type Role } from '@/shared/lib'
+import { seed } from './seed'
 
-// 서버에만 있는 값(비밀번호 · 정지 상태)을 더한 목 사용자
+// 서버에만 있는 값(비밀번호 · 정지 상태)과 사용자 상세(US-01 본인 정보) 필드를 더한 목 사용자
 export type MockUser = Omit<AuthUser, 'status'> & {
     status: 'ACTIVE' | 'PENDING' | 'SUSPENDED'
     password: string
+    position: string | null // 직급 — 시드에서 빈칸이면 null
+    createdAt: string // 가입일 yyyy-MM-dd
+    lastLoginAt: string | null // 로그인 성공 때 채움(AU-01)
+    passwordChangedAt: string | null // 비밀번호를 바꾸면 채움(AU-04)
 }
 
 // 목 전용 비밀번호 — 팀의 실제 시드 비밀번호(SEED_USER_PASSWORD)는 레포에 넣지 않는다
 const MOCK_PASSWORD = 'skuad1234'
 
-function makeUser(
-    employeeNumber: string,
-    name: string,
-    role: Role,
-    tenancyCode: string,
-    status: MockUser['status'] = 'ACTIVE',
-): MockUser {
+// 서버처럼 서울 기준 'yyyy-MM-dd HH:mm'. 스웨덴(sv-SE) 날짜 형식이 마침 이 모양이라 빌려 씀 — 날짜만이면 앞 10자
+export function seoulNow() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date())
+}
+
+type UserSeed = Pick<MockUser, 'employeeNumber' | 'name' | 'position' | 'role' | 'tenancyCode' | 'createdAt'> & {
+    status?: MockUser['status']
+}
+
+function makeUser({ status = 'ACTIVE', ...user }: UserSeed): MockUser {
     return {
-        employeeNumber,
-        name,
-        role,
-        tenancyType: (HQ as readonly Role[]).includes(role) ? 'HQ' : 'BRANCH', // 명세: 역할에서 계산
-        tenancyCode,
+        ...user,
+        tenancyType: (HQ as readonly Role[]).includes(user.role) ? 'HQ' : 'BRANCH', // 명세: 역할에서 계산
         status,
         passwordChangeRequired: status === 'PENDING', // 시드는 false, 등록 · 초기화 직후(PENDING)는 true
         password: MOCK_PASSWORD,
+        lastLoginAt: null, // 시드에 없음
+        passwordChangedAt: null, // 시드에 없음
     }
 }
 
+// users.csv는 소속을 이름(tenancy_name)으로 줌 → 본사는 HQ, 지점은 warehouses.csv에서 같은 이름의 지점 창고 코드
+function tenancyCodeOf(tenancyType: string, tenancyName: string) {
+    if (tenancyType === 'HQ') return 'HQ'
+    const branch = seed.warehouses.find((w) => w.type === 'BRANCH' && w.name === tenancyName)
+    if (!branch) throw new Error(`시드 소속을 찾지 못했습니다: ${tenancyName}`)
+    return branch.code
+}
+
+// 소속(FR-TN-01) — 본사 1건 + 지점 창고. 본사 창고(WH-HQ-*)는 소속이 아니라 뺌
+const tenancies: Tenancy[] = [
+    { tenancyType: 'HQ', tenancyCode: 'HQ', name: '본사', active: true },
+    ...seed.warehouses
+        .filter((w) => w.type === 'BRANCH')
+        .map((w): Tenancy => ({ tenancyType: 'BRANCH', tenancyCode: w.code, name: w.name, active: w.active === 'true' })),
+]
+
 export const db = {
     users: [
-        // 팀 공통 시드 sample data/master/users.csv 8명(모두 ACTIVE).
-        // 소속 코드는 users.csv의 tenancy_name을 warehouses.csv의 코드로 바꾼 값(본사는 HQ)
-        makeUser('ADMIN', '관리자', 'ADMIN', 'HQ'),
-        makeUser('HQ001', '김영희', 'HQ_MANAGER', 'HQ'),
-        makeUser('HQ002', '박철수', 'HQ_STAFF', 'HQ'),
-        makeUser('BR001', '이상철', 'BRANCH_MANAGER', 'WH-BR-001'),
-        makeUser('BR002', '정민수', 'BRANCH_STAFF', 'WH-BR-001'),
-        makeUser('BR003', '한미영', 'BRANCH_STAFF', 'WH-BR-001'),
-        makeUser('BR004', '최준호', 'BRANCH_MANAGER', 'WH-BR-038'),
-        makeUser('BR005', '윤서연', 'BRANCH_STAFF', 'WH-BR-053'),
+        // 팀 공통 시드 master/users.csv 8명(모두 ACTIVE)
+        ...seed.users.map((row) =>
+            makeUser({
+                employeeNumber: row.employee_number,
+                name: row.name,
+                position: row.position || null, // 빈칸(ADMIN) → null
+                role: row.role as Role, // 시드 값은 권한 5종 중 하나
+                tenancyCode: tenancyCodeOf(row.tenancy_type, row.tenancy_name),
+                createdAt: row.created_at,
+            }),
+        ),
         // 목 전용 — 시드는 모두 ACTIVE라 강제 변경(AU-02) · 정지 안내(AU-01) 화면을 시험할 계정
-        makeUser('BR006', '김현장', 'BRANCH_STAFF', 'WH-BR-001', 'PENDING'), // US-04 명세 예시의 등록 직후 사용자
-        makeUser('BR007', '정지계정', 'BRANCH_STAFF', 'WH-BR-001', 'SUSPENDED'),
+        makeUser({ employeeNumber: 'BR006', name: '김현장', position: null, role: 'BRANCH_STAFF', tenancyCode: 'WH-BR-001', createdAt: '2026-12-01', status: 'PENDING' }), // US-04 명세 예시의 등록 직후 사용자
+        makeUser({ employeeNumber: 'BR007', name: '정지계정', position: null, role: 'BRANCH_STAFF', tenancyCode: 'WH-BR-001', createdAt: '2026-12-01', status: 'SUSPENDED' }),
     ],
+    tenancies, // 지점 79곳 중 WH-BR-016(서울 중랑지점)만 비활성 — '비활성 포함'을 시험할 수 있음
 }
 
 // ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
@@ -93,4 +119,12 @@ export const sessions = {
         const sid = accessToSid.get(accessToken)
         return sid && readSessions()[sid] ? sid : null
     },
+}
+
+// 보호 API 공통(Gateway 흉내): Authorization의 Access → 로그인한 목 사용자. 모르는 토큰 · 끝난 세션이면 null(→ 401)
+export function currentUser(request: Request) {
+    const accessToken = request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
+    const sid = sessions.sidOfAccess(accessToken)
+    const employeeNumber = sid ? readSessions()[sid].employeeNumber : null
+    return db.users.find((u) => u.employeeNumber === employeeNumber) ?? null
 }

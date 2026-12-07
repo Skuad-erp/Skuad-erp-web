@@ -1,0 +1,21 @@
+// 팀 공통 시드(sample data/*.csv)를 손으로 옮기지 않고 그대로 읽는다 — 팀 시드가 바뀌면 seed/ 파일만 바꿔 넣음.
+// ?raw: Vite가 파일 내용을 문자열로 넣어 줌. src/mocks는 개발 모드에서만 불러와 운영 번들에 안 들어감
+import usersCsv from './seed/users.csv?raw'
+import warehousesCsv from './seed/warehouses.csv?raw'
+
+// 팀 시드는 따옴표 · 값 안 쉼표가 없는 단순 CSV(12/7 확인)라 쉼표로만 나눈다.
+// 칸 수가 머리줄과 다르면(누가 쉼표 든 값을 넣음) 조용히 틀린 값을 만들지 않고 바로 멈춤
+function parseCsv(text: string): Record<string, string>[] {
+    const [header, ...lines] = text.trim().split(/\r?\n/)
+    const keys = header.split(',')
+    return lines.map((line) => {
+        const cells = line.split(',')
+        if (cells.length !== keys.length) throw new Error(`시드 CSV 칸 수가 머리줄과 다릅니다: ${line}`)
+        return Object.fromEntries(keys.map((key, i) => [key, cells[i]]))
+    })
+}
+
+export const seed = {
+    users: parseCsv(usersCsv), // master/users.csv
+    warehouses: parseCsv(warehousesCsv), // master/warehouses.csv
+}
