@@ -80,6 +80,9 @@
     --text-label--line-height: 16px;
     --text-label--font-weight: 400;
 
+    /* 펼침 목록 그림자 — Figma 부품 검색 펼침(448:2990)의 효과 값(y 4 · 흐림 12 · 검정 12%). 창고 다중 선택 · 행 메뉴(⋮)도 같은 그림자 */
+    --shadow-dropdown: 0 4px 12px 0 rgb(0 0 0 / 0.12);
+
     /* Figma 글자 스타일 밖 — CM-01 · 02 오류 숫자(18:2239, 64px Regular). 스타일 없이 쓰인 글자가 이것 하나라 여기에만 이름을 붙여 둠 */
     --text-error-code: 64px;
     --text-error-code--line-height: normal;
