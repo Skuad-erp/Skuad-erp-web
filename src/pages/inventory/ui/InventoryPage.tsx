@@ -1,11 +1,13 @@
-// IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품). Figma IV-01
-// 상세 패널(?selected=) · 창고별 안전재고 수정 · 재고 조정 버튼은 다음 PR(C · D · IV-02)
+// IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품) + 오른쪽 상세 패널(?selected=). Figma IV-01
+// 창고별 안전재고 수정 · 재고 조정 버튼은 다음 PR(D · IV-02)
+import { useSearchParams } from 'react-router'
 import { IconBuildingWarehouse, IconCircleCheck, IconRestore } from '@tabler/icons-react'
-import { useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
+import { useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
+import { formatMonthDayTime, formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE } from '../model/stockList'
+import { InventoryDetailPanel } from './InventoryDetailPanel'
 
 export function InventoryPage() {
     const user = useAuthStore((s) => s.user)
@@ -17,10 +19,30 @@ export function InventoryPage() {
     const warehouses = useWarehouseOptions()
     useLastPageFallback(list, stocks)
 
-    // [새로고침] · [다시 시도] — 표와 숫자 상자를 함께(서로 다른 시점의 값이 섞여 보이지 않게)
+    // 상세 패널의 부품 — 주소(?selected=SKU)의 부품이 지금 페이지에 있으면 그것, 없으면 첫 줄(Figma 동작 설명 5
+    // '처음엔 첫 줄 · 필터 · 페이지가 바뀌어 그 줄이 없으면 첫 줄'). 렌더 중에 정하고 주소는 고치지 않음 —
+    // effect로 주소를 맞추면 조건을 바꿀 때마다 주소가 한 번 더 바뀌고, 뒤로 가기로 돌아오면 원래 고른 부품이 다시 보임
+    const [searchParams, setSearchParams] = useSearchParams()
+    const rows = stocks.data?.items ?? []
+    const requested = searchParams.get('selected')
+    const selectedSku = rows.some((r) => r.sku === requested) ? (requested ?? undefined) : rows[0]?.sku
+    const detail = useStockItemDetail(selectedSku)
+    // 줄을 누름 — 다른 조건(검색 · 필터 · 페이지)은 그대로, history는 replace(뒤로 가기에 고른 줄마다 쌓이지 않게, 설계 2장)
+    const select = (row: StockRow) =>
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev)
+                next.set('selected', row.sku)
+                return next
+            },
+            { replace: true },
+        )
+
+    // [새로고침] · [다시 시도] — 표 · 숫자 상자 · 상세 패널을 함께(서로 다른 시점의 값이 섞여 보이지 않게)
     const refresh = () => {
         void stocks.refetch()
         void summary.refetch()
+        if (selectedSku) void detail.refetch()
     }
 
     // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풀기(화면 명세 IV-01 '누르면 상태 필터가 그 값으로')
@@ -96,23 +118,35 @@ export function InventoryPage() {
                 </button>
             </div>
 
-            <DataTable
-                label="재고 목록"
-                columns={COLUMNS}
-                rowKey={(row) => `${row.warehouseCode}/${row.sku}`}
-                data={stocks.data}
-                isError={stocks.isError}
-                onRefresh={refresh}
-                list={list}
-                noResultHint="검색어를 바꾸거나 창고 · 상태 필터를 해제해 보세요."
-            />
+            {/* 표(Figma 740px) + 상세 패널(400px). 표 상자는 행만큼(목록 표 공통), 패널은 남은 높이 전체.
+                목록이 0건 · 실패면 고를 줄이 없어 패널을 그리지 않고 표가 폭 전체(빈 패널 문구는 Figma에 없음) */}
+            <div className="flex min-h-0 flex-1 gap-4">
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <DataTable
+                        label="재고 목록"
+                        columns={COLUMNS}
+                        rowKey={(row) => `${row.warehouseCode}/${row.sku}`}
+                        data={stocks.data}
+                        isError={stocks.isError}
+                        onRefresh={refresh}
+                        list={list}
+                        noResultHint="검색어를 바꾸거나 창고 · 상태 필터를 해제해 보세요."
+                        onRowClick={select}
+                        // 패널이 부품 단위라 같은 부품의 다른 창고 줄도 함께 표시
+                        isRowSelected={(row) => row.sku === selectedSku}
+                    />
+                </div>
+                {selectedSku && <InventoryDetailPanel data={detail.data} error={detail.error} onRetry={() => void detail.refetch()} />}
+            </div>
         </div>
     )
 }
 
 // 7열(화면 명세 IV-01 — 상세 패널 자리 때문에 안전재고 대비 · 보관 위치는 뺌). 머리줄 이름은 Figma.
 // 너비는 부품명만 비워 남은 폭을 갖게 하고 나머지는 고정 — 검색 · 필터로 행이 바뀌어도 열이 흔들리지 않게.
-// 값은 가장 긴 시드 값(SKU 15자 · '부산 광안리지점' · 'yyyy-MM-dd HH:mm')이 들어가는 폭. 상세 패널이 붙으면(PR C) 다시 맞춤
+// 값은 상세 패널 옆 740px(Figma 353:3293)에서 가장 긴 시드 값이 들어가는 폭(12/7 브라우저 측정, 칸 여백 포함):
+// SKU 'GEAR-OIL-75W90-1L' 133 · 창고 '서울 영등포지점' 89 · 안전재고 '기본 1,000' 63 · 최근 조정 'MM-dd HH:mm' 76 →
+// 남은 폭은 부품명(가장 긴 '스태빌라이저 링크 (전륜)' 139). 세로 스크롤바가 생겨도 801행 모두 잘리지 않음
 const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
     {
         key: 'itemName',
@@ -126,15 +160,15 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
             </>
         ),
     },
-    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', className: 'w-44', render: (row) => row.sku },
-    { key: 'warehouse', header: '창고', sortField: 'warehouseName', className: 'w-36', render: (row) => row.warehouseName },
+    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', className: 'w-37', render: (row) => row.sku },
+    { key: 'warehouse', header: '창고', sortField: 'warehouseName', className: 'w-26', render: (row) => row.warehouseName },
     {
         key: 'currentStock',
         header: '현재고',
         sortField: 'currentStock',
         align: 'right',
         tone: 'strong',
-        className: 'w-24',
+        className: 'w-16',
         render: (row) => formatNumber(row.currentStock),
     },
     {
@@ -143,7 +177,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'appliedSafetyStock',
         align: 'right',
         tone: 'muted',
-        className: 'w-28',
+        className: 'w-19',
         // 부품 기본값을 쓰면 "기본"(화면 명세 IV-01) — 숫자 앞에 둬서 숫자 끝이 열 오른쪽에 맞게
         render: (row) => (
             <>
@@ -156,7 +190,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'status',
         header: '상태',
         sortField: 'status',
-        className: 'w-24',
+        className: 'w-13',
         render: (row) => <StatusDot tone={STOCK_STATUS_TONE[row.status]}>{STOCK_STATUS_LABEL[row.status]}</StatusDot>,
     },
     {
@@ -165,7 +199,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'lastAdjustedAt',
         align: 'right',
         tone: 'muted',
-        className: 'w-40',
-        render: (row) => row.lastAdjustedAt ?? '—',
+        className: 'w-25',
+        render: (row) => (row.lastAdjustedAt ? formatMonthDayTime(row.lastAdjustedAt) : '—'),
     },
 ]
