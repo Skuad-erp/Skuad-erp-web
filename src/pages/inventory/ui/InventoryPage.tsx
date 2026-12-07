@@ -58,7 +58,9 @@ export function InventoryPage() {
             </div>
 
             <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+                {/* key — 초기화(필터 줄 · CM-03)를 누르면 Enter 전 입력 글자까지 비움(useListParams resetVersion) */}
                 <SearchInput
+                    key={list.resetVersion}
                     label="부품 검색"
                     placeholder="부품명 또는 SKU 검색"
                     maxLength={50}
