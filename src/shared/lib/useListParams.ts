@@ -37,7 +37,9 @@ type Patch = Record<string, string | number | undefined>
 
 // config는 화면 파일 맨 위 상수(as const)로 넘김 — 렌더마다 새 객체면 params도 매번 새로 만들어짐
 export function useListParams<F extends FilterSpec, S extends string>(config: ListConfig<F, S>) {
-    const { filters: spec, sortFields, defaultSort, sizes = DEFAULT_SIZES, defaultSize = 20 } = config
+    const { filters: spec, sortFields, defaultSort, sizes = DEFAULT_SIZES } = config
+    // 기본 크기는 허용값 안에서만 — 정한 값 → 20 → 첫 허용값 순. 허용값 밖이면 API가 400, 페이지당 칸에도 없는 값이 됨
+    const defaultSize = [config.defaultSize, 20].find((s) => s !== undefined && sizes.includes(s)) ?? sizes[0]
     const [searchParams, setSearchParams] = useSearchParams()
 
     // 주소 값 → 조건. 허용값이 아니면 기본값 — 손으로 고친 주소 때문에 400이 나지 않게(설계 5장)
@@ -122,12 +124,15 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
 // 마지막 페이지로 주소를 바꿔 다시 요청. totalCount 0이면 그대로(빈 상태).
 // replace — 뒤로 가기에 빈 페이지가 남지 않게.
 // 생기는 때: 주소의 page를 손으로 키움 · 다른 사람이 지워 마지막 페이지가 줄어듦
+// 조회 결과(useQuery 반환값)를 통째로 받음 — 이전 조건의 응답(keepPreviousData, isPlaceholderData)은 보지 않으려고.
+// 안 거르면: 필터 결과(2페이지)를 들고 있는 채로 뒤로 가기 → 주소는 page=30인데 30 > 2라 2페이지로 덮어씀
 export function useLastPageFallback(
     list: Pick<ListControls, 'params' | 'setPage'>,
-    data: { totalCount: number; totalPages: number } | undefined,
+    query: { data?: { totalCount: number; totalPages: number }; isPlaceholderData: boolean },
 ) {
     const { page } = list.params
     const { setPage } = list
+    const data = query.isPlaceholderData ? undefined : query.data
     const totalCount = data?.totalCount
     const totalPages = data?.totalPages
     useEffect(() => {
