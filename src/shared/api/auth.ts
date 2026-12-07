@@ -54,6 +54,14 @@ export function useChangePassword() {
             // 기다리는 사이 이 탭의 세션이 끝났음(강제 모드 로그아웃 링크 · 만료 등) — 늦게 온 성공으로 로그인을
             // 되살리거나 그 뒤 로그인한 사람을 덮어쓰지 않음(재발급 응답과 같은 기준, PR #11 리뷰)
             if (started?.generation !== tokenStore.getGeneration()) return
+            // 기다리는 사이 다른 탭에서 로그아웃했거나(저장소 비어 있음) 다른 사람이 로그인함(주인 다름) — 이 탭의 세대 번호는
+            // 그대로라 위에서 못 거름. 저장하면 그 사람의 로그인을 덮어써 새 탭이 이 사람으로 열림 → 재발급과 같은 규칙으로
+            // 응답을 버리고 이 탭도 함께 로그아웃(문구 없음, 다른 사람의 Refresh는 endSession이 남김 — PR #11 리뷰 3차)
+            const { user, endSession } = useAuthStore.getState()
+            if (!user || !tokenStore.heldBy(user.employeeNumber)) {
+                if (user) endSession({ reason: 'logout' })
+                return
+            }
             tokenStore.replaceSession(result) // 로그인과 같은 순서 — 먼저 토큰. 세대도 올려 이전 세션의 늦은 응답을 버림
             setUser(result.user)
             // MY-01 '마지막 변경'이 새 날짜로 — 낙관적으로 고치지 않고 서버 값으로 다시 받음
