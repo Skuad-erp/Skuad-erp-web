@@ -1,6 +1,6 @@
 // AU-02 비밀번호 변경 — 강제(/password/change, PENDING · 사이드바 없음) · 자율(/me/password, MY-01에서 진입)
 // Figma 18:369 강제 · 18:391 자율 · 204:4 입력 오류
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router'
@@ -26,6 +26,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
         control,
         handleSubmit,
         setError,
+        setFocus,
         formState: { errors, isSubmitted },
     } = useForm<ChangePasswordForm>({
         resolver: zodResolver(changePasswordSchema),
@@ -34,8 +35,19 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
     // 조건 상자가 입력하는 동안 바로 판정하려고 두 칸만 구독
     const [newPassword, newPasswordConfirm] = useWatch({ control, name: ['newPassword', 'newPasswordConfirm'] })
 
+    // 서버 오류 칸으로 커서는 잠금(inert)이 풀린 뒤에 옮김 — onError는 React가 다시 그리기 전, 화면이 아직 잠긴 때 불려서
+    // 거기서 focus하면 무시됨(PR #11 리뷰 3차). 옮길 칸만 적어 두고, 변경 요청이 끝나 잠금이 풀린 렌더의 effect에서 옮김
+    // (effect는 DOM 반영 뒤에 돌아 inert가 이미 빠져 있음). 잠금과 같은 신호(useIsChangingPassword)를 봄
+    const changingPassword = useIsChangingPassword()
+    const focusAfterUnlock = useRef<(typeof FIELDS)[number] | null>(null)
+    useEffect(() => {
+        if (changingPassword || !focusAfterUnlock.current) return
+        setFocus(focusAfterUnlock.current)
+        focusAfterUnlock.current = null
+    }, [changingPassword, setFocus])
+
     // 틀린 칸이 있으면 요청 없이 첫 번째 틀린 칸으로 커서(RHF 기본 shouldFocusError)
-    const onSubmit = handleSubmit((values) => {
+    const submit = (values: ChangePasswordForm) => {
         changePassword.mutate(values, {
             onSuccess: () => {
                 // 강제 모드는 user가 ACTIVE가 되면 가드가 권한별 첫 화면으로 보냄(이 화면은 그때 사라짐)
@@ -47,27 +59,30 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
                 // 처리 중 정지(AU-04 403) — http 인터셉터가 인증 정보를 지워 로그인 화면이 서버 문구를 보여 줌. 여기선 아무것도 안 함
                 if (error.code === 'AUTH_ACCOUNT_SUSPENDED') return
                 if (error.code === 'AUTH_CURRENT_PASSWORD_MISMATCH') {
-                    setError('currentPassword', { message: error.message }, { shouldFocus: true })
+                    setError('currentPassword', { message: error.message })
+                    focusAfterUnlock.current = 'currentPassword'
                     return
                 }
                 if (error.code === 'AUTH_PASSWORD_SAME_AS_CURRENT') {
-                    setError('newPassword', { message: error.message }, { shouldFocus: true })
+                    setError('newPassword', { message: error.message })
+                    focusAfterUnlock.current = 'newPassword'
                     return
                 }
                 if (error.code === 'VALIDATION_ERROR') {
                     // 서버 details = { 요청 필드 이름: 메시지 } — 칸 이름이 같아서 그대로 붙임
                     const details = (error.details ?? {}) as Partial<Record<(typeof FIELDS)[number], string>>
                     const fields = FIELDS.filter((field) => details[field])
-                    fields.forEach((field, i) => setError(field, { message: details[field] }, { shouldFocus: i === 0 }))
+                    fields.forEach((field) => setError(field, { message: details[field] }))
                     // details가 없으면 error.message를 새 비밀번호 칸 아래(화면 명세 AU-02)
-                    if (fields.length === 0) setError('newPassword', { message: error.message }, { shouldFocus: true })
+                    if (fields.length === 0) setError('newPassword', { message: error.message })
+                    focusAfterUnlock.current = fields[0] ?? 'newPassword' // 첫 칸으로 커서
                     return
                 }
                 // 5xx · 응답 없음 · 예상 밖 응답 — 로그인과 같은 기준으로 서버 문구 토스트, 다시 시도는 [변경](입력값이 남아 있음)
                 showToast({ message: error.message })
             },
         })
-    })
+    }
 
     // 8~64자 · 영문 · 숫자는 칸 아래 문구 대신 조건 상자가 알려 줌 — 칸은 빨간 테두리만
     const newPasswordError = errors.newPassword?.message
@@ -75,7 +90,8 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
 
     const card = (
         <div className="mt-6 w-120 rounded-lg border border-divider bg-white px-10 py-8">
-            <form onSubmit={onSubmit} className="flex flex-col gap-5">
+            {/* handleSubmit은 제출 때 부름 — 렌더 중에 부르면 submit이 쓰는 ref(focusAfterUnlock)를 렌더에서 읽는 것으로 봄(react-hooks/refs) */}
+            <form onSubmit={(event) => void handleSubmit(submit)(event)} className="flex flex-col gap-5">
                 <TextField
                     label="현재 비밀번호"
                     type="password"
