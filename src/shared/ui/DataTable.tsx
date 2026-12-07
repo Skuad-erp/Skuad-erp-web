@@ -6,6 +6,7 @@ import { IconRefresh } from '@tabler/icons-react'
 import { formatNumber, type ListControls } from '@/shared/lib'
 import { Button } from './Button'
 import { Pagination } from './Pagination'
+import { StateMessage } from './StateMessage'
 
 export type Column<T, S extends string = string> = {
     key: string
@@ -31,12 +32,21 @@ type DataTableProps<T, S extends string> = {
     list: ListControls<S>
     emptyAction?: ReactNode // 정상 0건 — 권한 있으면 등록 버튼
     noResultHint?: string // 검색 결과 없음(CM-03) 아래 줄 — 필터가 화면마다 달라 화면이 Figma 문구를 줌
+    // 줄 고르기(오른쪽 상세 패널이 있는 목록 — IV-01 · US-01). 고른 줄은 연회색 + 왼쪽 3px 남색 막대(Figma IV-01)
+    onRowClick?: (row: T) => void
+    isRowSelected?: (row: T) => boolean
 }
 
 type View = 'loading' | 'rows' | 'empty' | 'no-result' | 'error'
 
 const SKELETON_ROWS = 10 // Figma CM-09
 const TONE = { strong: 'text-body-strong text-text', muted: 'text-body text-text-secondary' } as const
+// 칸 좌우 여백 — 표 상자 가장자리는 16(Figma 표 상자 글자 시작 x16), 열 사이는 6 + 6.
+// 모두 16이면 IV-01(상세 패널 옆 740px)에서 7열이 다 들어가지 않음(가장 긴 시드 값 기준 823px 필요, 12/7 측정),
+// 8 + 8이어도 세로 스크롤바가 생기면 긴 부품명 8개가 잘림(브라우저로 801행 전부 확인)
+const CELL_X = 'px-1.5 first:pl-4 last:pr-4'
+// 고른 줄의 왼쪽 3px 남색 막대 — 첫 칸에 그림(줄 tr에는 위치 기준을 두기 어려워서). 선택칸 펼친 목록의 가리킨 줄과 같은 표시
+const SELECTED_BAR = 'relative before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-primary'
 
 export function DataTable<T, S extends string>({
     label,
@@ -48,6 +58,8 @@ export function DataTable<T, S extends string>({
     list,
     emptyAction,
     noResultHint,
+    onRowClick,
+    isRowSelected,
 }: DataTableProps<T, S>) {
     const { page, size, sortBy, direction } = list.params
     const view = viewOf(data, isError, list.hasFilters)
@@ -89,7 +101,7 @@ export function DataTable<T, S extends string>({
                                         key={col.key}
                                         scope="col"
                                         aria-sort={sorted ? (direction === 'ASC' ? 'ascending' : 'descending') : undefined}
-                                        className={`h-10 px-4 text-caption-strong whitespace-nowrap text-text-secondary ${
+                                        className={`h-10 ${CELL_X} text-caption-strong whitespace-nowrap text-text-secondary ${
                                             col.align === 'right' ? 'text-right' : 'text-left'
                                         } ${col.className ?? ''}`}
                                     >
@@ -108,20 +120,42 @@ export function DataTable<T, S extends string>({
                     </thead>
                     <tbody>
                         {view === 'rows' &&
-                            data?.items.map((row) => (
-                                <tr key={rowKey(row)}>
-                                    {columns.map((col) => (
-                                        <td
-                                            key={col.key}
-                                            className={`h-11 truncate border-b border-divider px-4 ${
-                                                col.tone ? TONE[col.tone] : 'text-body text-text'
-                                            } ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className ?? ''}`}
-                                        >
-                                            {col.render(row)}
-                                        </td>
-                                    ))}
-                                </tr>
-                            ))}
+                            data?.items.map((row) => {
+                                const selected = isRowSelected?.(row) ?? false
+                                return (
+                                    // 마우스는 줄 어디를 눌러도 고름. 키보드 · 화면 읽기 프로그램은 첫 칸의 버튼으로(아래) —
+                                    // 표(table)의 줄에는 '선택됨'(aria-selected)을 쓸 수 없어서 버튼에 aria-current
+                                    <tr
+                                        key={rowKey(row)}
+                                        onClick={onRowClick && (() => onRowClick(row))}
+                                        className={`${onRowClick ? 'cursor-pointer' : ''} ${selected ? 'bg-surface-subtle' : ''}`}
+                                    >
+                                        {columns.map((col, i) => (
+                                            <td
+                                                key={col.key}
+                                                className={`h-11 truncate border-b border-divider ${CELL_X} ${
+                                                    col.tone ? TONE[col.tone] : 'text-body text-text'
+                                                } ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className ?? ''} ${
+                                                    selected && i === 0 ? SELECTED_BAR : ''
+                                                }`}
+                                            >
+                                                {onRowClick && i === 0 ? (
+                                                    // 클릭은 줄(tr)로 올라가 한 번만 처리 — Enter · Space도 버튼 click으로 같은 길
+                                                    <button
+                                                        type="button"
+                                                        aria-current={selected || undefined}
+                                                        className="w-full cursor-pointer truncate text-left"
+                                                    >
+                                                        {col.render(row)}
+                                                    </button>
+                                                ) : (
+                                                    col.render(row)
+                                                )}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                )
+                            })}
                         {view === 'loading' &&
                             Array.from({ length: SKELETON_ROWS }, (_, i) => (
                                 <tr key={i} aria-hidden>
@@ -190,25 +224,4 @@ function countText(view: View, data: { items: unknown[]; totalCount: number } | 
     if (data.totalCount === 0) return '전체 0건'
     const from = (page - 1) * size + 1
     return `전체 ${formatNumber(data.totalCount)}건 중 ${formatNumber(from)}–${formatNumber(from + data.items.length - 1)}`
-}
-
-// 빈 상태 · 검색 결과 없음 · 조회 실패 — 표 본문 가운데(Figma CM-03 · CM-10)
-function StateMessage({
-    title,
-    description,
-    action,
-    tone = 'default',
-}: {
-    title: string
-    description?: string
-    action?: ReactNode
-    tone?: 'default' | 'danger'
-}) {
-    return (
-        <div className="flex flex-1 flex-col items-center justify-center px-4 py-16 text-center">
-            <p className={`text-heading ${tone === 'danger' ? 'text-danger' : 'text-text'}`}>{title}</p>
-            {description && <p className="mt-2 text-body text-text-secondary">{description}</p>}
-            {action && <div className="mt-6">{action}</div>}
-        </div>
-    )
 }
