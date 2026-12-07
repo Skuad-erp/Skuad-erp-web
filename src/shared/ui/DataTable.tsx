@@ -51,7 +51,9 @@ export function DataTable<T, S extends string>({
     const view = viewOf(data, isError, list.hasFilters)
 
     return (
-        <section aria-label={label} className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-lg border border-divider bg-white">
+        // 높이: 행만큼(flex-initial — 행이 적으면 상자가 줄고 아래 줄이 마지막 행 바로 아래), 화면을 넘으면
+        // 남은 높이까지만 줄고(min-h-0) 본문만 스크롤(목록 표 공통 3). 쓰는 화면은 바깥을 flex h-screen flex-col로
+        <section aria-label={label} className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-lg border border-divider bg-white">
             <div className="flex h-11 shrink-0 items-center justify-between pr-2.5 pl-4">
                 <p className="text-caption text-text-secondary">{countText(view, data, page, size)}</p>
                 {view === 'loading' ? (
