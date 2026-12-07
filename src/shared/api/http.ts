@@ -10,6 +10,13 @@ type ApiEnvelope<T> = {
     error: { code: string; message: string; details?: unknown } | null
 }
 
+// 목록 응답의 data — 모든 서비스 공통(백엔드 '공통 API 응답 규격'). 범위 밖 페이지면 items만 빈 배열, 건수 · 페이지 수는 그대로
+export type PageData<T> = {
+    items: T[]
+    totalCount: number
+    totalPages: number
+}
+
 // 화면이 받는 실패는 전부 이 모양 하나
 export class ApiError extends Error {
     readonly status: number // HTTP 상태. 응답이 아예 없으면 0
