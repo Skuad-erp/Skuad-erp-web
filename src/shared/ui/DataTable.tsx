@@ -86,12 +86,16 @@ export function DataTable<T, S extends string>({
                 )}
             </div>
 
-            {/* 이 안만 스크롤 — 머리줄은 위에 붙고, 위 줄 · 아래 줄은 고정(목록 표 공통) */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+            {/* 이 안만 스크롤 — 머리줄은 위에 붙고, 위 줄 · 아래 줄은 고정(목록 표 공통).
+                isolate: 아래 머리줄의 z-10이 이 안에서만 통하게 — 없으면 필터 줄의 펼친 목록(같은 z-10)이
+                표 위로 내려올 때 문서 순서상 뒤인 머리줄에 가려짐 */}
+            <div className="isolate flex min-h-0 flex-1 flex-col overflow-auto">
                 {/* table-fixed: 열 너비를 머리칸 너비로만 정함 — 자동 배치면 검색 · 필터 · 페이지마다 칸 글자 길이에 따라
                     열 너비가 바뀌어 표가 흔들림. 넘치는 글자는 칸 안에서 말줄임 */}
                 <table className="w-full table-fixed border-collapse">
-                    <thead className="sticky top-0 bg-divider">
+                    {/* z-10: 고른 줄 막대(첫 칸 relative + ::before)는 위치가 정해진 요소라, 쌓임 순서가 없으면
+                        문서 순서상 뒤에 오는 그 칸이 스크롤할 때 고정 머리줄 위에 그려짐 */}
+                    <thead className="sticky top-0 z-10 bg-divider">
                         <tr>
                             {columns.map((col) => {
                                 const field = col.sortField
