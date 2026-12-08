@@ -1,9 +1,9 @@
-// 재고 — 지금은 IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02)만. 상세(ST-API-03) · 조정(AD-API-01)은 그 화면을 만들 때 더함
+// 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03). 조정(AD-API-01)은 IV-02를 만들 때 더함
 // Inventory 상세 API 명세가 아직 없어 파라미터 · 필드 이름은 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에
 // 이름만 붙인 가정이다. 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
-import { http, type PageData } from './http'
+import { ApiError, http, type PageData } from './http'
 
 // 재고 상태(FR-ST-02) — 없음: 현재고 0 / 부족: 0 < 현재고 < 적용 안전재고 / 과잉: 적용 안전재고 > 0이고 현재고가 3배 초과 / 정상: 그 외
 // 상세 명세 대기 — 가정: 값 이름
@@ -38,6 +38,35 @@ export type StockSummary = {
     recentAdjustmentCount: number // 최근 7일 완료 조정 건수(실사 일치 포함, 초기 시드 제외)
 }
 
+// 부품별 재고 상세(ST-API-03 · FR-ST-04) — IV-01 오른쪽 패널. 부품 정보 + 창고별 재고 + 최근 이동 5건.
+// 지점 사용자는 자기 지점 창고만 오고, 범위 밖 부품은 404. 상세 명세 대기 — 가정: 필드 이름 · 응답 모양
+export type StockItemDetail = {
+    sku: string
+    itemName: string
+    category: string
+    unit: string // 단위(EA 등) — 패널 숫자 상자의 총계 옆(교차 결정 21 '수량 총계는 단위별로 표시')
+    warehouses: StockWarehouseRow[] // 서버가 정한 순서 그대로 그림
+    recentMovements: RecentMovement[] // 최신순 최대 5건
+}
+
+// 창고별 재고 한 줄 — 목록 행(StockRow)에서 부품 정보를 뺀 것
+export type StockWarehouseRow = Pick<
+    StockRow,
+    'warehouseCode' | 'warehouseName' | 'location' | 'currentStock' | 'appliedSafetyStock' | 'safetyStockSource' | 'status'
+>
+
+// 이동 유형 — 값 이름은 백엔드 요구사항 FR-MV-01 그대로(입고 · 출고 · 조정)
+export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST'] as const
+export type MovementType = (typeof MOVEMENT_TYPES)[number]
+
+// 최근 이동 한 건 — FR-ST-04 '일시 · 유형 · 수량 · 담당자'(창고는 명세에 없어 받지 않음 — handoff 7장 확인 대기)
+export type RecentMovement = {
+    movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
+    type: MovementType
+    quantity: number // 변동량, 부호 포함(0 없음 — FR-MV-01)
+    actorName: string // 실행자 이름 스냅샷(D-03). 초기 재고는 시스템
+}
+
 // 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 창고는 같은 이름 되풀이(http.ts paramsSerializer)
 export type StockListParams = {
     page: number
@@ -54,12 +83,16 @@ export const stockKeys = {
     all: ['stocks'] as const,
     list: (params: StockListParams) => ['stocks', 'list', params] as const,
     summary: ['stocks', 'summary'] as const,
+    itemDetail: (sku: string) => ['stocks', 'item-detail', sku] as const,
 }
 
 export const inventoryApi = {
     stocks: (params: StockListParams, signal?: AbortSignal) =>
         http.get<PageData<StockRow>>('/api/stocks', { params, signal }).then((res) => res.data),
     summary: (signal?: AbortSignal) => http.get<StockSummary>('/api/stocks/summary', { signal }).then((res) => res.data),
+    // SKU는 영문 대문자 · 숫자 · 하이픈뿐이지만 경로에 넣는 값이라 인코딩
+    itemDetail: (sku: string, signal?: AbortSignal) =>
+        http.get<StockItemDetail>(`/api/stocks/items/${encodeURIComponent(sku)}`, { signal }).then((res) => res.data),
 }
 
 // 재고 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 표가 회색 줄로 깜빡이지 않게)
@@ -73,4 +106,25 @@ export function useStocks(params: StockListParams) {
 
 export function useStockSummary() {
     return useQuery({ queryKey: stockKeys.summary, queryFn: ({ signal }) => inventoryApi.summary(signal) })
+}
+
+// 부품별 재고 상세 — 고른 부품이 없으면(목록 0건 · 실패) 부르지 않음.
+// keepPreviousData를 쓰지 않음: 다른 줄을 눌렀는데 이전 부품의 숫자가 새 줄 옆에 남아 있으면 잘못 읽힘 → 잠깐 로딩을 보임.
+// 404면 그 부품의 보던 내용을 비움(null): 일시 오류가 아니라 '이 사용자에게 없는 부품'이라는 서버의 답이라 캐시에 남은
+// 창고별 재고 · 담당자를 더 보이면 안 됨. 오류만 보고 가리면, 다음 다시 불러오기가 5xx · 응답 없음일 때 오류가 그것으로
+// 바뀌어 이전 내용이 되살아남(조회는 마지막 오류 하나만 기억 — PR #21 리뷰). 성공하면 다시 내용
+export function useStockItemDetail(sku: string | undefined) {
+    const queryClient = useQueryClient()
+    return useQuery<StockItemDetail | null>({
+        queryKey: stockKeys.itemDetail(sku ?? ''),
+        queryFn: async ({ signal, queryKey }) => {
+            try {
+                return await inventoryApi.itemDetail(sku!, signal)
+            } catch (e) {
+                if (e instanceof ApiError && e.status === 404) queryClient.setQueryData(queryKey, null)
+                throw e
+            }
+        },
+        enabled: sku !== undefined,
+    })
 }

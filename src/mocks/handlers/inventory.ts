@@ -1,5 +1,12 @@
 import { http } from 'msw/http'
-import { STOCK_SORT_FIELDS, STOCK_STATUSES, type StockRow, type StockSortField, type StockSummary } from '@/shared/api'
+import {
+    STOCK_SORT_FIELDS,
+    STOCK_STATUSES,
+    type StockItemDetail,
+    type StockRow,
+    type StockSortField,
+    type StockSummary,
+} from '@/shared/api'
 import { env } from '@/shared/config'
 import { currentUser, db, type MockStock, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
@@ -70,6 +77,46 @@ export const inventoryHandlers = [
             outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
             recentAdjustmentCount: 0, // 조정 이력은 IV-02를 만들 때 더함 — 시드(초기 재고)는 조정이 아님
         } satisfies StockSummary)
+    }),
+
+    // ST-API-03 부품별 재고 상세 — 조회 범위 안의 창고별 재고 + 최근 이동 5건(FR-ST-04).
+    // 지점 사용자에게 자기 창고 재고가 없는 부품 · 없는 SKU는 404(존재를 숨김 — 화면 명세 IV-01 '404(다른 지점): 찾을 수 없음')
+    http.get(`${STOCKS}/items/:sku`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const sku = String(params.sku).trim().toUpperCase() // 서버처럼 공백 제거 · 대문자(설계 7장 SKU)
+        const item = db.items.find((i) => i.sku === sku)
+        const rows = rowsInScope(user).filter((r) => r.sku === sku)
+        if (!item || (user.tenancyType === 'BRANCH' && rows.length === 0)) {
+            return fail(404, 'STOCK_NOT_FOUND', '재고 정보를 찾을 수 없습니다.')
+        }
+        const warehouseCodes = new Set(rows.map((r) => r.warehouseCode))
+        // 최신순 5건 — 같은 시각이면 나중에 쌓인 것이 위(배열 끝이 최근)
+        const recent = db.movements
+            .map((m, order) => ({ m, order }))
+            .filter(({ m }) => m.sku === sku && warehouseCodes.has(m.warehouseCode))
+            .sort((a, b) => b.m.movedAt.localeCompare(a.m.movedAt) || b.order - a.order)
+            .slice(0, 5)
+            .map(({ m }) => ({ movedAt: m.movedAt, type: m.type, quantity: m.quantity, actorName: m.actorName }))
+        return ok({
+            sku,
+            itemName: item.name,
+            category: item.category,
+            unit: item.unit,
+            // 창고 순서(목 가정): 현재고 많은 순 → 창고 코드 — Figma 패널이 이 순서. 서버가 다른 순서를 주면 화면은 그대로 따름
+            warehouses: rows
+                .sort((a, b) => b.currentStock - a.currentStock || a.warehouseCode.localeCompare(b.warehouseCode))
+                .map(({ warehouseCode, warehouseName, location, currentStock, appliedSafetyStock, safetyStockSource, status }) => ({
+                    warehouseCode,
+                    warehouseName,
+                    location,
+                    currentStock,
+                    appliedSafetyStock,
+                    safetyStockSource,
+                    status,
+                })),
+            recentMovements: recent,
+        } satisfies StockItemDetail)
     }),
 
     // ST-API-01 재고 목록 — 검색 · 창고 · 상태 필터, 서버 정렬, 페이지
