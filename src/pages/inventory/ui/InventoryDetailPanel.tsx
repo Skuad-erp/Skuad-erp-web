@@ -179,6 +179,9 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
     }, [editing])
 
     const start = () => {
+        // 이 줄의 저장 응답을 기다리는 중이면 다시 열지 않음(PR #23 리뷰) — [취소] · 다른 줄 [수정]으로 닫았다가 다시 열면
+        // 늦게 온 성공이 새로 연 수정을 닫고, 막 열린 입력칸은 저장 전 값(예: 빈칸)이라 그대로 저장하면 방금 바꾼 값을 되돌림
+        if (update.isPending) return
         // 처음 값: 창고별 값이면 그 숫자, 기본이면 빈칸 — 빈칸 = 기본값 사용이라 그대로 저장해도 안 바뀜(handoff 12/8)
         setValue(row.safetyStockSource === 'WAREHOUSE' ? String(row.appliedSafetyStock) : '')
         onEditStart()
@@ -225,6 +228,8 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
                         aria-label={`${row.warehouseName} 안전재고`}
                         aria-describedby={helpId}
                         value={value}
+                        // 저장 중에는 고칠 수 없게 — 고쳐도 성공 응답이 수정을 닫아 그 값이 말없이 사라짐(PR #23 리뷰)
+                        readOnly={update.isPending}
                         onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') save()
@@ -262,12 +267,15 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
                             저장
                         </button>
                     ) : (
+                        // 저장 중이면 잠금 표시 — disabled가 아니라 aria-disabled: 저장 중 Esc로 닫을 때 커서를 이 버튼으로 돌려야 해서
+                        // (disabled 버튼은 커서를 받지 못해 BODY로 떨어짐). 누름은 start()가 무시
                         <button
                             ref={editButtonRef}
                             type="button"
                             onClick={start}
+                            aria-disabled={update.isPending}
                             aria-label={`${row.warehouseName} 안전재고 수정`}
-                            className="cursor-pointer text-body-strong text-primary"
+                            className="cursor-pointer text-body-strong text-primary aria-disabled:cursor-default aria-disabled:text-text-hint"
                         >
                             수정
                         </button>
