@@ -136,7 +136,10 @@ export function InventoryPage() {
                         isRowSelected={(row) => row.sku === selectedSku}
                     />
                 </div>
-                {selectedSku && <InventoryDetailPanel data={detail.data} error={detail.error} onRetry={() => void detail.refetch()} />}
+                {/* key: 다른 부품을 고르면 패널 상태(수정 중인 줄)를 처음부터 — useEffect로 지우면 한 번 더 그리는 사이 이전 부품의 수정 줄이 보임 */}
+                {selectedSku && (
+                    <InventoryDetailPanel key={selectedSku} data={detail.data} error={detail.error} onRetry={() => void detail.refetch()} />
+                )}
             </div>
         </div>
     )
