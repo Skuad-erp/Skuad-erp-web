@@ -158,11 +158,22 @@ export function useStockItemDetail(sku: string | undefined) {
 
 // 단건 재고 — 창고 · SKU가 다 있어야 부름(SO-05는 부품을 고른 줄만).
 // 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔): 쓰는 곳이 줄마다 참고 숫자라
-// 실패하면 그 줄만 "—"(handoff 5장 SO-05 ⑦) — 소속 목록(useTenancies)과 같은 이유
+// 실패하면 그 줄만 "—"(handoff 5장 SO-05 ⑦) — 소속 목록(useTenancies)과 같은 이유.
+// 403 · 404면 그 칸의 보던 숫자 · version을 비움(null): '이 사용자에게 없는 재고'라는 서버의 답이라 이전 성공 값을 더 보이거나
+// 조정(IV-02)의 version으로 쓰면 안 됨. 403을 던지지 않으니 CM-01 정리(RouteErrorPage)도 거치지 않아 여기서 비워야 함.
+// 5xx · 응답 없음은 일시 오류라 보던 값을 둠(데이터 → 오류 → 로딩). 부품별 상세(useStockItemDetail)의 404와 같은 방식 — PR #30 리뷰
 export function useSingleStock(warehouseCode: string | undefined, sku: string | undefined) {
-    return useQuery({
+    const queryClient = useQueryClient()
+    return useQuery<SingleStock | null>({
         queryKey: stockKeys.single(warehouseCode ?? '', sku ?? ''),
-        queryFn: ({ signal }) => inventoryApi.single(warehouseCode!, sku!, signal),
+        queryFn: async ({ signal, queryKey }) => {
+            try {
+                return await inventoryApi.single(warehouseCode!, sku!, signal)
+            } catch (e) {
+                if (e instanceof ApiError && (e.status === 403 || e.status === 404)) queryClient.setQueryData(queryKey, null)
+                throw e
+            }
+        },
         enabled: Boolean(warehouseCode && sku),
         throwOnError: false,
     })
