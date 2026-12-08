@@ -16,12 +16,18 @@ type SearchInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'ty
 export function SearchInput({ label, value, onSearch, className = '', onFocus, ...rest }: SearchInputProps) {
     // 입력 중인 글자는 따로 두고, 적용된 값이 밖에서 바뀌면(뒤로 가기) 따라감
     // — effect 대신 렌더 중에 맞춤(React 문서 '이전 렌더 값과 비교해 상태 바꾸기')
-    // 지금 글자와 같은 값이면 덮어쓰지 않음 — 방금 이 칸이 적용한 값이라 덮으면 '부품 '의 끝 공백처럼 치던 글자가 사라짐
+    // 이 칸이 보낸 값이 도착한 것이면 칸은 그대로 — 주소 반영은 transition(낮은 우선순위)이라 그사이 친 글자
+    // ('A'를 보낸 뒤 친 'B')가 있을 수 있고, 덮으면 'AB'가 'A'로 바뀌어 친 글자가 사라짐(끝 공백도 같은 이유로 지킴).
+    // 보낸 값은 목록으로 — 'A'가 오기 전에 'AB'까지 보냈으면 먼저 온 'A'도 이 칸이 보낸 값. 도착한 값과 그 앞 값은 지움.
+    // 도착한 뒤 effect가 남은 글자를 이어서 검색함. 밖에서 바뀐 값도 지금 글자(공백 지운 값)와 같으면 덮지 않음
     const [draft, setDraft] = useState(value)
     const [applied, setApplied] = useState(value)
+    const [sent, setSent] = useState<string[]>([]) // 이 칸이 보냈는데 아직 주소에 오지 않은 값(보낸 순서)
     if (value !== applied) {
         setApplied(value)
-        if (value !== draft.trim()) setDraft(value)
+        const index = sent.indexOf(value)
+        if (index >= 0) setSent(sent.slice(index + 1))
+        else if (value !== draft.trim()) setDraft(value)
     }
 
     // 이번 입력에서 이 칸이 마지막으로 적용한 값 — 칸에 들어올 때 · Enter 뒤에는 비워 새 입력으로 봄.
@@ -31,6 +37,7 @@ export function SearchInput({ label, value, onSearch, className = '', onFocus, .
     const apply = (keyword: string) => {
         onSearch(keyword, { replace: lastApplied.current === value })
         lastApplied.current = keyword
+        setSent((prev) => [...prev, keyword])
     }
 
     // 타이머가 울릴 때의 onSearch · 기록 여부를 씀(effect 의존성에 onSearch를 넣으면 화면이 다시 그려질 때마다
@@ -39,13 +46,15 @@ export function SearchInput({ label, value, onSearch, className = '', onFocus, .
 
     // 글자가 바뀌면 300ms 타이머를 새로 걺. 공백을 지운 값이 적용된 값과 같으면 보내지 않음(끝에 공백만 쳤을 때 · 방금 적용함).
     // 한글 조합 중에도 셈 — 마지막 글자는 다음 키를 누를 때까지 조합 중이라, 빼면 '부품'을 치고 멈춰도 검색이 안 나감.
-    // 화면을 떠나거나 초기화로 칸이 새로 그려지면 정리 함수가 타이머를 지움
+    // 화면을 떠나거나 초기화로 칸이 새로 그려지면 정리 함수가 타이머를 지움.
+    // 마지막으로 보낸 값이 아직 오는 중이면 같은 값을 다시 보내지 않음(먼저 보낸 값이 도착했을 때 겹쳐 보내지 않게)
+    const lastSent = sent.at(-1)
     useEffect(() => {
         const keyword = draft.trim()
-        if (keyword === value) return
+        if (keyword === value || keyword === lastSent) return
         const timer = window.setTimeout(() => applyLater(keyword), DEBOUNCE_MS)
         return () => window.clearTimeout(timer)
-    }, [draft, value])
+    }, [draft, value, lastSent])
 
     return (
         <form
