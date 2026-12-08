@@ -52,10 +52,10 @@ export const authHandlers = [
 
         const user = db.users.find((u) => u.employeeNumber === employeeNumber)
         if (!user || user.password !== password) {
-            return fail(401, 'AUTH_LOGIN_FAILED', '사번 또는 비밀번호가 일치하지 않습니다')
+            return fail(401, 'AUTH_LOGIN_FAILED', '사번 또는 비밀번호가 일치하지 않습니다.')
         }
         if (user.status === 'SUSPENDED') {
-            return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의')
+            return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의해 주세요.')
         }
         user.lastLoginAt = seoulNow() // 로그인 성공 때만 — 재발급은 바꾸지 않음(AU-01 · 02). 메모리라 새로고침하면 비워짐
         // 로그인마다 새 세션 — 다른 기기 · 탭의 세션은 그대로
@@ -74,7 +74,7 @@ export const authHandlers = [
             return fail(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
         }
         if (user.status === 'SUSPENDED') {
-            return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의')
+            return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의해 주세요.')
         }
         // 같은 sid · 같은 만료 시각에 토큰만 바꿈
         return ok(issueTokens(user, session.sid, session.expiresAt))
@@ -90,7 +90,7 @@ export const authHandlers = [
             return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { newPasswordConfirm: '비밀번호가 일치하지 않습니다' })
         }
         if (body.currentPassword !== user.password) {
-            return fail(400, 'AUTH_CURRENT_PASSWORD_MISMATCH', '현재 비밀번호가 일치하지 않습니다')
+            return fail(400, 'AUTH_CURRENT_PASSWORD_MISMATCH', '현재 비밀번호가 일치하지 않습니다.')
         }
         if (body.newPassword === user.password) {
             return fail(400, 'AUTH_PASSWORD_SAME_AS_CURRENT', '현재 비밀번호와 다른 비밀번호를 입력해 주세요.')
