@@ -8,7 +8,7 @@ import { Button, DetailPanel, StateMessage, StatusDot } from '@/shared/ui'
 import { STOCK_STATUS_LABEL, STOCK_STATUS_TONE } from '../model/stockList'
 
 type InventoryDetailPanelProps = {
-    data: StockItemDetail | undefined
+    data: StockItemDetail | null | undefined // null — 404(훅이 보던 내용을 비움)
     error: unknown
     onRetry: () => void
 }
@@ -17,10 +17,8 @@ export function InventoryDetailPanel({ data, error, onRetry }: InventoryDetailPa
     const navigate = useNavigate()
 
     // 데이터 → 오류 → 로딩: 다시 불러오기가 실패해도 보던 내용을 둠(목록 · MY-01과 같은 기준).
-    // 단 404는 보던 내용보다 먼저 — 일시 오류가 아니라 '이 사용자에게 없는 부품'이라는 서버의 답이라,
-    // 캐시에 남은 창고별 재고 · 담당자 이름을 계속 보이면 안 됨(성공하면 오류가 지워져 다시 내용)
-    const notFound = error instanceof ApiError && error.status === 404
-    if (!data || notFound) {
+    // 404면 훅이 보던 내용을 비워(null) 여기서 '찾을 수 없음'으로 감(useStockItemDetail 주석)
+    if (!data) {
         return (
             <DetailPanel label="재고 상세">
                 {error ? <PanelError error={error} onRetry={onRetry} /> : <PanelLoading />}

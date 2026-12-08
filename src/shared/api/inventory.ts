@@ -1,9 +1,9 @@
 // 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03). 조정(AD-API-01)은 IV-02를 만들 때 더함
 // Inventory 상세 API 명세가 아직 없어 파라미터 · 필드 이름은 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에
 // 이름만 붙인 가정이다. 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
-import { http, type PageData } from './http'
+import { ApiError, http, type PageData } from './http'
 
 // 재고 상태(FR-ST-02) — 없음: 현재고 0 / 부족: 0 < 현재고 < 적용 안전재고 / 과잉: 적용 안전재고 > 0이고 현재고가 3배 초과 / 정상: 그 외
 // 상세 명세 대기 — 가정: 값 이름
@@ -109,11 +109,22 @@ export function useStockSummary() {
 }
 
 // 부품별 재고 상세 — 고른 부품이 없으면(목록 0건 · 실패) 부르지 않음.
-// keepPreviousData를 쓰지 않음: 다른 줄을 눌렀는데 이전 부품의 숫자가 새 줄 옆에 남아 있으면 잘못 읽힘 → 잠깐 로딩을 보임
+// keepPreviousData를 쓰지 않음: 다른 줄을 눌렀는데 이전 부품의 숫자가 새 줄 옆에 남아 있으면 잘못 읽힘 → 잠깐 로딩을 보임.
+// 404면 그 부품의 보던 내용을 비움(null): 일시 오류가 아니라 '이 사용자에게 없는 부품'이라는 서버의 답이라 캐시에 남은
+// 창고별 재고 · 담당자를 더 보이면 안 됨. 오류만 보고 가리면, 다음 다시 불러오기가 5xx · 응답 없음일 때 오류가 그것으로
+// 바뀌어 이전 내용이 되살아남(조회는 마지막 오류 하나만 기억 — PR #21 리뷰). 성공하면 다시 내용
 export function useStockItemDetail(sku: string | undefined) {
-    return useQuery({
+    const queryClient = useQueryClient()
+    return useQuery<StockItemDetail | null>({
         queryKey: stockKeys.itemDetail(sku ?? ''),
-        queryFn: ({ signal }) => inventoryApi.itemDetail(sku!, signal),
+        queryFn: async ({ signal, queryKey }) => {
+            try {
+                return await inventoryApi.itemDetail(sku!, signal)
+            } catch (e) {
+                if (e instanceof ApiError && e.status === 404) queryClient.setQueryData(queryKey, null)
+                throw e
+            }
+        },
         enabled: sku !== undefined,
     })
 }
