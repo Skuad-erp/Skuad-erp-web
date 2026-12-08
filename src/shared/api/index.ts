@@ -8,10 +8,23 @@ export { useTenancies } from './tenancies'
 export type { Tenancy } from './tenancies'
 export { useWarehouseOptions, warehouseKeys } from './warehouses'
 export type { WarehouseOption } from './warehouses'
-export { MOVEMENT_TYPES, STOCK_SORT_FIELDS, STOCK_STATUSES, stockKeys, useStockItemDetail, useStockSummary, useStocks, useUpdateSafetyStock } from './inventory'
+export { itemKeys, useItemSearch } from './items'
+export type { ItemListParams, ItemRow } from './items'
+export {
+    MOVEMENT_TYPES,
+    STOCK_SORT_FIELDS,
+    STOCK_STATUSES,
+    stockKeys,
+    useSingleStock,
+    useStockItemDetail,
+    useStockSummary,
+    useStocks,
+    useUpdateSafetyStock,
+} from './inventory'
 export type {
     MovementType,
     RecentMovement,
+    SingleStock,
     StockItemDetail,
     StockListParams,
     StockRow,
