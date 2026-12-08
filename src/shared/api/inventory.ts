@@ -1,4 +1,4 @@
-// 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03) · 창고별 안전재고 수정(ST-API-05).
+// 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03) · 단건(ST-API-04) · 창고별 안전재고 수정(ST-API-05).
 // 조정(AD-API-01)은 IV-02를 만들 때 더함
 // Inventory 상세 API 명세가 아직 없어 파라미터 · 필드 이름은 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에
 // 이름만 붙인 가정이다. 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
@@ -56,6 +56,14 @@ export type StockWarehouseRow = Pick<
     'warehouseCode' | 'warehouseName' | 'location' | 'currentStock' | 'appliedSafetyStock' | 'safetyStockSource' | 'status'
 >
 
+// 단건 재고(ST-API-04 · FR-ST-05) — (창고, SKU) 하나. 재고 행이 없으면 서버가 현재고 0 · 부품 기본 안전재고 · version null을 줌.
+// SO-05 품목 줄의 참고 숫자, IV-02 조정의 기준 version. 상세 명세 대기 — 가정: 필드 이름
+export type SingleStock = {
+    currentStock: number
+    appliedSafetyStock: number // 창고별 값, 없으면 부품 기본값
+    version: number | null // 재고 행이 없으면 null
+}
+
 // 이동 유형 — 값 이름은 백엔드 요구사항 FR-MV-01 그대로(입고 · 출고 · 조정)
 export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST'] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
@@ -93,6 +101,7 @@ export const stockKeys = {
     list: (params: StockListParams) => ['stocks', 'list', params] as const,
     summary: ['stocks', 'summary'] as const,
     itemDetail: (sku: string) => ['stocks', 'item-detail', sku] as const,
+    single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,
 }
 
 export const inventoryApi = {
@@ -102,6 +111,10 @@ export const inventoryApi = {
     // SKU는 영문 대문자 · 숫자 · 하이픈뿐이지만 경로에 넣는 값이라 인코딩
     itemDetail: (sku: string, signal?: AbortSignal) =>
         http.get<StockItemDetail>(`/api/stocks/items/${encodeURIComponent(sku)}`, { signal }).then((res) => res.data),
+    single: (warehouseCode: string, sku: string, signal?: AbortSignal) =>
+        http
+            .get<SingleStock>(`/api/stocks/${encodeURIComponent(warehouseCode)}/${encodeURIComponent(sku)}`, { signal })
+            .then((res) => res.data),
     // 응답 '수정 결과'는 쓰지 않음 — 성공하면 재고 전체를 다시 불러와서(useUpdateSafetyStock)
     updateSafetyStock: ({ warehouseCode, sku, safetyStock }: SafetyStockUpdate) =>
         http
@@ -140,6 +153,39 @@ export function useStockItemDetail(sku: string | undefined) {
             }
         },
         enabled: sku !== undefined,
+    })
+}
+
+// 단건 재고 — 창고 · SKU가 다 있어야 부름(SO-05는 부품을 고른 줄만).
+// 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔): 쓰는 곳이 줄마다 참고 숫자라
+// 실패하면 그 줄만 "—"(handoff 5장 SO-05 ⑦) — 소속 목록(useTenancies)과 같은 이유.
+// 403 · 404면 그 칸의 보던 숫자 · version을 비움(null): '이 사용자에게 없는 재고'라는 서버의 답이라 이전 성공 값을 더 보이거나
+// 조정(IV-02)의 version으로 쓰면 안 됨. 403을 던지지 않으니 CM-01 정리(RouteErrorPage)도 거치지 않아 여기서 비워야 함.
+// 5xx · 응답 없음은 일시 오류라 보던 값을 둠(데이터 → 오류 → 로딩). 부품별 상세(useStockItemDetail)의 404와 같은 방식 — PR #30 리뷰
+// 단 정지 · 비밀번호 변경 필요 403은 '이 재고를 볼 수 없음'이 아니라 세션 문제(http 인터셉터가 세션을 끝내거나 화면을 옮김)라
+// 비우지 않음 — 정지면 세션 끝 → 캐시 전체 비움 뒤에 이 null이 새 칸으로 생겨, 30초 안에 로그인한 다음 사람이 서버에 묻지 않고
+// "—"를 봄. 나누는 기준은 app/queryClient의 throwOnError와 같음 — PR #30 리뷰 2차
+export function useSingleStock(warehouseCode: string | undefined, sku: string | undefined) {
+    const queryClient = useQueryClient()
+    return useQuery<SingleStock | null>({
+        queryKey: stockKeys.single(warehouseCode ?? '', sku ?? ''),
+        queryFn: async ({ signal, queryKey }) => {
+            try {
+                return await inventoryApi.single(warehouseCode!, sku!, signal)
+            } catch (e) {
+                if (
+                    e instanceof ApiError &&
+                    (e.status === 404 ||
+                        (e.status === 403 &&
+                            e.code !== 'AUTH_ACCOUNT_SUSPENDED' &&
+                            e.code !== 'AUTH_PASSWORD_CHANGE_REQUIRED'))
+                )
+                    queryClient.setQueryData(queryKey, null)
+                throw e
+            }
+        },
+        enabled: Boolean(warehouseCode && sku),
+        throwOnError: false,
     })
 }
 
