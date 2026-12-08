@@ -80,14 +80,14 @@ export function InventoryPage() {
             </div>
 
             <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
-                {/* key — 초기화(필터 줄 · CM-03)를 누르면 Enter 전 입력 글자까지 비움(useListParams resetVersion) */}
+                {/* key — 초기화(필터 줄 · CM-03)를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
                     label="부품 검색"
                     placeholder="부품명 또는 SKU 검색"
                     maxLength={50}
                     value={list.params.keyword ?? ''}
-                    onSearch={(keyword) => list.setFilter('keyword', keyword)}
+                    onSearch={(keyword, options) => list.setFilter('keyword', keyword, options)}
                     className="flex-1"
                 />
                 {/* 지점은 자기 지점 고정 — 선택 목록을 기다리지 않고 소속 코드로 보여 줌(지점 소속 코드 = 지점 창고 코드) */}
