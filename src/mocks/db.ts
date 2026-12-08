@@ -1,5 +1,5 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
-import type { Tenancy } from '@/shared/api'
+import type { MovementType, Tenancy } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { HQ, type Role } from '@/shared/lib'
 import { seed } from './seed'
@@ -67,7 +67,7 @@ export type MockWarehouse = {
 export type MockStock = {
     sku: string
     warehouseCode: string
-    currentStock: number
+    currentQuantity: number
     safetyStock: number | null // 창고별 안전재고, null이면 부품 기본값을 씀(FR-ST-02)
     location: string | null
     lastAdjustedAt: string | null // 시드는 조정 이력이 없어 null — IV-02 조정에서 채움
@@ -99,7 +99,7 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
     return {
         sku: row.sku,
         warehouseCode: row.warehouse_code,
-        currentStock: Number(row.current_stock),
+        currentQuantity: Number(row.current_stock),
         safetyStock: safetyStock === itemDefault ? null : safetyStock,
         location: row.location || null,
         lastAdjustedAt: null,
@@ -111,7 +111,7 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
 export type MockMovement = {
     sku: string
     warehouseCode: string
-    type: 'INBOUND' | 'OUTBOUND' | 'ADJUST'
+    type: MovementType
     quantity: number // 부호 포함
     actorName: string
     movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
@@ -122,12 +122,12 @@ const SEED_LOADED_AT = '2026-11-20 09:00'
 
 // 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건, 사유 '초기 재고', 실행자 SYSTEM(화면 표시는 Figma처럼 '시스템' — 가정)
 const movements: MockMovement[] = stocks
-    .filter((s) => s.currentStock > 0)
+    .filter((s) => s.currentQuantity > 0)
     .map((s) => ({
         sku: s.sku,
         warehouseCode: s.warehouseCode,
         type: 'ADJUST',
-        quantity: s.currentStock,
+        quantity: s.currentQuantity,
         actorName: '시스템',
         movedAt: SEED_LOADED_AT,
     }))
