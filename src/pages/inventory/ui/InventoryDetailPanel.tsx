@@ -215,10 +215,13 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
             </td>
             <td className="text-right text-body whitespace-nowrap text-text">
                 {editing ? (
-                    // 숫자만 받음(빈칸 = 부품 기본값). 최대값은 명세에 없어 막지 않음 — 서버 400이면 토스트
+                    // 숫자만 받음(빈칸 = 부품 기본값). 최대값은 명세에 없어 막지 않음 — 서버 400이면 토스트.
+                    // maxLength 15: 업무 상한이 아니라 JS 정수 한계 — 아주 긴 숫자는 Number()가 Infinity가 되고 JSON이 null로 바꿔,
+                    // 400 대신 '기본값 사용'으로 저장됨(PR #23 리뷰). 15자리까지는 늘 정확한 정수라 서버가 판단할 수 있음
                     <input
                         autoFocus
                         inputMode="numeric"
+                        maxLength={15}
                         aria-label={`${row.warehouseName} 안전재고`}
                         aria-describedby={helpId}
                         value={value}
