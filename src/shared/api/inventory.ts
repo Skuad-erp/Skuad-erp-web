@@ -1,7 +1,8 @@
 // 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03) · 단건(ST-API-04) · 창고별 안전재고 수정(ST-API-05).
 // 조정(AD-API-01)은 IV-02를 만들 때 더함
-// Inventory 상세 API 명세가 아직 없어 파라미터 · 필드 이름은 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에
-// 이름만 붙인 가정이다. 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
+// 정렬 파라미터 · 현재고 · 적용 안전재고 · 출처 · 이동 유형 이름은 12/8 길선아 확정(handoff 7장). 그 밖의 파라미터 · 필드 이름은
+// 상세 명세가 아직 없어 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에 이름만 붙인 가정이다(줄마다 '가정' 주석).
+// 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
@@ -11,11 +12,13 @@ import { ApiError, http, type PageData } from './http'
 export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 
-// 서버 정렬 항목(FR-ST-01, 안전재고 대비는 IV-01 목록에서 뺀 열이라 제외). 상세 명세 대기 — 가정: 값 이름
-export const STOCK_SORT_FIELDS = ['sku', 'itemName', 'warehouseName', 'currentStock', 'appliedSafetyStock', 'status', 'lastAdjustedAt'] as const
+// 서버 정렬 항목(FR-ST-01) — 12/8 길선아 확정 값 그대로(서버 sort 파라미터 값 = 화면 주소의 sortBy 값, 변환표 없음).
+// name = 부품명, warehouse = 창고명. 안전재고 대비(safetyRatio)는 #31
+export const STOCK_SORT_FIELDS = ['name', 'sku', 'warehouse', 'currentQuantity', 'safetyStock', 'status', 'lastAdjustedAt'] as const
 export type StockSortField = (typeof STOCK_SORT_FIELDS)[number]
 
-// 재고 목록 한 행 = 창고 × 부품(FR-ST-01). 상세 명세 대기 — 가정: 필드 이름
+// 재고 목록 한 행 = 창고 × 부품(FR-ST-01). currentQuantity · safetyStock · safetyStockSource는 12/8 길선아 확정,
+// 그 밖은 상세 명세 대기 — 가정: 필드 이름
 export type StockRow = {
     sku: string
     itemName: string
@@ -23,13 +26,16 @@ export type StockRow = {
     itemActive: boolean // 비활성 부품이면 이름 뒤 "(비활성)"
     warehouseCode: string
     warehouseName: string
-    currentStock: number
-    appliedSafetyStock: number // 창고별 값, 없으면 부품 기본값
-    safetyStockSource: 'WAREHOUSE' | 'ITEM_DEFAULT' // 부품 기본값이면 "기본" 표시
+    currentQuantity: number // 현재고
+    safetyStock: number // 적용 안전재고 — 창고별 값, 없으면 부품 기본값
+    safetyStockSource: SafetyStockSource // 부품 기본값이면 "기본" 표시
     status: StockStatus
     location: string | null // 보관 위치 — 목록에서는 뺀 열(상세 패널에서 씀)
     lastAdjustedAt: string | null // 최근 조정 일시 'yyyy-MM-dd HH:mm'(서울), 없으면 null
 }
+
+// 적용 안전재고의 출처 — WAREHOUSE: 창고별 값 / ITEM_DEFAULT: 부품 기본값(12/8 길선아 확정)
+export type SafetyStockSource = 'WAREHOUSE' | 'ITEM_DEFAULT'
 
 // 위쪽 숫자 4개(FR-ST-03) — 조회 범위(지점은 자기 지점) 전체 기준, 검색 · 필터와 상관없음. 상세 명세 대기 — 가정: 필드 이름
 export type StockSummary = {
@@ -50,22 +56,23 @@ export type StockItemDetail = {
     recentMovements: RecentMovement[] // 최신순 최대 5건
 }
 
-// 창고별 재고 한 줄 — 목록 행(StockRow)에서 부품 정보를 뺀 것
+// 창고별 재고 한 줄 — 목록 행(StockRow)에서 부품 정보를 뺀 것. 재고 세 필드 이름이 목록과 같다는 건 12/8 길선아 확정
 export type StockWarehouseRow = Pick<
     StockRow,
-    'warehouseCode' | 'warehouseName' | 'location' | 'currentStock' | 'appliedSafetyStock' | 'safetyStockSource' | 'status'
+    'warehouseCode' | 'warehouseName' | 'location' | 'currentQuantity' | 'safetyStock' | 'safetyStockSource' | 'status'
 >
 
-// 단건 재고(ST-API-04 · FR-ST-05) — (창고, SKU) 하나. 재고 행이 없으면 서버가 현재고 0 · 부품 기본 안전재고 · version null을 줌.
-// SO-05 품목 줄의 참고 숫자, IV-02 조정의 기준 version. 상세 명세 대기 — 가정: 필드 이름
+// 단건 재고(ST-API-04 · FR-ST-05) — (창고, SKU) 하나. SO-05 품목 줄의 참고 숫자, IV-02 조정의 기준 version.
+// 필드 이름 · 재고 행이 없을 때 값(현재고 0 · 부품 기본 안전재고 · ITEM_DEFAULT · version null)은 12/8 길선아 확정
 export type SingleStock = {
-    currentStock: number
-    appliedSafetyStock: number // 창고별 값, 없으면 부품 기본값
+    currentQuantity: number
+    safetyStock: number // 적용 안전재고
+    safetyStockSource: SafetyStockSource
     version: number | null // 재고 행이 없으면 null
 }
 
-// 이동 유형 — 값 이름은 백엔드 요구사항 FR-MV-01 그대로(입고 · 출고 · 조정)
-export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST'] as const
+// 이동 유형 — 입고 · 출고 · 조정은 백엔드 요구사항 FR-MV-01 그대로, 현장 사용(FIELD_USE)은 12/8 팀 결정(D-25 · 길선아 확정)
+export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST', 'FIELD_USE'] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
 // 최근 이동 한 건 — FR-ST-04 '일시 · 유형 · 수량 · 담당자'(창고는 명세에 없어 받지 않음 — handoff 7장 확인 대기)
@@ -88,8 +95,8 @@ export type SafetyStockUpdate = {
 export type StockListParams = {
     page: number
     size: number
-    sortBy: StockSortField
-    direction: SortDirection // 상세 명세 대기 — 가정: User/Auth 상세 명세와 같은 sortBy · direction(ASC · DESC)
+    sortBy: StockSortField // 화면 주소 · useListParams는 공통 이름(sortBy · ASC) — 서버로 보낼 때 inventoryApi.stocks가 바꿈
+    direction: SortDirection
     keyword?: string // 부품명 · SKU 통합 검색, 50자 이내
     warehouseCodes?: string[]
     status?: StockStatus
@@ -104,9 +111,15 @@ export const stockKeys = {
     single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,
 }
 
+// 재고 API의 정렬 파라미터는 sort=<값>&direction=asc|desc(소문자, 12/8 길선아 확정 — 부품 목록과 같음).
+// 화면은 사용자 목록과 같은 useListParams(sortBy · ASC)를 쓰므로 이름 · 대소문자만 여기서 바꿈. 쿼리 키는 화면 조건 그대로
+function toStockQuery({ sortBy, direction, ...rest }: StockListParams) {
+    return { ...rest, sort: sortBy, direction: direction.toLowerCase() }
+}
+
 export const inventoryApi = {
     stocks: (params: StockListParams, signal?: AbortSignal) =>
-        http.get<PageData<StockRow>>('/api/stocks', { params, signal }).then((res) => res.data),
+        http.get<PageData<StockRow>>('/api/stocks', { params: toStockQuery(params), signal }).then((res) => res.data),
     summary: (signal?: AbortSignal) => http.get<StockSummary>('/api/stocks/summary', { signal }).then((res) => res.data),
     // SKU는 영문 대문자 · 숫자 · 하이픈뿐이지만 경로에 넣는 값이라 인코딩
     itemDetail: (sku: string, signal?: AbortSignal) =>

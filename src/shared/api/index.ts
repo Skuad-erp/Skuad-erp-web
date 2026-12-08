@@ -24,6 +24,7 @@ export {
 export type {
     MovementType,
     RecentMovement,
+    SafetyStockSource,
     SingleStock,
     StockItemDetail,
     StockListParams,

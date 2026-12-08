@@ -16,17 +16,17 @@ const STOCKS = `${env.apiBaseUrl}/api/stocks`
 const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기(설계 8장 Pagination)
 
 // 재고 상태(FR-ST-02) — 응답 때마다 계산해 출고 · 도착 · 조정 뒤에도 맞게
-function statusOf(currentStock: number, safetyStock: number): StockRow['status'] {
-    if (currentStock === 0) return 'OUT'
-    if (currentStock < safetyStock) return 'SHORTAGE'
-    if (safetyStock > 0 && currentStock > safetyStock * 3) return 'EXCESS'
+function statusOf(currentQuantity: number, safetyStock: number): StockRow['status'] {
+    if (currentQuantity === 0) return 'OUT'
+    if (currentQuantity < safetyStock) return 'SHORTAGE'
+    if (safetyStock > 0 && currentQuantity > safetyStock * 3) return 'EXCESS'
     return 'NORMAL'
 }
 
 function toRow(stock: MockStock): StockRow {
     const item = db.items.find((i) => i.sku === stock.sku)!
     const warehouse = db.warehouses.find((w) => w.warehouseCode === stock.warehouseCode)!
-    const appliedSafetyStock = stock.safetyStock ?? item.safetyStock
+    const safetyStock = stock.safetyStock ?? item.safetyStock // 적용 안전재고
     return {
         sku: stock.sku,
         itemName: item.name,
@@ -34,10 +34,10 @@ function toRow(stock: MockStock): StockRow {
         itemActive: item.active,
         warehouseCode: stock.warehouseCode,
         warehouseName: warehouse.name,
-        currentStock: stock.currentStock,
-        appliedSafetyStock,
+        currentQuantity: stock.currentQuantity,
+        safetyStock,
         safetyStockSource: stock.safetyStock === null ? 'ITEM_DEFAULT' : 'WAREHOUSE',
-        status: statusOf(stock.currentStock, appliedSafetyStock),
+        status: statusOf(stock.currentQuantity, safetyStock),
         location: stock.location,
         lastAdjustedAt: stock.lastAdjustedAt,
     }
@@ -49,11 +49,22 @@ function rowsInScope(user: MockUser) {
     return stocks.map(toRow)
 }
 
+// 정렬 값(서버 sort 값) → 비교할 행 필드. name · warehouse만 필드 이름과 다름
+const SORT_KEY = {
+    name: 'itemName',
+    sku: 'sku',
+    warehouse: 'warehouseName',
+    currentQuantity: 'currentQuantity',
+    safetyStock: 'safetyStock',
+    status: 'status',
+    lastAdjustedAt: 'lastAdjustedAt',
+} as const satisfies Record<StockSortField, keyof StockRow>
+
 // 정렬 값 — 상태는 위험한 순(없음 → 부족 → 정상 → 과잉), 글자는 한국어 순
 function compare(a: StockRow, b: StockRow, field: StockSortField) {
     if (field === 'status') return STOCK_STATUSES.indexOf(a.status) - STOCK_STATUSES.indexOf(b.status)
-    const x = a[field]
-    const y = b[field]
+    const x = a[SORT_KEY[field]]
+    const y = b[SORT_KEY[field]]
     if (typeof x === 'number' && typeof y === 'number') return x - y
     return String(x).localeCompare(String(y), 'ko')
 }
@@ -106,13 +117,13 @@ export const inventoryHandlers = [
             unit: item.unit,
             // 창고 순서(목 가정): 현재고 많은 순 → 창고 코드 — Figma 패널이 이 순서. 서버가 다른 순서를 주면 화면은 그대로 따름
             warehouses: rows
-                .sort((a, b) => b.currentStock - a.currentStock || a.warehouseCode.localeCompare(b.warehouseCode))
-                .map(({ warehouseCode, warehouseName, location, currentStock, appliedSafetyStock, safetyStockSource, status }) => ({
+                .sort((a, b) => b.currentQuantity - a.currentQuantity || a.warehouseCode.localeCompare(b.warehouseCode))
+                .map(({ warehouseCode, warehouseName, location, currentQuantity, safetyStock, safetyStockSource, status }) => ({
                     warehouseCode,
                     warehouseName,
                     location,
-                    currentStock,
-                    appliedSafetyStock,
+                    currentQuantity,
+                    safetyStock,
                     safetyStockSource,
                     status,
                 })),
@@ -135,13 +146,13 @@ export const inventoryHandlers = [
         }
         const item = db.items.find((i) => i.sku === sku)
         if (!item) return fail(404, 'ITEM_NOT_FOUND', '부품을 찾을 수 없습니다.')
-        // 창고 · SKU는 있는데 재고 행만 없으면 현재고 0 · 부품 기본 안전재고 · version null(FR-ST-05)
+        // 창고 · SKU는 있는데 재고 행만 없으면 현재고 0 · 부품 기본 안전재고 · ITEM_DEFAULT · version null(FR-ST-05, 12/8 길선아 확정)
         const stock = db.stocks.find((s) => s.warehouseCode === warehouseCode && s.sku === sku)
-        return ok({
-            currentStock: stock?.currentStock ?? 0,
-            appliedSafetyStock: stock?.safetyStock ?? item.safetyStock,
-            version: stock?.version ?? null,
-        } satisfies SingleStock)
+        if (!stock) {
+            return ok({ currentQuantity: 0, safetyStock: item.safetyStock, safetyStockSource: 'ITEM_DEFAULT', version: null } satisfies SingleStock)
+        }
+        const { currentQuantity, safetyStock, safetyStockSource } = toRow(stock)
+        return ok({ currentQuantity, safetyStock, safetyStockSource, version: stock.version } satisfies SingleStock)
     }),
 
     // ST-API-05 창고별 안전재고 수정(FR-ST-06) — 관리 권한(ADMIN · HQ_MANAGER), 이동 이력 없음.
@@ -171,15 +182,16 @@ export const inventoryHandlers = [
         // 잘못된 값은 400(User/Auth 상세 명세 목록 규칙과 같게). 화면은 URL 값을 걸러 보내 보통은 오지 않음
         const page = Number(q.get('page') ?? '1')
         const size = q.get('size') ?? '20'
-        const sortBy = (q.get('sortBy') ?? 'itemName') as StockSortField
-        const direction = q.get('direction') ?? 'ASC'
+        // 정렬은 sort=<값>&direction=asc|desc(소문자, 12/8 길선아 확정). 기본은 부품명 오름차순
+        const sort = (q.get('sort') ?? 'name') as StockSortField
+        const direction = q.get('direction') ?? 'asc'
         const keyword = q.get('keyword')?.trim() ?? ''
         const status = q.get('status')
         const details: Record<string, string> = {}
         if (!Number.isInteger(page) || page < 1) details.page = '1 이상이어야 합니다.'
         if (!PAGE_SIZES.includes(size)) details.size = '10, 20, 50 중 하나여야 합니다.'
-        if (!STOCK_SORT_FIELDS.includes(sortBy)) details.sortBy = '정렬할 수 없는 항목입니다.'
-        if (direction !== 'ASC' && direction !== 'DESC') details.direction = 'ASC 또는 DESC여야 합니다.'
+        if (!STOCK_SORT_FIELDS.includes(sort)) details.sort = '정렬할 수 없는 항목입니다.'
+        if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc 또는 desc여야 합니다.'
         if (keyword.length > 50) details.keyword = '50자 이하로 입력해 주세요.'
         if (status && !(STOCK_STATUSES as readonly string[]).includes(status)) details.status = '알 수 없는 상태입니다.'
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
@@ -197,14 +209,14 @@ export const inventoryHandlers = [
                 (warehouseCodes.length === 0 || warehouseCodes.includes(r.warehouseCode)) &&
                 (!status || r.status === status),
         )
-        const sign = direction === 'DESC' ? -1 : 1
+        const sign = direction === 'desc' ? -1 : 1
         filtered.sort((a, b) => {
             // 최근 조정 없음(null)은 방향과 상관없이 뒤로
-            if (sortBy === 'lastAdjustedAt' && (a.lastAdjustedAt === null) !== (b.lastAdjustedAt === null)) {
+            if (sort === 'lastAdjustedAt' && (a.lastAdjustedAt === null) !== (b.lastAdjustedAt === null)) {
                 return a.lastAdjustedAt === null ? 1 : -1
             }
             // 같은 값이면 SKU → 창고 코드 순으로 고정(페이지를 넘겨도 행이 섞이지 않게)
-            return sign * compare(a, b, sortBy) || a.sku.localeCompare(b.sku) || a.warehouseCode.localeCompare(b.warehouseCode)
+            return sign * compare(a, b, sort) || a.sku.localeCompare(b.sku) || a.warehouseCode.localeCompare(b.warehouseCode)
         })
 
         // 범위 밖 페이지는 빈 items + 전체 수(화면이 마지막 페이지로 다시 요청)

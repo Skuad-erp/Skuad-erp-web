@@ -34,10 +34,10 @@ export function InventoryDetailPanel({ data, error, onRetry }: InventoryDetailPa
     }
 
     // 숫자 상자 2개는 창고별 값을 화면에서 더함(Figma 동작 설명 5). 단위는 부품 단위(교차 결정 21 '수량 총계는 단위별로 표시')
-    const totalStock = data.warehouses.reduce((sum, w) => sum + w.currentStock, 0)
-    const totalSafety = data.warehouses.reduce((sum, w) => sum + w.appliedSafetyStock, 0)
+    const totalStock = data.warehouses.reduce((sum, w) => sum + w.currentQuantity, 0)
+    const totalSafety = data.warehouses.reduce((sum, w) => sum + w.safetyStock, 0)
     // 현재고 막대 길이 = 가장 많은 창고 대비(Figma). 모두 0이면 막대 없음
-    const maxStock = Math.max(0, ...data.warehouses.map((w) => w.currentStock))
+    const maxStock = Math.max(0, ...data.warehouses.map((w) => w.currentQuantity))
 
     return (
         <DetailPanel
@@ -138,7 +138,8 @@ export function InventoryDetailPanel({ data, error, onRetry }: InventoryDetailPa
                         {data.recentMovements.map((m, i) => (
                             <tr key={i} className="h-7.5">
                                 <td className="w-21 text-caption whitespace-nowrap text-text-secondary">{formatMonthDayTime(m.movedAt)}</td>
-                                <td className={`w-10 text-body ${MOVEMENT_TONE[m.type]}`}>{MOVEMENT_LABEL[m.type]}</td>
+                                {/* 유형 폭 56: Figma 40은 두 글자(입고 · 출고 · 조정) 기준 — '현장 사용'(#32)이 한 줄에 들어가게 담당자 칸에서 가져옴 */}
+                                <td className={`w-14 text-body whitespace-nowrap ${MOVEMENT_TONE[m.type]}`}>{MOVEMENT_LABEL[m.type]}</td>
                                 <td className={`w-15 text-right text-body ${MOVEMENT_TONE[m.type]}`}>{formatSignedNumber(m.quantity)}</td>
                                 <td className="truncate pl-5 text-body text-text">{m.actorName}</td>
                             </tr>
@@ -183,7 +184,7 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
         // 늦게 온 성공이 새로 연 수정을 닫고, 막 열린 입력칸은 저장 전 값(예: 빈칸)이라 그대로 저장하면 방금 바꾼 값을 되돌림
         if (update.isPending) return
         // 처음 값: 창고별 값이면 그 숫자, 기본이면 빈칸 — 빈칸 = 기본값 사용이라 그대로 저장해도 안 바뀜(handoff 12/8)
-        setValue(row.safetyStockSource === 'WAREHOUSE' ? String(row.appliedSafetyStock) : '')
+        setValue(row.safetyStockSource === 'WAREHOUSE' ? String(row.safetyStock) : '')
         onEditStart()
     }
     const finish = () => {
@@ -210,10 +211,10 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
                 <span className="flex items-center gap-1">
                     <span aria-hidden className="h-2 w-18 shrink-0">
                         {maxStock > 0 && (
-                            <span className="block h-full rounded-xs bg-primary" style={{ width: `${(row.currentStock / maxStock) * 100}%` }} />
+                            <span className="block h-full rounded-xs bg-primary" style={{ width: `${(row.currentQuantity / maxStock) * 100}%` }} />
                         )}
                     </span>
-                    <span className="flex-1 text-right text-body text-text">{formatNumber(row.currentStock)}</span>
+                    <span className="flex-1 text-right text-body text-text">{formatNumber(row.currentQuantity)}</span>
                 </span>
             </td>
             <td className="text-right text-body whitespace-nowrap text-text">
@@ -241,7 +242,7 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
                     <>
                         {/* 부품 기본값이면 "기본"(목록 표와 같게) */}
                         {row.safetyStockSource === 'ITEM_DEFAULT' && <span className="mr-1 text-caption text-text-hint">기본</span>}
-                        {formatNumber(row.appliedSafetyStock)}
+                        {formatNumber(row.safetyStock)}
                     </>
                 )}
             </td>
@@ -286,9 +287,15 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
     )
 }
 
-// 유형 이름 · 색 — 화면 명세 IV-01 '입고 초록 · 출고 빨강 · 조정 기본색'. 수량도 같은 색(Figma)
-const MOVEMENT_LABEL: Record<MovementType, string> = { INBOUND: '입고', OUTBOUND: '출고', ADJUST: '조정' }
-const MOVEMENT_TONE: Record<MovementType, string> = { INBOUND: 'text-success', OUTBOUND: 'text-danger', ADJUST: 'text-text' }
+// 유형 이름 · 색 — 화면 명세 IV-01 '입고 초록 · 출고 빨강 · 조정 기본색'. 수량도 같은 색(Figma).
+// 현장 사용(FIELD_USE, 12/8 팀 결정)은 재고가 나가는 이동이라 출고와 같은 빨강(#32)
+const MOVEMENT_LABEL: Record<MovementType, string> = { INBOUND: '입고', OUTBOUND: '출고', ADJUST: '조정', FIELD_USE: '현장 사용' }
+const MOVEMENT_TONE: Record<MovementType, string> = {
+    INBOUND: 'text-success',
+    OUTBOUND: 'text-danger',
+    ADJUST: 'text-text',
+    FIELD_USE: 'text-danger',
+}
 
 // 패널 안 숫자 상자 — 목록 위 KpiTile보다 작음(Figma sum-tile 178×60, 값 web/title)
 function SumTile({ label, value, unit }: { label: string; value: number; unit: string }) {

@@ -152,9 +152,9 @@ export function InventoryPage() {
 // 남은 폭은 부품명(가장 긴 '스태빌라이저 링크 (전륜)' 139). 세로 스크롤바가 생겨도 801행 모두 잘리지 않음
 const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
     {
-        key: 'itemName',
+        key: 'name',
         header: '부품명',
-        sortField: 'itemName',
+        sortField: 'name',
         tone: 'strong',
         render: (row) => (
             <>
@@ -164,20 +164,20 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         ),
     },
     { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', className: 'w-37', render: (row) => row.sku },
-    { key: 'warehouse', header: '창고', sortField: 'warehouseName', className: 'w-26', render: (row) => row.warehouseName },
+    { key: 'warehouse', header: '창고', sortField: 'warehouse', className: 'w-26', render: (row) => row.warehouseName },
     {
-        key: 'currentStock',
+        key: 'currentQuantity',
         header: '현재고',
-        sortField: 'currentStock',
+        sortField: 'currentQuantity',
         align: 'right',
         tone: 'strong',
         className: 'w-16',
-        render: (row) => formatNumber(row.currentStock),
+        render: (row) => formatNumber(row.currentQuantity),
     },
     {
         key: 'safetyStock',
         header: '안전재고',
-        sortField: 'appliedSafetyStock',
+        sortField: 'safetyStock',
         align: 'right',
         tone: 'muted',
         className: 'w-19',
@@ -185,7 +185,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         render: (row) => (
             <>
                 {row.safetyStockSource === 'ITEM_DEFAULT' && <span className="mr-1.5 text-caption text-text-hint">기본</span>}
-                {formatNumber(row.appliedSafetyStock)}
+                {formatNumber(row.safetyStock)}
             </>
         ),
     },
