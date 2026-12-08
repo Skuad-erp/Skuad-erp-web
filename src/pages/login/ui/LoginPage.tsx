@@ -9,7 +9,7 @@ import { HOME_BY_ROLE, loginSchema, type LoginForm } from '@/shared/lib'
 import { Button, TextField, useToast } from '@/shared/ui'
 
 // 서버 message가 비었을 때만 쓰는 문구(화면 명세 AU-01 · 공통 레이아웃 오류 처리)
-const SUSPENDED_FALLBACK = '비활성 계정입니다. 관리자에게 문의'
+const SUSPENDED_FALLBACK = '비활성 계정입니다. 관리자에게 문의해 주세요.'
 const EXPIRED_FALLBACK = '로그인이 만료되었습니다. 다시 로그인해 주세요.'
 
 export function LoginPage() {
