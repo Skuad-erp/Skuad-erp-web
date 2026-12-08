@@ -1,0 +1,7 @@
+so_number,from_warehouse_code,to_warehouse_code,status,requested_at,shipped_at,delivered_at,requested_by,approved_by,total_amount,note
+SO-2026-0001,WH-HQ-001,WH-BR-001,DELIVERED,2026-04-20,2026-04-21,2026-04-22,BR003,HQ001,535000,정상 도착 완료
+SO-2026-0002,WH-HQ-001,WH-BR-001,SHIPPED,2026-05-15,2026-05-16,,BR003,HQ001,590000,도착 확인 대기
+SO-2026-0003,WH-HQ-001,WH-BR-001,APPROVED,2026-05-22,,,BR002,HQ001,1258000,정민수 정비사 모바일 등록 출고 대기
+SO-2026-0004,WH-HQ-001,WH-BR-001,REQUESTED,2026-05-25,,,BR003,,255000,본사 검토 대기
+SO-2026-0005,WH-HQ-002,WH-BR-038,REQUESTED,2026-05-26,,,BR004,,481000,부산 창고 브레이크 패드 재고 부족 — 출고 거부 시연용
+SO-2026-0006,WH-HQ-003,WH-BR-053,APPROVED,2026-05-24,,,BR005,HQ001,660000,광주 창고 출고 대기
