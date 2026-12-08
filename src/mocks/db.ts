@@ -56,7 +56,13 @@ const tenancies: Tenancy[] = [
 
 // ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──
 export type MockItem = { sku: string; name: string; category: string; unit: string; safetyStock: number; active: boolean }
-export type MockWarehouse = { warehouseCode: string; name: string; type: 'HQ' | 'BRANCH'; active: boolean }
+export type MockWarehouse = {
+    warehouseCode: string
+    name: string
+    type: 'HQ' | 'BRANCH'
+    active: boolean
+    supplyWarehouseCode: string | null // 지점이 발주할 때 출고하는 담당 본사 창고(D-08). 본사 창고는 null
+}
 // 창고 × 부품 한 줄. 상태 · 적용 안전재고는 저장하지 않고 응답 때 계산(출고 · 도착 · 조정으로 현재고가 바뀌어도 맞게)
 export type MockStock = {
     sku: string
@@ -81,6 +87,7 @@ const warehouses: MockWarehouse[] = seed.warehouses.map((row) => ({
     name: row.name,
     type: row.type as MockWarehouse['type'],
     active: row.active === 'true',
+    supplyWarehouseCode: row.supply_warehouse_code || null, // 본사 창고는 빈칸
 }))
 
 // initial_stocks.csv는 행마다 안전재고를 채워 둬서 창고별 값인지 부품 기본값을 옮겨 적은 건지 알 수 없음
@@ -123,6 +130,74 @@ const movements: MockMovement[] = stocks
         movedAt: SEED_LOADED_AT,
     }))
 
+// ── 발주(SO, Sales) — 상세 명세가 없어 화면이 쓸 값만 시드에서 옮김(필드 이름은 가정) ──
+export type MockSalesOrderStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'SHIPPED' | 'RECEIVED' | 'CANCELED'
+export type MockSalesOrderLine = {
+    lineNo: number
+    sku: string
+    itemName: string // 요청 때 부품명(스냅샷) — 부품 이름이 바뀌어도 주문에는 그때 이름
+    unit: string
+    quantity: number // 요청 수량 = 승인 · 출고 수량(전량 — D-02 · D-08)
+    receivedQuantity: number | null // 도착 확인 때 실제 도착량, 그 전에는 null
+}
+export type MockSalesOrder = {
+    soNumber: string
+    fromWarehouseCode: string // 출고하는 담당 본사 창고
+    toWarehouseCode: string // 요청한 지점 창고
+    status: MockSalesOrderStatus
+    urgency: 'NORMAL' | 'URGENT'
+    desiredArrivalDate: string | null // 도착 희망일 yyyy-MM-dd — 시드는 칸이 없어 null(대시보드 지연에서 빠짐, FR-SO-14)
+    memo: string | null
+    requestedBy: string // 사번
+    requestedAt: string // 시드는 yyyy-MM-dd, 새 요청은 'yyyy-MM-dd HH:mm'(서울)
+    approvedBy: string | null
+    shippedDate: string | null // 실제 출고일(업무일)
+    arrivedDate: string | null // 실제 도착일(업무일)
+    lines: MockSalesOrderLine[]
+}
+
+const SO_STATUSES: readonly MockSalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED']
+
+// 시드 상태 → 명세 상태. 도착 완료는 시드가 DELIVERED, 명세는 RECEIVED(D-07). 모르는 값이면 조용히 넘기지 않고 멈춤
+function soStatusOf(value: string): MockSalesOrderStatus {
+    const status = value === 'DELIVERED' ? 'RECEIVED' : value
+    if (!(SO_STATUSES as readonly string[]).includes(status)) throw new Error(`시드 발주 상태를 모릅니다: ${value}`)
+    return status as MockSalesOrderStatus
+}
+
+const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
+    const status = soStatusOf(row.status)
+    return {
+        soNumber: row.so_number,
+        fromWarehouseCode: row.from_warehouse_code,
+        toWarehouseCode: row.to_warehouse_code,
+        status,
+        urgency: 'NORMAL', // 시드에 칸이 없음
+        desiredArrivalDate: null,
+        memo: null, // 시드 note는 '출고 거부 시연용'처럼 시연 설명이라 주문 메모로 쓰지 않음(목 가정)
+        requestedBy: row.requested_by,
+        requestedAt: row.requested_at,
+        approvedBy: row.approved_by || null,
+        shippedDate: row.shipped_at || null,
+        arrivedDate: row.delivered_at || null,
+        lines: seed.salesOrderLines
+            .filter((line) => line.so_number === row.so_number)
+            .map((line) => {
+                const item = items.find((i) => i.sku === line.sku)
+                if (!item) throw new Error(`시드 발주 품목의 부품을 찾지 못했습니다: ${line.sku}`)
+                return {
+                    lineNo: Number(line.line_no),
+                    sku: line.sku,
+                    itemName: line.name_snapshot,
+                    unit: item.unit, // 줄 시드에 단위가 없어 부품에서
+                    quantity: Number(line.quantity),
+                    // fulfilled_quantity는 지점 실수령량인데 출고됨(SO-2026-0002)에도 값이 있어, 도착 완료만 도착량으로 봄
+                    receivedQuantity: status === 'RECEIVED' ? Number(line.fulfilled_quantity) : null,
+                }
+            }),
+    }
+})
+
 export const db = {
     users: [
         // 팀 공통 시드 master/users.csv 8명(모두 ACTIVE)
@@ -145,6 +220,7 @@ export const db = {
     warehouses, // 본사 5 · 지점 80(WH-BR-016만 비활성, 재고 행 없음)
     stocks, // 801행, 현재고 0인 행 49개
     movements, // 초기 재고 752건(현재고 양수 행) — 뒤에 쌓인 것일수록 최근
+    salesOrders, // 6건 — 요청 2 · 승인 2 · 출고 1 · 도착 완료 1(SO-2026-0001~0006), 새 요청은 SO-2026-0007부터
 }
 
 // ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
