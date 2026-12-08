@@ -71,6 +71,7 @@ export type MockStock = {
     safetyStock: number | null // 창고별 안전재고, null이면 부품 기본값을 씀(FR-ST-02)
     location: string | null
     lastAdjustedAt: string | null // 시드는 조정 이력이 없어 null — IV-02 조정에서 채움
+    version: number // 동시 수정 검사용(NFR-04) — 시드는 0, 재고를 바꾸는 처리(IV-02 조정 등)가 올림
 }
 
 const items: MockItem[] = seed.items.map((row) => ({
@@ -102,6 +103,7 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
         safetyStock: safetyStock === itemDefault ? null : safetyStock,
         location: row.location || null,
         lastAdjustedAt: null,
+        version: 0,
     }
 })
 

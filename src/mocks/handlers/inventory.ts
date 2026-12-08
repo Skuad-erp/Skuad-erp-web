@@ -2,6 +2,7 @@ import { http } from 'msw/http'
 import {
     STOCK_SORT_FIELDS,
     STOCK_STATUSES,
+    type SingleStock,
     type StockItemDetail,
     type StockRow,
     type StockSortField,
@@ -117,6 +118,30 @@ export const inventoryHandlers = [
                 })),
             recentMovements: recent,
         } satisfies StockItemDetail)
+    }),
+
+    // ST-API-04 단건 재고(FR-ST-05) — 전원, 지점은 자기 지점 창고만.
+    // 반드시 위의 부품별 상세(/items/:sku) 뒤에 둠: 두 경로 모두 /api/stocks 아래 두 칸이라 /api/stocks/items/BRK-001도
+    // 여기에 맞음. MSW는 배열 앞의 핸들러가 먼저 응답해서 순서로 가름(서버 Spring은 고정 경로 items를 먼저 고름)
+    http.get(`${STOCKS}/:warehouseCode/:sku`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const warehouseCode = String(params.warehouseCode)
+        const sku = String(params.sku).trim().toUpperCase() // 서버처럼 공백 제거 · 대문자(설계 7장 SKU)
+        // 없는 창고 · 지점 사용자의 다른 창고는 404(존재를 숨김 — 재고 목록과 같은 기준)
+        const warehouse = db.warehouses.find((w) => w.warehouseCode === warehouseCode)
+        if (!warehouse || (user.tenancyType === 'BRANCH' && warehouseCode !== user.tenancyCode)) {
+            return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
+        }
+        const item = db.items.find((i) => i.sku === sku)
+        if (!item) return fail(404, 'ITEM_NOT_FOUND', '부품을 찾을 수 없습니다.')
+        // 창고 · SKU는 있는데 재고 행만 없으면 현재고 0 · 부품 기본 안전재고 · version null(FR-ST-05)
+        const stock = db.stocks.find((s) => s.warehouseCode === warehouseCode && s.sku === sku)
+        return ok({
+            currentStock: stock?.currentStock ?? 0,
+            appliedSafetyStock: stock?.safetyStock ?? item.safetyStock,
+            version: stock?.version ?? null,
+        } satisfies SingleStock)
     }),
 
     // ST-API-05 창고별 안전재고 수정(FR-ST-06) — 관리 권한(ADMIN · HQ_MANAGER), 이동 이력 없음.
