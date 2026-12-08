@@ -119,6 +119,24 @@ export const inventoryHandlers = [
         } satisfies StockItemDetail)
     }),
 
+    // ST-API-05 창고별 안전재고 수정(FR-ST-06) — 관리 권한(ADMIN · HQ_MANAGER), 이동 이력 없음.
+    // 응답 '수정 결과' 모양은 상세 명세 대기 — 가정: 바뀐 행. 부품 기본값과 같은 숫자를 보내도 창고별 값으로 저장
+    // (시드 적재 때만 같은 값을 기본으로 봄 — db.ts 목 전용 가정)
+    http.patch(`${STOCKS}/:warehouseCode/:sku/safety-stock`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (user.role !== 'ADMIN' && user.role !== 'HQ_MANAGER') return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+        const stock = db.stocks.find((s) => s.warehouseCode === params.warehouseCode && s.sku === params.sku)
+        if (!stock) return fail(404, 'STOCK_NOT_FOUND', '재고 정보를 찾을 수 없습니다.')
+        const { safetyStock } = (await request.json()) as { safetyStock?: unknown }
+        // 0 이상 정수, 또는 null(부품 기본값 사용). 빠진 값(undefined)도 400
+        if (safetyStock !== null && !(Number.isSafeInteger(safetyStock) && (safetyStock as number) >= 0)) {
+            return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { safetyStock: '0 이상의 정수로 입력해 주세요.' })
+        }
+        stock.safetyStock = safetyStock as number | null
+        return ok(toRow(stock))
+    }),
+
     // ST-API-01 재고 목록 — 검색 · 창고 · 상태 필터, 서버 정렬, 페이지
     http.get(STOCKS, ({ request }) => {
         const { user, error } = guard(request)
