@@ -1,7 +1,8 @@
-// 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03). 조정(AD-API-01)은 IV-02를 만들 때 더함
+// 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03) · 창고별 안전재고 수정(ST-API-05).
+// 조정(AD-API-01)은 IV-02를 만들 때 더함
 // Inventory 상세 API 명세가 아직 없어 파라미터 · 필드 이름은 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에
 // 이름만 붙인 가정이다. 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 
@@ -67,6 +68,14 @@ export type RecentMovement = {
     actorName: string // 실행자 이름 스냅샷(D-03). 초기 재고는 시스템
 }
 
+// 창고별 안전재고 수정 요청(ST-API-05 · FR-ST-06). null = 창고별 값을 지우고 부품 기본값 사용.
+// version은 보내지 않음 — FR-ST-06 · ST-API-05에 없음(handoff 7장 확인 대기). 상세 명세 대기 — 가정: 필드 이름
+export type SafetyStockUpdate = {
+    warehouseCode: string
+    sku: string
+    safetyStock: number | null
+}
+
 // 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 창고는 같은 이름 되풀이(http.ts paramsSerializer)
 export type StockListParams = {
     page: number
@@ -93,6 +102,11 @@ export const inventoryApi = {
     // SKU는 영문 대문자 · 숫자 · 하이픈뿐이지만 경로에 넣는 값이라 인코딩
     itemDetail: (sku: string, signal?: AbortSignal) =>
         http.get<StockItemDetail>(`/api/stocks/items/${encodeURIComponent(sku)}`, { signal }).then((res) => res.data),
+    // 응답 '수정 결과'는 쓰지 않음 — 성공하면 재고 전체를 다시 불러와서(useUpdateSafetyStock)
+    updateSafetyStock: ({ warehouseCode, sku, safetyStock }: SafetyStockUpdate) =>
+        http
+            .patch(`/api/stocks/${encodeURIComponent(warehouseCode)}/${encodeURIComponent(sku)}/safety-stock`, { safetyStock })
+            .then(() => undefined),
 }
 
 // 재고 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 표가 회색 줄로 깜빡이지 않게)
@@ -126,5 +140,17 @@ export function useStockItemDetail(sku: string | undefined) {
             }
         },
         enabled: sku !== undefined,
+    })
+}
+
+// 창고별 안전재고 수정 — 낙관적 업데이트 안 함(상태 판정은 서버가 확정).
+// 성공 · 실패 모두 재고 전체를 다시 불러옴: 성공이면 목록의 "기본" 표시 · 상태 · 숫자 상자의 부족 수가 바뀌고,
+// 실패면 처리 요청 공통 규칙의 '재조회'. promise를 돌려줘 다시 불러올 때까지 요청 중으로 남김 — 화면의 mutate() 콜백은
+// 이 콜백을 기다린 뒤에 불려서, 수정 모드가 닫힐 때 이미 새 값이 보임(이전 숫자가 잠깐 보이지 않게)
+export function useUpdateSafetyStock() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: inventoryApi.updateSafetyStock,
+        onSettled: () => queryClient.invalidateQueries({ queryKey: stockKeys.all }),
     })
 }
