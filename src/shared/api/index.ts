@@ -8,7 +8,7 @@ export { useTenancies } from './tenancies'
 export type { Tenancy } from './tenancies'
 export { useWarehouseOptions, warehouseKeys } from './warehouses'
 export type { WarehouseOption } from './warehouses'
-export { MOVEMENT_TYPES, STOCK_SORT_FIELDS, STOCK_STATUSES, stockKeys, useStockItemDetail, useStockSummary, useStocks } from './inventory'
+export { MOVEMENT_TYPES, STOCK_SORT_FIELDS, STOCK_STATUSES, stockKeys, useStockItemDetail, useStockSummary, useStocks, useUpdateSafetyStock } from './inventory'
 export type {
     MovementType,
     RecentMovement,
