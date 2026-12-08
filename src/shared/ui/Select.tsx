@@ -1,7 +1,8 @@
 // 필터 줄 선택칸(하나 고르기) — Figma 00 Select(306:1772). "이름  값" 한 줄, 값이 없으면 '전체', 오른쪽 chevron 14.
 // 펼친 목록도 직접 그림(WAI-ARIA listbox) — 브라우저 기본 <select> 목록은 글꼴 · 색 · 선택 줄(파란 바탕)을 바꿀 수 없어
 // 화면과 따로 놀았음(12/7). 펼친 모양은 MultiSelect와 같은 상자(dropdown.ts), 고른 줄에 체크 표시.
-// 후보에 tone이 있으면(상태 필터) 줄 앞에 표의 상태 열과 같은 색 점 — 목록에서 고를 값이 표에서 어떻게 보이는지 바로 알게
+// 후보에 tone이 있으면(상태 필터) 줄 앞에 표의 상태 열과 같은 색 점 — 목록에서 고를 값이 표에서 어떻게 보이는지 바로 알게.
+// 닫힌 칸도 고른 값 앞에 같은 점(12/8, 박성현 결정 — Figma 닫힌 칸에는 점 없음)
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
@@ -99,7 +100,12 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
                     <span>{label}</span>
                     {' '}
                     {/* 화면 읽기 이름이 '상태 전체'로 띄어 읽히게 — flex 안 공백 글자는 화면에 안 그려짐(간격은 gap-2) */}
-                    <span className="truncate">{rows[selectedIndex].label}</span>
+                    {/* 고른 값에 색이 있으면 닫힌 칸에도 같은 점 — 지금 어떤 상태로 거른 목록인지 표의 상태 열과 같은 모양으로(12/8) */}
+                    {rows[selectedIndex].tone ? (
+                        <StatusDot tone={rows[selectedIndex].tone}>{rows[selectedIndex].label}</StatusDot>
+                    ) : (
+                        <span className="truncate">{rows[selectedIndex].label}</span>
+                    )}
                 </span>
                 <IconChevronDown size={14} aria-hidden className="shrink-0 text-text-secondary" />
             </button>
