@@ -103,12 +103,16 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
     )
 
     // 빈 값 · 빈 배열은 '전체' — 주소에서 뺌
+    // replace — 검색칸이 입력 중에 고칠 때(같은 입력의 두 번째 적용부터). 뒤로 가기 기록이 멈출 때마다 쌓이지 않게
     const setFilter = useCallback(
-        <K extends keyof F & string>(name: K, value: FilterValues<F>[K]) =>
-            update({
-                [name]: Array.isArray(value) ? (value.length > 0 ? value : undefined) : value ? String(value) : undefined,
-                page: undefined,
-            }),
+        <K extends keyof F & string>(name: K, value: FilterValues<F>[K], options?: { replace?: boolean }) =>
+            update(
+                {
+                    [name]: Array.isArray(value) ? (value.length > 0 ? value : undefined) : value ? String(value) : undefined,
+                    page: undefined,
+                },
+                options?.replace,
+            ),
         [update],
     )
 
@@ -122,7 +126,7 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update, params.sortBy, params.direction, defaultSort],
     )
 
-    // 초기화 번호 — 검색칸은 Enter 전 글자를 따로 들고 있어서, 적용된 검색어가 원래 없으면(초기화 전후 모두 '')
+    // 초기화 번호 — 검색칸은 아직 적용 전인 글자를 따로 들고 있어서, 적용된 검색어가 원래 없으면(초기화 전후 모두 '')
     // 주소가 바뀌지 않아 그 글자가 남음(PR #19 리뷰). 화면이 <SearchInput key={list.resetVersion}>로 새로 그려 비움
     const [resetVersion, setResetVersion] = useState(0)
 
