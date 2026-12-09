@@ -2,7 +2,7 @@
 // 내용 · 버튼은 쓰는 쪽이 채움(DetailPanel과 같은 나눔). 브라우저 기본 <dialog>의 showModal()을 씀 —
 // 뒤 화면을 막고(inert) · Esc를 받고 · 최상위 층(top layer)이라 z-index 경쟁이 없고 · 닫으면 연 버튼으로 커서가 돌아감
 import { IconX } from '@tabler/icons-react'
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 type ModalProps = {
     open: boolean
@@ -33,6 +33,9 @@ export function Modal({
 }: ModalProps) {
     const ref = useRef<HTMLDialogElement>(null)
     const titleId = useId()
+    // 브라우저가 스스로 닫았을 때 아래 effect를 다시 돌리는 값 — 부모가 open을 그대로 두면(닫기를 받지 않음 · 처리 중)
+    // 다시 그릴 계기가 없어 모달이 닫힌 채 남음(PR #38 리뷰)
+    const [nativeClosed, setNativeClosed] = useState(0)
 
     // open prop ↔ <dialog> 상태. showModal은 DOM이 붙은 뒤에만 부를 수 있어 effect에서
     useEffect(() => {
@@ -44,7 +47,7 @@ export function Modal({
         } else if (!open && dialog.open) {
             dialog.close()
         }
-    }, [open, initialFocusRef])
+    }, [open, initialFocusRef, nativeClosed])
 
     return (
         <dialog
@@ -58,11 +61,12 @@ export function Modal({
                 if (dismissible) onClose()
             }}
             // 브라우저가 막지 못하고 닫은 경우(크롬은 사용자 동작 없이 Esc를 다시 누르면 cancel을 건너뛰고 바로 닫음).
-            // open이 이미 false면 이 컴포넌트가 닫은 것이라 그냥 둠
+            // 닫기 요청(onClose)과 화면 상태 맞추기를 나눔: 닫을 수 있으면 부모에게 알리기만 하고, 다시 그린 뒤 effect가
+            // 최신 open에 맞춤 — 부모가 false로 바꾸면 닫힌 채, 그대로 true면(받지 않음 · 처리 중) 다시 엶.
+            // open이 이미 false면 이 컴포넌트가 닫은 것이라 알리지 않음
             onClose={() => {
-                if (!open) return
-                if (dismissible) onClose()
-                else ref.current?.showModal() // 처리 중이면 다시 염
+                if (open && dismissible) onClose()
+                setNativeClosed((n) => n + 1)
             }}
             className={`m-auto max-h-[calc(100dvh-4rem)] flex-col rounded-md bg-white text-text backdrop:bg-text/45 open:flex ${SIZE[size]}`}
         >
