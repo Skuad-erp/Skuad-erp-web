@@ -46,9 +46,9 @@ export function useItemSearch(keyword: string, enabled = true) {
     return useQuery({
         queryKey: itemKeys.list(params),
         queryFn: ({ signal }) => itemsApi.list(params, signal),
-        // 검색어를 바꾸는 동안은 이전 검색어의 목록을 보임(keepPreviousData) — 단, 이전 조회가 실패한 상태면 보이지 않음.
-        // 실패(일반 403 등)로 숨긴 목록이 다른 검색어의 임시 목록으로 되살아나 마우스로 골라지던 것을 막음(PR #42 리뷰 3차)
-        placeholderData: (previousData, previousQuery) => (previousQuery?.state.status === 'error' ? undefined : keepPreviousData(previousData)),
+        // 검색어를 바꾸는 동안은 이전 검색어의 목록을 보임. 실패한 뒤에 이 목록을 숨기는 건 ItemPicker가 함 — 여기 함수가 받는
+        // 이전 조회는 '데이터가 있던 마지막 조회'라 데이터 없이 실패한 직전 검색을 알 수 없음(PR #42 리뷰 4차)
+        placeholderData: keepPreviousData,
         enabled,
         throwOnError: false,
     })

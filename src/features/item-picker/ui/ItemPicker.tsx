@@ -35,7 +35,14 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
 
     // 펼친 동안만 조회 — 줄마다 상자가 있어 닫힌 칸까지 부르면 품목 수만큼 요청이 나감
     const search = useItemSearch(keyword, open)
-    const rows = search.data?.items ?? []
+    // 실패한 뒤 성공할 때까지는 임시 목록(이전 검색어의 결과)을 보이지 않음 — 실패(일반 403 등)로 숨긴 목록이 다른 검색어 ·
+    // 다시 시도의 임시 목록으로 되살아나 마우스로 골라졌음(PR #42 리뷰 3 · 4차). 조회 훅의 임시 목록 함수는 '데이터가 있던 마지막
+    // 조회'만 받아 데이터 없이 실패한 직전 검색을 모르므로 여기서 기억함. 렌더 중에 맞추는 상태(effect를 거치지 않아 한 번도 보이지 않음)
+    const [recovering, setRecovering] = useState(false)
+    if (search.isError && !recovering) setRecovering(true)
+    else if (recovering && search.isSuccess && !search.isPlaceholderData) setRecovering(false)
+    const hideStale = recovering && search.isPlaceholderData
+    const rows = hideStale ? [] : (search.data?.items ?? [])
     // 가리키는 줄 — 결과가 줄어 없어지면 마지막 줄. 0 아래로는 내려가지 않음: 결과가 오기 전(줄 0개)에 ↓를 누르면
     // 저장된 값이 -1이 되는데, 그대로 쓰면 결과가 와도 아무 줄도 안 가리켜 Enter가 고르지 못함(PR #42 리뷰)
     const activeIndex = Math.max(0, Math.min(active, rows.length - 1))
@@ -184,7 +191,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                 다시 시도
                             </button>
                         </div>
-                    ) : search.data && !search.isError ? (
+                    ) : search.data && !search.isError && !hideStale ? (
                         <>
                             <p role="status" className="px-3 pt-2 pb-1 text-caption text-text-hint">
                                 검색 결과 {count?.toLocaleString('ko-KR')}건
