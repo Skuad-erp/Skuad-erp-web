@@ -31,6 +31,7 @@ type DataTableProps<T, S extends string> = {
     onRefresh: () => void // [새로고침] · [다시 시도] — 목록과 숫자 상자를 함께 다시 부르도록 화면이 정함(AC-13)
     list: ListControls<S>
     emptyAction?: ReactNode // 정상 0건 — 권한 있으면 등록 버튼
+    emptyHint?: string // 정상 0건 아래 줄 — 기본 조건 자체가 범위를 좁히는 목록(SO 최근 90일)이 '정말 없음'으로 읽히지 않게
     noResultHint?: string // 검색 결과 없음(CM-03) 아래 줄 — 필터가 화면마다 달라 화면이 Figma 문구를 줌
     // 줄 고르기(오른쪽 상세 패널이 있는 목록 — IV-01 · US-01). 고른 줄은 연회색 + 왼쪽 3px 남색 막대(Figma IV-01)
     onRowClick?: (row: T) => void
@@ -57,6 +58,7 @@ export function DataTable<T, S extends string>({
     onRefresh,
     list,
     emptyAction,
+    emptyHint,
     noResultHint,
     onRowClick,
     isRowSelected,
@@ -132,7 +134,10 @@ export function DataTable<T, S extends string>({
                                     <tr
                                         key={rowKey(row)}
                                         onClick={onRowClick && (() => onRowClick(row))}
-                                        className={`${onRowClick ? 'cursor-pointer' : ''} ${selected ? 'bg-surface-subtle' : ''}`}
+                                        // 행 메뉴(⋮)가 열린 줄은 연회색(목록 표 공통 7) — 열림은 RowMenu 버튼의 aria-expanded로 봄
+                                        className={`has-[[aria-haspopup=menu][aria-expanded=true]]:bg-surface-subtle ${
+                                            onRowClick ? 'cursor-pointer' : ''
+                                        } ${selected ? 'bg-surface-subtle' : ''}`}
                                     >
                                         {columns.map((col, i) => (
                                             <td
@@ -171,7 +176,7 @@ export function DataTable<T, S extends string>({
                     </tbody>
                 </table>
 
-                {view === 'empty' && <StateMessage title="아직 등록된 항목이 없습니다" action={emptyAction} />}
+                {view === 'empty' && <StateMessage title="아직 등록된 항목이 없습니다" description={emptyHint} action={emptyAction} />}
                 {view === 'no-result' && (
                     <StateMessage
                         title="조회 결과가 없습니다"

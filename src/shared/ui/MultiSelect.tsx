@@ -12,11 +12,21 @@ type MultiSelectProps = {
     values: readonly string[] // 고른 값 — 비었으면 '전체'
     options: readonly SelectOption[] // 후보가 API에서 옴(창고 선택 목록)
     onChange: (values: string[]) => void // 후보 순서대로
+    emptyLabel?: string // 아무것도 안 고른 칸의 글자 — 기본 '전체'. 서버 기본이 '전체'가 아니면 그 뜻(SO 상태 '거절 · 취소 제외')
     disabled?: boolean // 고정(지점 사용자는 자기 지점 창고) — 후보가 아직 없을 때도 잠금
     className?: string // 너비(Figma 필터 줄 200)
 }
 
-export function MultiSelect({ label, icon: LeadingIcon, values, options, onChange, disabled = false, className = '' }: MultiSelectProps) {
+export function MultiSelect({
+    label,
+    icon: LeadingIcon,
+    values,
+    options,
+    onChange,
+    emptyLabel = '전체',
+    disabled = false,
+    className = '',
+}: MultiSelectProps) {
     const [open, setOpen] = useState(false)
     const rootRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
@@ -63,7 +73,7 @@ export function MultiSelect({ label, icon: LeadingIcon, values, options, onChang
                     <span>{label}</span>
                     {' '}
                     {/* 화면 읽기 이름이 '상태 전체'로 띄어 읽히게 — flex 안 공백 글자는 화면에 안 그려짐(간격은 gap-2) */}
-                    <span className="truncate">{summary(values, options)}</span>
+                    <span className="truncate">{summary(values, options, emptyLabel)}</span>
                 </span>
                 {/* 잠기면(지점 고정) 펼침 화살표를 숨김 — 눌러도 열리지 않는 칸으로 보이게 */}
                 {!locked && <IconChevronDown size={14} aria-hidden className="shrink-0 text-text-secondary" />}
@@ -87,10 +97,10 @@ export function MultiSelect({ label, icon: LeadingIcon, values, options, onChang
     )
 }
 
-// 닫힌 칸에 보이는 값 — 없으면 '전체', 하나면 그 이름, 여럿이면 '첫 이름 외 n'(Figma에 여러 개 고른 모양이 없어 정함)
+// 닫힌 칸에 보이는 값 — 없으면 '전체'(emptyLabel), 하나면 그 이름, 여럿이면 '첫 이름 외 n'(Figma에 여러 개 고른 모양이 없어 정함)
 // 후보에 없는 값(주소를 손으로 고침)은 코드 그대로
-function summary(values: readonly string[], options: readonly SelectOption[]) {
-    if (values.length === 0) return '전체'
+function summary(values: readonly string[], options: readonly SelectOption[], emptyLabel: string) {
+    if (values.length === 0) return emptyLabel
     const first = options.find((o) => o.value === values[0])?.label ?? values[0]
     return values.length === 1 ? first : `${first} 외 ${values.length - 1}`
 }
