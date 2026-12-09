@@ -169,8 +169,15 @@ function soStatusOf(value: string): MockSalesOrderStatus {
     return status as MockSalesOrderStatus
 }
 
+// D-11 · 5.4: 승인 SO 시드 셋은 출고 대기(APPROVED)로 적재 — 백엔드 명세가 주문번호까지 정함.
+// 받은 CSV는 0002가 SHIPPED(출고일 5/16)라 명세 설명과 다르지만 명세를 따름(CSV 파일은 원본 그대로, handoff 5장 12/9).
+// 출고 전으로 적재하니 출고 · 도착일은 비움('시드에 없는 처리 정보 임의 보완 금지'). 재고는 시드 수량을 출고 전 수량으로 봄
+const SEED_APPROVED_SO = new Set(['SO-2026-0002', 'SO-2026-0003', 'SO-2026-0006'])
+
 const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
-    const status = soStatusOf(row.status)
+    const seedStatus = soStatusOf(row.status) // CSV 값도 검사(모르는 값이면 멈춤)
+    const loadedAsApproved = SEED_APPROVED_SO.has(row.so_number)
+    const status: MockSalesOrderStatus = loadedAsApproved ? 'APPROVED' : seedStatus
     return {
         soNumber: row.so_number,
         fromWarehouseCode: row.from_warehouse_code,
@@ -182,8 +189,8 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
         requestedBy: row.requested_by,
         requestedAt: row.requested_at,
         approvedBy: row.approved_by || null,
-        shippedDate: row.shipped_at || null,
-        arrivedDate: row.delivered_at || null,
+        shippedDate: loadedAsApproved ? null : row.shipped_at || null,
+        arrivedDate: loadedAsApproved ? null : row.delivered_at || null,
         lines: seed.salesOrderLines
             .filter((line) => line.so_number === row.so_number)
             .map((line) => {
@@ -196,7 +203,7 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
                     unit: item.unit, // 줄 시드에 단위가 없어 부품에서
                     unitPrice: Number(line.unit_price_snapshot),
                     quantity: Number(line.quantity),
-                    // fulfilled_quantity는 지점 실수령량인데 출고됨(SO-2026-0002)에도 값이 있어, 도착 완료만 도착량으로 봄
+                    // fulfilled_quantity는 지점 실수령량인데 CSV에서 출고됨이던 SO-2026-0002에도 값이 있어, 도착 완료만 도착량으로 봄
                     receivedQuantity: status === 'RECEIVED' ? Number(line.fulfilled_quantity) : null,
                 }
             }),
