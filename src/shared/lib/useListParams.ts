@@ -28,7 +28,7 @@ export type ListControls<S extends string = string> = {
     setPage: (page: number, options?: { replace?: boolean }) => void
     setSize: (size: number) => void
     toggleSort: (field: S) => void
-    resetFilters: () => void
+    resetFilters: (options?: { sort?: boolean }) => void
 }
 
 const DEFAULT_SIZES: readonly number[] = [10, 20, 50]
@@ -126,19 +126,43 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update, params.sortBy, params.direction, defaultSort],
     )
 
+    // 정렬을 정해서 바꿈 — 머리줄이 아닌 버튼(IV-01 [안전재고 대비순])용. null이면 기본 정렬.
+    // toggleSort와 다른 점: 같은 값을 다시 줘도 방향을 뒤집지 않음(버튼을 다시 누르면 '끄기' = null)
+    const setSort = useCallback(
+        (sort: { sortBy: S; direction: SortDirection } | null) => {
+            const isDefault = !sort || (sort.sortBy === defaultSort.sortBy && sort.direction === defaultSort.direction)
+            update({
+                sortBy: isDefault ? undefined : sort.sortBy,
+                direction: isDefault ? undefined : sort.direction,
+                page: undefined,
+            })
+        },
+        [update, defaultSort],
+    )
+
     // 초기화 번호 — 검색칸은 아직 적용 전인 글자를 따로 들고 있어서, 적용된 검색어가 원래 없으면(초기화 전후 모두 '')
     // 주소가 바뀌지 않아 그 글자가 남음(PR #19 리뷰). 화면이 <SearchInput key={list.resetVersion}>로 새로 그려 비움
     const [resetVersion, setResetVersion] = useState(0)
 
-    // CM-03 [필터 초기화] · 필터 줄 [초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠
-    const resetFilters = useCallback(() => {
-        const patch: Patch = { page: undefined }
-        for (const name of Object.keys(spec)) patch[name] = undefined
-        update(patch)
-        setResetVersion((v) => v + 1)
-    }, [update, spec])
+    // CM-03 [필터 초기화] · 필터 줄 [초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠.
+    // sort: true면 정렬도 기본으로(IV-01 [안전재고 대비순]이 켜져 있을 때). 화면에서 resetFilters() 뒤에 setSort(null)을
+    // 이어 부르지 않고 한 번에 고치는 이유: 같은 클릭 안의 두 번째 setSearchParams(prev => …)는 첫 번째 결과를 모르는
+    // prev를 받아 한쪽 변경이 사라질 수 있음
+    const resetFilters = useCallback(
+        (options?: { sort?: boolean }) => {
+            const patch: Patch = { page: undefined }
+            for (const name of Object.keys(spec)) patch[name] = undefined
+            if (options?.sort) {
+                patch.sortBy = undefined
+                patch.direction = undefined
+            }
+            update(patch)
+            setResetVersion((v) => v + 1)
+        },
+        [update, spec],
+    )
 
-    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, resetFilters, resetVersion }
+    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, setSort, resetFilters, resetVersion }
 }
 
 // 범위 밖 페이지 — 서버는 200 + 빈 items + totalPages를 줌(백엔드 페이지 규칙).

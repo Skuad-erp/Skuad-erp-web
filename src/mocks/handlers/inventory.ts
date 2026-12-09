@@ -49,20 +49,22 @@ function rowsInScope(user: MockUser) {
     return stocks.map(toRow)
 }
 
-// 정렬 값(서버 sort 값) → 비교할 행 필드. name · warehouse만 필드 이름과 다름
+// 정렬 값(서버 sort 값) → 비교할 행 필드. name · warehouse만 필드 이름과 다름.
+// status · safetyRatio는 행 필드를 그대로 비교하지 않아 compare에서 따로
 const SORT_KEY = {
     name: 'itemName',
     sku: 'sku',
     warehouse: 'warehouseName',
     currentQuantity: 'currentQuantity',
     safetyStock: 'safetyStock',
-    status: 'status',
     lastAdjustedAt: 'lastAdjustedAt',
-} as const satisfies Record<StockSortField, keyof StockRow>
+} as const satisfies Record<Exclude<StockSortField, 'status' | 'safetyRatio'>, keyof StockRow>
 
-// 정렬 값 — 상태는 위험한 순(없음 → 부족 → 정상 → 과잉), 글자는 한국어 순
+// 정렬 값 — 상태는 위험한 순(없음 → 부족 → 정상 → 과잉), 글자는 한국어 순.
+// 안전재고 대비는 현재고 ÷ 적용 안전재고 — 나누지 않고 곱해서 비교(소수 오차 없이). 안전재고 0인 행은 sort 쪽에서 먼저 뒤로 보냄
 function compare(a: StockRow, b: StockRow, field: StockSortField) {
     if (field === 'status') return STOCK_STATUSES.indexOf(a.status) - STOCK_STATUSES.indexOf(b.status)
+    if (field === 'safetyRatio') return a.currentQuantity * b.safetyStock - b.currentQuantity * a.safetyStock
     const x = a[SORT_KEY[field]]
     const y = b[SORT_KEY[field]]
     if (typeof x === 'number' && typeof y === 'number') return x - y
@@ -214,6 +216,10 @@ export const inventoryHandlers = [
             // 최근 조정 없음(null)은 방향과 상관없이 뒤로
             if (sort === 'lastAdjustedAt' && (a.lastAdjustedAt === null) !== (b.lastAdjustedAt === null)) {
                 return a.lastAdjustedAt === null ? 1 : -1
+            }
+            // 안전재고 0은 비율이 없어 방향과 상관없이 뒤로(handoff 5장 12/8 E-1 — 서버 확정 전 목 가정)
+            if (sort === 'safetyRatio' && (a.safetyStock === 0) !== (b.safetyStock === 0)) {
+                return a.safetyStock === 0 ? 1 : -1
             }
             // 같은 값이면 SKU → 창고 코드 순으로 고정(페이지를 넘겨도 행이 섞이지 않게)
             return sign * compare(a, b, sort) || a.sku.localeCompare(b.sku) || a.warehouseCode.localeCompare(b.warehouseCode)
