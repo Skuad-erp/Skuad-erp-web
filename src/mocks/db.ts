@@ -55,7 +55,7 @@ const tenancies: Tenancy[] = [
 ]
 
 // ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──
-export type MockItem = { sku: string; name: string; category: string; unit: string; safetyStock: number; active: boolean }
+export type MockItem = { sku: string; name: string; category: string; unit: string; unitPrice: number; safetyStock: number; active: boolean }
 export type MockWarehouse = {
     warehouseCode: string
     name: string
@@ -79,6 +79,7 @@ const items: MockItem[] = seed.items.map((row) => ({
     name: row.name,
     category: row.category,
     unit: row.unit,
+    unitPrice: Number(row.unit_price), // 원 단위 정수 — 새 발주 줄에 그때 단가로 복사(FR-SO-02)
     safetyStock: Number(row.safety_stock),
     active: row.active === 'true',
 }))
@@ -139,6 +140,7 @@ export type MockSalesOrderLine = {
     sku: string
     itemName: string // 요청 때 부품명(스냅샷) — 부품 이름이 바뀌어도 주문에는 그때 이름
     unit: string
+    unitPrice: number // 요청 때 단가(스냅샷, 원) — 총 금액 = 단가 × 수량의 합(FR-SO-02 · COM-03)
     quantity: number // 요청 수량 = 승인 · 출고 수량(전량 — D-02 · D-08)
     receivedQuantity: number | null // 도착 확인 때 실제 도착량, 그 전에는 null
 }
@@ -192,6 +194,7 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
                     sku: line.sku,
                     itemName: line.name_snapshot,
                     unit: item.unit, // 줄 시드에 단위가 없어 부품에서
+                    unitPrice: Number(line.unit_price_snapshot),
                     quantity: Number(line.quantity),
                     // fulfilled_quantity는 지점 실수령량인데 출고됨(SO-2026-0002)에도 값이 있어, 도착 완료만 도착량으로 봄
                     receivedQuantity: status === 'RECEIVED' ? Number(line.fulfilled_quantity) : null,

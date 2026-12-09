@@ -1,8 +1,64 @@
-// 지점 발주(SO, Sales) — 지금은 발주 제출(SO-API-01, SO-05 화면)만.
-// 목록 · 상세 · 승인 · 출고 · 도착 · 취소는 그 화면(SO-04 · 01 · 02 · 03 · 06)을 만들 때 여기에 더함.
-// Sales 상세 API 명세가 아직 없어 요청 · 응답 필드 이름은 백엔드 요구사항(FR-SO-01 · 02)의 항목에 이름만 붙인 가정
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { http } from './http'
+// 지점 발주(SO, Sales) — 제출(SO-API-01, SO-05) · 목록(SO-API-02) · 위쪽 숫자(SO-API-03, SO-01 · SO-04).
+// 상세 · 승인 · 거절 · 출고 · 도착 · 취소는 그 화면(SO-02 · 03 · 06)을 만들 때 여기에 더함.
+// Sales 상세 API 명세가 아직 없어 요청 · 응답 · 파라미터 이름은 백엔드 요구사항(FR-SO-01~04 · D-09)의 항목에 이름만 붙인 가정
+// (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Role, SortDirection } from '@/shared/lib'
+import { http, type PageData } from './http'
+
+// 발주 상태 — 백엔드 요구사항 상태 값 그대로(도착 완료는 RECEIVED — D-07)
+export const SALES_ORDER_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED'] as const
+export type SalesOrderStatus = (typeof SALES_ORDER_STATUSES)[number]
+
+// 서버 정렬 항목 — 요청일 · 도착 희망일(지점, FR-SO-04) · 총 수량 · 금액(본사, FR-SO-03). 기본은 요청일 최신순.
+// 상세 명세 대기 — 가정: 값 이름(주소 sort 값 = 서버 sort 값, 변환표 없음 — 재고 목록과 같은 방식)
+export const SALES_ORDER_SORT_FIELDS = ['requestedAt', 'desiredArrivalDate', 'totalQuantity', 'totalAmount'] as const
+export type SalesOrderSortField = (typeof SALES_ORDER_SORT_FIELDS)[number]
+
+// 기간 — 기본 요청일 최근 90일, 최대 365일(FR-SO-03 · 04 · D-09). 화면 날짜 칸의 처음 값 · 고를 수 있는 범위에 씀
+export const SALES_ORDER_DEFAULT_DAYS = 90
+export const SALES_ORDER_MAX_DAYS = 365
+
+// 목록 한 줄. 상세 명세 대기 — 가정: 필드 이름 · 모양
+export type SalesOrderRow = {
+    soNumber: string
+    status: SalesOrderStatus
+    branchCode: string // 요청 지점 = 수령 지점 창고 코드(= 지점 소속 코드). 이름은 소속 목록(useTenancyName)으로 바꿔 표시
+    requesterName: string // 요청자 이름 · 역할 — SO-01 '요청자' 열(Figma "한미영 · 지점 직원")
+    requesterRole: Role
+    requestedAt: string // 요청 일시 'yyyy-MM-dd HH:mm'(서울) — 표는 날짜만
+    desiredArrivalDate: string | null // 도착 희망일 yyyy-MM-dd(자동 발주는 서버가 정함 — FR-SO-15)
+    lineCount: number // 품목 수
+    // 총 수량 — 품목 단위가 하나면 합계와 그 단위, 섞이면 둘 다 null(화면 "—", 공통 규칙 '총 수량 표기')
+    totalQuantity: number | null
+    unit: string | null
+    totalAmount: number // 총 금액(원) — 요청 때 단가 × 수량의 합(거래 시점 단가 — FR-SO-02 · COM-03)
+}
+
+// 위쪽 숫자 — 들어올 때 한 번, 권한 범위(지점은 자기 지점)의 요청일 최근 90일 기준. 검색 · 필터와 상관없음(D-09 · AC-13).
+// 본사(SO-01)는 지연, 지점(SO-04)은 도착 대기를 씀 — 한 응답에 다 온다고 가정. 상세 명세 대기 — 가정: 필드 이름 · 모양
+export type SalesOrderSummary = {
+    totalCount: number // 전체 — 거절 · 취소 제외
+    requestedCount: number // 승인 대기(REQUESTED)
+    approvedCount: number // 출고 대기(APPROVED)
+    shippedCount: number // 도착 대기(SHIPPED)
+    delayedCount: number // 지연 — 도착 희망일이 오늘(서울)보다 앞선 REQUESTED · APPROVED · SHIPPED
+}
+
+// 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 상태는 같은 이름 되풀이(http.ts paramsSerializer).
+// 화면 조건 그대로 요청 파라미터. 상세 명세 대기 — 가정: 파라미터 이름(handoff 7장 신다솔)
+export type SalesOrderListParams = {
+    page: number
+    size: number
+    sort: SalesOrderSortField
+    direction: SortDirection
+    keyword?: string // 요청번호 · 부품(이름 · SKU) · 지점(본사만) 검색
+    statuses?: SalesOrderStatus[] // 안 보내면 서버 기본(거절 · 취소 제외)
+    branchCode?: string // 본사만 — 지점 사용자는 서버가 자기 지점으로 거름(조건으로 넓히지 못함, FR-SO-04)
+    requestedFrom?: string // 요청일 yyyy-MM-dd — 둘 다 안 보내면 서버 기본(최근 90일)
+    requestedTo?: string
+    delayed?: true // 지연 숫자 상자를 눌렀을 때만
+}
 
 export type SalesOrderUrgency = 'NORMAL' | 'URGENT' // 주문 한 건에 하나, 기본 NORMAL(FR-SO-02 · AC-15)
 
@@ -22,13 +78,32 @@ export type CreateSalesOrderResult = {
     status: 'REQUESTED'
 }
 
-// 목록 · 상세 키는 그 화면을 만들 때 더함. 지금은 제출 뒤 무효화할 뿌리만
+// 쿼리 키 — [도메인, 종류, 조건]. 제출 · 승인 · 출고 · 도착 · 취소가 발주 전체를 무효화하므로 all을 둠. 상세 키는 SO-02 때 더함
 export const salesOrderKeys = {
     all: ['salesOrders'] as const,
+    list: (params: SalesOrderListParams) => ['salesOrders', 'list', params] as const,
+    summary: ['salesOrders', 'summary'] as const,
 }
 
 export const salesOrdersApi = {
     create: (body: CreateSalesOrderBody) => http.post<CreateSalesOrderResult>('/api/sales-orders', body).then((res) => res.data),
+    list: (params: SalesOrderListParams, signal?: AbortSignal) =>
+        http.get<PageData<SalesOrderRow>>('/api/sales-orders', { params, signal }).then((res) => res.data),
+    summary: (signal?: AbortSignal) => http.get<SalesOrderSummary>('/api/sales-orders/summary', { signal }).then((res) => res.data),
+}
+
+// 발주 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 재고 목록과 같음)
+export function useSalesOrders(params: SalesOrderListParams) {
+    return useQuery({
+        queryKey: salesOrderKeys.list(params),
+        queryFn: ({ signal }) => salesOrdersApi.list(params, signal),
+        placeholderData: keepPreviousData,
+    })
+}
+
+// 위쪽 숫자 — 조건이 없어 키 하나. [새로고침] · 처리 뒤 무효화로만 다시 받음(필터를 바꿔도 그대로 — D-09)
+export function useSalesOrderSummary() {
+    return useQuery({ queryKey: salesOrderKeys.summary, queryFn: ({ signal }) => salesOrdersApi.summary(signal) })
 }
 
 // 발주 제출 — 다시 보내지 않음(queryClient 기본값: 처리 요청 재시도 없음). 같은 요청의 중복 반영을 막는 장치가 명세에 없어

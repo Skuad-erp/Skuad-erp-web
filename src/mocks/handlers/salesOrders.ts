@@ -1,13 +1,26 @@
 import { http } from 'msw/http'
-import type { CreateSalesOrderResult } from '@/shared/api'
+import {
+    SALES_ORDER_DEFAULT_DAYS,
+    SALES_ORDER_MAX_DAYS,
+    SALES_ORDER_SORT_FIELDS,
+    SALES_ORDER_STATUSES,
+    type CreateSalesOrderResult,
+    type SalesOrderRow,
+    type SalesOrderSortField,
+    type SalesOrderStatus,
+    type SalesOrderSummary,
+} from '@/shared/api'
 import { env } from '@/shared/config'
-import { currentUser, db, seoulNow, type MockSalesOrder } from '../db'
+import { currentUser, db, seoulNow, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const SALES_ORDERS = `${env.apiBaseUrl}/api/sales-orders`
 const MAX_LINES = 100 // FR-SO-02 품목 1~100줄
 const MAX_MEMO = 500 // FR-SO-02 메모 최대 500자
 const MAX_DESIRED_DAYS = 60 // FR-SO-02 도착 희망일은 오늘부터 60일 뒤까지
+const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기(설계 8장 Pagination)
+const DEFAULT_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED'] // 기본은 거절 · 취소 제외
+const OPEN_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED'] // 지연을 세는 상태(진행 중)
 
 // yyyy-MM-dd에 날짜를 더함. UTC 자정으로 계산해 서머타임 · 시간대와 상관없이 날짜만 옮김
 function addDays(date: string, days: number) {
@@ -29,7 +42,145 @@ function nextSoNumber() {
     return `SO-${seoulNow().slice(0, 4)}-${String(max + 1).padStart(4, '0')}`
 }
 
+// 보호 API 공통 앞부분: 로그인 · 비밀번호 변경 필요(재고 목록과 같은 Gateway 흉내)
+function guard(request: Request) {
+    const user = currentUser(request)
+    if (!user) return { error: unauthorized() }
+    if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
+    return { user }
+}
+
+// 조회 범위 — 본사는 전사, 지점은 자기 지점 발주(작성자와 상관없이 — FR-SO-03 · 04)
+const ordersInScope = (user: MockUser) =>
+    user.tenancyType === 'BRANCH' ? db.salesOrders.filter((o) => o.toWarehouseCode === user.tenancyCode) : db.salesOrders
+
+// 지연 — 도착 희망일이 오늘(서울)보다 앞선 진행 중 주문(화면 명세 SO-01). 희망일이 없는 시드는 빠짐
+const isDelayed = (order: MockSalesOrder, today: string) =>
+    OPEN_STATUSES.includes(order.status) && order.desiredArrivalDate !== null && order.desiredArrivalDate < today
+
+function toRow(order: MockSalesOrder): SalesOrderRow {
+    const requester = db.users.find((u) => u.employeeNumber === order.requestedBy)
+    const units = new Set(order.lines.map((l) => l.unit))
+    const single = units.size === 1
+    return {
+        soNumber: order.soNumber,
+        status: order.status,
+        branchCode: order.toWarehouseCode,
+        requesterName: requester?.name ?? order.requestedBy, // 목 시드가 깨졌을 때만 사번
+        requesterRole: requester?.role ?? 'BRANCH_STAFF',
+        requestedAt: order.requestedAt.length === 10 ? `${order.requestedAt} 00:00` : order.requestedAt, // 시드는 날짜만 — 목 가정
+        desiredArrivalDate: order.desiredArrivalDate,
+        lineCount: order.lines.length,
+        totalQuantity: single ? order.lines.reduce((sum, l) => sum + l.quantity, 0) : null,
+        unit: single ? [...units][0] : null,
+        totalAmount: order.lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
+    }
+}
+
+// 정렬 비교 — 값이 없는 줄(희망일 없음 · 단위가 섞인 총 수량)은 방향과 상관없이 뒤로 보내는 걸 sort 쪽에서 먼저 함.
+// 총 수량은 같은 단위끼리만 비교(공통 규칙 '총수량 정렬은 같은 단위끼리 비교') — 단위가 다르면 단위 이름 순으로 묶음(목 가정)
+function compare(a: SalesOrderRow, b: SalesOrderRow, field: SalesOrderSortField) {
+    if (field === 'totalQuantity') return a.unit!.localeCompare(b.unit!) || a.totalQuantity! - b.totalQuantity!
+    if (field === 'totalAmount') return a.totalAmount - b.totalAmount
+    return String(a[field]).localeCompare(String(b[field]))
+}
+
+const missing = (row: SalesOrderRow, field: SalesOrderSortField) =>
+    (field === 'desiredArrivalDate' && row.desiredArrivalDate === null) || (field === 'totalQuantity' && row.totalQuantity === null)
+
 export const salesOrdersHandlers = [
+    // SO-API-03 위쪽 숫자 — 권한 범위의 요청일 최근 90일(오늘 포함 — 목 가정), 검색 · 필터 무관(D-09 · AC-13).
+    // /api/sales-orders(목록)와 경로 끝이 달라 순서와 상관없음
+    http.get(`${SALES_ORDERS}/summary`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const today = seoulNow().slice(0, 10)
+        const from = addDays(today, -(SALES_ORDER_DEFAULT_DAYS - 1))
+        const orders = ordersInScope(user).filter((o) => o.requestedAt.slice(0, 10) >= from)
+        const count = (status: SalesOrderStatus) => orders.filter((o) => o.status === status).length
+        return ok({
+            totalCount: orders.filter((o) => DEFAULT_STATUSES.includes(o.status)).length,
+            requestedCount: count('REQUESTED'),
+            approvedCount: count('APPROVED'),
+            shippedCount: count('SHIPPED'),
+            delayedCount: orders.filter((o) => isDelayed(o, today)).length,
+        } satisfies SalesOrderSummary)
+    }),
+
+    // SO-API-02 발주 목록 — 검색 · 상태(여러 개) · 지점(본사만) · 기간 · 지연 필터, 서버 정렬, 페이지.
+    // 파라미터 이름 · 오류 코드는 Sales 상세 명세 대기 — 가정(handoff 7장 신다솔)
+    http.get(SALES_ORDERS, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const q = new URL(request.url).searchParams
+        const today = seoulNow().slice(0, 10)
+
+        const page = Number(q.get('page') ?? '1')
+        const size = q.get('size') ?? '20'
+        const sort = (q.get('sort') ?? 'requestedAt') as SalesOrderSortField // 기본 요청일 최신순(FR-SO-03 · 04)
+        const direction = q.get('direction') ?? 'desc'
+        const keyword = q.get('keyword')?.trim().toLowerCase() ?? ''
+        const statuses = q.getAll('statuses')
+        const branchCode = q.get('branchCode')
+        // 기간 — 둘 다 없으면 최근 90일(오늘 포함), 하나만 오면 빠진 쪽을 그 기준으로 채움(목 가정)
+        const to = q.get('requestedTo') ?? today
+        const from = q.get('requestedFrom') ?? addDays(to, -(SALES_ORDER_DEFAULT_DAYS - 1))
+        const delayed = q.get('delayed') === 'true'
+
+        // 잘못된 값은 400(재고 목록과 같게). 화면은 걸러 보내 보통은 오지 않음
+        const details: Record<string, string> = {}
+        if (!Number.isInteger(page) || page < 1) details.page = '1 이상이어야 합니다.'
+        if (!PAGE_SIZES.includes(size)) details.size = '10, 20, 50 중 하나여야 합니다.'
+        if (!(SALES_ORDER_SORT_FIELDS as readonly string[]).includes(sort)) details.sort = '정렬할 수 없는 항목입니다.'
+        if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc 또는 desc여야 합니다.'
+        if (keyword.length > 50) details.keyword = '50자 이하로 입력해 주세요.'
+        if (!statuses.every((s) => (SALES_ORDER_STATUSES as readonly string[]).includes(s))) details.statuses = '알 수 없는 상태입니다.'
+        if (!isDate(from)) details.requestedFrom = '날짜 형식이 올바르지 않습니다.'
+        if (!isDate(to)) details.requestedTo = '날짜 형식이 올바르지 않습니다.'
+        else if (isDate(from) && from > to) details.requestedFrom = '시작일은 종료일보다 늦을 수 없습니다.'
+        else if (isDate(from) && to > addDays(from, SALES_ORDER_MAX_DAYS - 1)) {
+            details.requestedFrom = `기간은 ${SALES_ORDER_MAX_DAYS}일 이내로 선택해 주세요.`
+        }
+        if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+
+        // 지점 사용자는 조건으로 다른 지점을 볼 수 없음(FR-SO-04 — 화면은 보내지 않음)
+        if (branchCode && user.tenancyType === 'BRANCH' && branchCode !== user.tenancyCode) {
+            return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+        }
+
+        const wanted = statuses.length > 0 ? statuses : DEFAULT_STATUSES
+        const branchName = (code: string) => db.warehouses.find((w) => w.warehouseCode === code)?.name.toLowerCase() ?? ''
+        const filtered = ordersInScope(user).filter((o) => {
+            const day = o.requestedAt.slice(0, 10)
+            return (
+                wanted.includes(o.status) &&
+                (!branchCode || o.toWarehouseCode === branchCode) &&
+                day >= from &&
+                day <= to &&
+                (!delayed || isDelayed(o, today)) &&
+                (!keyword ||
+                    o.soNumber.toLowerCase().includes(keyword) ||
+                    o.lines.some((l) => l.itemName.toLowerCase().includes(keyword) || l.sku.toLowerCase().includes(keyword)) ||
+                    (user.tenancyType === 'HQ' && branchName(o.toWarehouseCode).includes(keyword)))
+            )
+        })
+        const rows = filtered.map(toRow)
+        const sign = direction === 'desc' ? -1 : 1
+        rows.sort((a, b) => {
+            if (missing(a, sort) !== missing(b, sort)) return missing(a, sort) ? 1 : -1
+            // 같은 값이면 주문번호 오름차순(공통 규칙 — 페이지를 넘겨도 행이 섞이지 않게)
+            return (missing(a, sort) ? 0 : sign * compare(a, b, sort)) || a.soNumber.localeCompare(b.soNumber)
+        })
+
+        // 범위 밖 페이지는 빈 items + 전체 수(화면이 마지막 페이지로 다시 요청)
+        const pageSize = Number(size)
+        return ok({
+            items: rows.slice((page - 1) * pageSize, page * pageSize),
+            totalCount: rows.length,
+            totalPages: Math.ceil(rows.length / pageSize),
+        })
+    }),
+
     // SO-API-01 지점 발주 제출 — 지점 역할만, 자기 지점(FR-SO-01). 검사는 서버 규칙 중 화면이 부딪힐 것만 흉내(최종 판단은 서버).
     // 오류 코드 · details 키(`lines[0].quantity`)는 Sales 상세 명세 대기 — 가정(handoff 7장 신다솔 ③)
     http.post(SALES_ORDERS, async ({ request }) => {
@@ -93,7 +244,15 @@ export const salesOrdersHandlers = [
             // 부품명 · 단위는 지금 값을 복사해 둠(거래 시점 값 보존 — FR-SO-02)
             lines: (lines as { sku: string; quantity: number }[]).map((line, i) => {
                 const item = db.items.find((it) => it.sku === line.sku)!
-                return { lineNo: i + 1, sku: item.sku, itemName: item.name, unit: item.unit, quantity: line.quantity, receivedQuantity: null }
+                return {
+                    lineNo: i + 1,
+                    sku: item.sku,
+                    itemName: item.name,
+                    unit: item.unit,
+                    unitPrice: item.unitPrice,
+                    quantity: line.quantity,
+                    receivedQuantity: null,
+                }
             }),
         }
         db.salesOrders.push(order)
