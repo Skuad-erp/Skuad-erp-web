@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-export type SortDirection = 'ASC' | 'DESC'
+// 정렬 방향 — 서버 값 그대로(소문자, 백엔드 요구사항 2.4 '모든 목록 sort=정렬값&direction=asc|desc')
+export type SortDirection = 'asc' | 'desc'
 
 // 필터 하나 — 'text'는 자유 입력(검색어 · 코드), 배열은 그 값만 받음(그 밖은 '전체'),
 // 'multi'는 값 여러 개(창고 다중 선택 — 후보가 API에서 와서 미리 적을 수 없음). 주소는 같은 이름 되풀이(?wh=A&wh=B)
@@ -15,14 +16,14 @@ type FilterValues<F extends FilterSpec> = {
 export type ListConfig<F extends FilterSpec, S extends string> = {
     filters: F
     sortFields: readonly S[]
-    defaultSort: { sortBy: S; direction: SortDirection }
+    defaultSort: { sort: S; direction: SortDirection }
     sizes?: readonly number[] // 페이지당 허용값 — API가 받는 값만(User/Auth 10 · 20 · 50)
     defaultSize?: number
 }
 
 // DataTable · Pagination이 쓰는 부분 — 화면마다 다른 필터 이름과 상관없음
 export type ListControls<S extends string = string> = {
-    params: { page: number; size: number; sortBy: S; direction: SortDirection }
+    params: { page: number; size: number; sort: S; direction: SortDirection }
     sizes: readonly number[]
     hasFilters: boolean
     setPage: (page: number, options?: { replace?: boolean }) => void
@@ -32,7 +33,7 @@ export type ListControls<S extends string = string> = {
 }
 
 const DEFAULT_SIZES: readonly number[] = [10, 20, 50]
-const DIRECTIONS: readonly SortDirection[] = ['ASC', 'DESC']
+const DIRECTIONS: readonly SortDirection[] = ['asc', 'desc']
 
 type Patch = Record<string, string | number | string[] | undefined>
 
@@ -64,7 +65,7 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
                 ...(filters as FilterValues<F>),
                 page: Number.isInteger(pageValue) && pageValue >= 1 ? pageValue : 1,
                 size: sizes.includes(sizeValue) ? sizeValue : defaultSize,
-                sortBy: sortFields.find((f) => f === searchParams.get('sortBy')) ?? defaultSort.sortBy,
+                sort: sortFields.find((f) => f === searchParams.get('sort')) ?? defaultSort.sort,
                 direction: DIRECTIONS.find((d) => d === searchParams.get('direction')) ?? defaultSort.direction,
             },
             hasFilters: Object.keys(filters).length > 0,
@@ -119,21 +120,21 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
     // 머리줄을 누름 — 같은 열이면 방향만 뒤집고, 다른 열이면 오름차순부터
     const toggleSort = useCallback(
         (field: S) => {
-            const direction: SortDirection = field === params.sortBy && params.direction === 'ASC' ? 'DESC' : 'ASC'
-            const isDefault = field === defaultSort.sortBy && direction === defaultSort.direction
-            update({ sortBy: isDefault ? undefined : field, direction: isDefault ? undefined : direction, page: undefined })
+            const direction: SortDirection = field === params.sort && params.direction === 'asc' ? 'desc' : 'asc'
+            const isDefault = field === defaultSort.sort && direction === defaultSort.direction
+            update({ sort: isDefault ? undefined : field, direction: isDefault ? undefined : direction, page: undefined })
         },
-        [update, params.sortBy, params.direction, defaultSort],
+        [update, params.sort, params.direction, defaultSort],
     )
 
     // 정렬을 정해서 바꿈 — 머리줄이 아닌 버튼(IV-01 [안전재고 대비순])용. null이면 기본 정렬.
     // toggleSort와 다른 점: 같은 값을 다시 줘도 방향을 뒤집지 않음(버튼을 다시 누르면 '끄기' = null)
     const setSort = useCallback(
-        (sort: { sortBy: S; direction: SortDirection } | null) => {
-            const isDefault = !sort || (sort.sortBy === defaultSort.sortBy && sort.direction === defaultSort.direction)
+        (next: { sort: S; direction: SortDirection } | null) => {
+            const isDefault = !next || (next.sort === defaultSort.sort && next.direction === defaultSort.direction)
             update({
-                sortBy: isDefault ? undefined : sort.sortBy,
-                direction: isDefault ? undefined : sort.direction,
+                sort: isDefault ? undefined : next.sort,
+                direction: isDefault ? undefined : next.direction,
                 page: undefined,
             })
         },
@@ -153,7 +154,7 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
             const patch: Patch = { page: undefined }
             for (const name of Object.keys(spec)) patch[name] = undefined
             if (options?.sort) {
-                patch.sortBy = undefined
+                patch.sort = undefined
                 patch.direction = undefined
             }
             update(patch)

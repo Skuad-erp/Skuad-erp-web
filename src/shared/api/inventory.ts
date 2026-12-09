@@ -12,7 +12,8 @@ import { ApiError, http, type PageData } from './http'
 export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 
-// 서버 정렬 항목(FR-ST-01) — 12/8 길선아 확정 값 그대로(서버 sort 파라미터 값 = 화면 주소의 sortBy 값, 변환표 없음).
+// 서버 정렬 항목(FR-ST-01) — 12/8 길선아 확정 값 그대로(서버 sort 파라미터 값 = 화면 주소의 sort 값, 변환표 없음).
+// 주소 · 요청 모두 sort=<값>&direction=asc|desc(백엔드 요구사항 2.4 — 모든 목록 같은 형식).
 // name = 부품명, warehouse = 창고명, safetyRatio = 현재고 ÷ 적용 안전재고(열 없음 — IV-01 필터 줄의 [안전재고 대비순] 버튼만 씀)
 export const STOCK_SORT_FIELDS = [
     'name',
@@ -100,11 +101,12 @@ export type SafetyStockUpdate = {
     safetyStock: number | null
 }
 
-// 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 창고는 같은 이름 되풀이(http.ts paramsSerializer)
+// 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 창고는 같은 이름 되풀이(http.ts paramsSerializer).
+// 화면 조건(useListParams params) 그대로 요청 파라미터 — 이름 · 값을 바꾸지 않음
 export type StockListParams = {
     page: number
     size: number
-    sortBy: StockSortField // 화면 주소 · useListParams는 공통 이름(sortBy · ASC) — 서버로 보낼 때 inventoryApi.stocks가 바꿈
+    sort: StockSortField
     direction: SortDirection
     keyword?: string // 부품명 · SKU 통합 검색, 50자 이내
     warehouseCodes?: string[]
@@ -120,15 +122,9 @@ export const stockKeys = {
     single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,
 }
 
-// 재고 API의 정렬 파라미터는 sort=<값>&direction=asc|desc(소문자, 12/8 길선아 확정 — 부품 목록과 같음).
-// 화면은 사용자 목록과 같은 useListParams(sortBy · ASC)를 쓰므로 이름 · 대소문자만 여기서 바꿈. 쿼리 키는 화면 조건 그대로
-function toStockQuery({ sortBy, direction, ...rest }: StockListParams) {
-    return { ...rest, sort: sortBy, direction: direction.toLowerCase() }
-}
-
 export const inventoryApi = {
     stocks: (params: StockListParams, signal?: AbortSignal) =>
-        http.get<PageData<StockRow>>('/api/stocks', { params: toStockQuery(params), signal }).then((res) => res.data),
+        http.get<PageData<StockRow>>('/api/stocks', { params, signal }).then((res) => res.data),
     summary: (signal?: AbortSignal) => http.get<StockSummary>('/api/stocks/summary', { signal }).then((res) => res.data),
     // SKU는 영문 대문자 · 숫자 · 하이픈뿐이지만 경로에 넣는 값이라 인코딩
     itemDetail: (sku: string, signal?: AbortSignal) =>

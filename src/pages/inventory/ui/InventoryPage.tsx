@@ -48,7 +48,7 @@ export function InventoryPage() {
     // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풀기(화면 명세 IV-01 '누르면 상태 필터가 그 값으로')
     const toggleStatus = (status: 'SHORTAGE' | 'OUT') => list.setFilter('status', list.params.status === status ? undefined : status)
     const kpi = summary.data
-    const byRatio = list.params.sortBy === 'safetyRatio'
+    const byRatio = list.params.sort === 'safetyRatio'
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
@@ -110,12 +110,12 @@ export function InventoryPage() {
                     className="w-40"
                 />
                 {/* 안전재고 대비순(12/8 길선아 협의 E-1) — 열이 없어 머리줄로 고를 수 없는 서버 정렬이라 토글 버튼.
-                    누르면 가장 급한 것부터(오름차순) · 1페이지, 다시 누르면 기본 정렬. 머리줄로 다른 정렬을 고르면 sortBy가
+                    누르면 가장 급한 것부터(오름차순) · 1페이지, 다시 누르면 기본 정렬. 머리줄로 다른 정렬을 고르면 sort가
                     바뀌어 저절로 꺼짐. 켜진 모양은 사이드바 '선택됨'과 같은 토큰. Figma에 없는 버튼 — 화면 명세에만 적음 */}
                 <button
                     type="button"
                     aria-pressed={byRatio}
-                    onClick={() => list.setSort(byRatio ? null : { sortBy: 'safetyRatio', direction: 'ASC' })}
+                    onClick={() => list.setSort(byRatio ? null : { sort: 'safetyRatio', direction: 'asc' })}
                     className={`flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-body ${
                         byRatio ? 'border-primary bg-nav-selected text-primary' : 'border-border-input bg-white text-text'
                     }`}
