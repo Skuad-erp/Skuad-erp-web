@@ -40,7 +40,11 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     // 저장된 값이 -1이 되는데, 그대로 쓰면 결과가 와도 아무 줄도 안 가리켜 Enter가 고르지 못함(PR #42 리뷰)
     const activeIndex = Math.max(0, Math.min(active, rows.length - 1))
     const rowId = (index: number) => `${listId}-${index}`
-    const hasList = open && rows.length > 0 && !(search.isError && !search.isFetching) // 목록(listbox)이 그려져 있을 때
+    // 목록(listbox)이 그려져 있을 때. 실패한 뒤 다시 불러오는 동안은 목록 대신 '불러오는 중' — 이전 성공 결과를
+    // 다시 고를 수 있게 되면, 일반 403(권한 없음)으로 거부된 결과를 서버가 다시 허락하기 전에 양식에 넘김(PR #42 리뷰)
+    const hasList = open && rows.length > 0 && !search.isError
+    // 보이는 목록이 지금 친 글자의 결과인지 — 입력 뒤 300ms(디바운스) · 새 결과를 기다리는 동안은 이전 검색어의 목록(placeholder)
+    const fresh = query.trim() === keyword && !search.isPlaceholderData
     const isPickedElsewhere = (sku: string) => sku !== value?.sku && pickedSkus.includes(sku)
 
     // 글자가 바뀌면 300ms 타이머를 새로 걺 — 정리 함수가 이전 타이머를 지움(닫거나 화면을 떠나도 늦은 검색 없음)
@@ -69,7 +73,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     }
     const choose = (index: number) => {
         const row = rows[index]
-        if (!row || isPickedElsewhere(row.sku)) return // 다른 줄에 담은 부품은 고를 수 없음
+        if (!hasList || !row || isPickedElsewhere(row.sku)) return // 다른 줄에 담은 부품은 고를 수 없음
         close()
         if (row.sku !== value?.sku) onChange({ sku: row.sku, name: row.name, unit: row.unit })
     }
@@ -85,9 +89,12 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
             if (open) setActive(Math.max(activeIndex - 1, 0))
             else openList()
         } else if (e.key === 'Enter') {
-            // 양식 안이라 Enter가 제출로 이어지지 않게 늘 막음. 실패 상태면 다시 시도
+            // 양식 안이라 Enter가 제출로 이어지지 않게 늘 막음. 실패 상태면 다시 시도.
+            // 보이는 목록이 이전 검색어의 결과면 고르지 않고 지금 글자로 바로 검색 — 빨리 치고 Enter를 누르면 친 글자와 다른
+            // 부품(이전 목록의 첫 줄)이 골라졌음(PR #42 리뷰 2차). 결과가 오면 Enter로 고름. 마우스는 보이는 줄을 직접 누른 것이라 그대로
             if (open && search.isError && !search.isFetching) void search.refetch()
-            else if (open) choose(activeIndex)
+            else if (open && fresh) choose(activeIndex)
+            else if (open) setKeyword(query.trim())
         } else if (e.key === 'Escape') {
             if (!open) return // 닫혀 있으면 바깥(모달 등)이 Esc를 받게 둠
             close()
@@ -177,7 +184,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                 다시 시도
                             </button>
                         </div>
-                    ) : search.data ? (
+                    ) : search.data && !search.isError ? (
                         <>
                             <p role="status" className="px-3 pt-2 pb-1 text-caption text-text-hint">
                                 검색 결과 {count?.toLocaleString('ko-KR')}건
