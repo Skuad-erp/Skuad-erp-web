@@ -63,8 +63,11 @@ export function Modal({
             // 브라우저가 막지 못하고 닫은 경우(크롬은 사용자 동작 없이 Esc를 다시 누르면 cancel을 건너뛰고 바로 닫음).
             // 닫기 요청(onClose)과 화면 상태 맞추기를 나눔: 닫을 수 있으면 부모에게 알리기만 하고, 다시 그린 뒤 effect가
             // 최신 open에 맞춤 — 부모가 false로 바꾸면 닫힌 채, 그대로 true면(받지 않음 · 처리 중) 다시 엶.
-            // open이 이미 false면 이 컴포넌트가 닫은 것이라 알리지 않음
+            // open이 이미 false면 이 컴포넌트가 닫은 것이라 알리지 않음.
+            // close 이벤트는 나중에 따로 도착함 — 그사이 부모가 다시 열었으면(지금 열려 있음) 이전 닫힘의 늦은 알림이라
+            // 새로 연 모달의 닫기 요청으로 보지 않음(PR #38 리뷰 2차)
             onClose={() => {
+                if (ref.current?.open) return
                 if (open && dismissible) onClose()
                 setNativeClosed((n) => n + 1)
             }}
