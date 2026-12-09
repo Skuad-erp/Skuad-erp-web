@@ -34,5 +34,23 @@ export type {
     StockSummary,
     StockWarehouseRow,
 } from './inventory'
-export { salesOrderKeys, useCreateSalesOrder } from './salesOrders'
-export type { CreateSalesOrderBody, CreateSalesOrderResult, SalesOrderUrgency } from './salesOrders'
+export {
+    SALES_ORDER_DEFAULT_DAYS,
+    SALES_ORDER_MAX_DAYS,
+    SALES_ORDER_SORT_FIELDS,
+    SALES_ORDER_STATUSES,
+    salesOrderKeys,
+    useCreateSalesOrder,
+    useSalesOrders,
+    useSalesOrderSummary,
+} from './salesOrders'
+export type {
+    CreateSalesOrderBody,
+    CreateSalesOrderResult,
+    SalesOrderListParams,
+    SalesOrderRow,
+    SalesOrderSortField,
+    SalesOrderStatus,
+    SalesOrderSummary,
+    SalesOrderUrgency,
+} from './salesOrders'
