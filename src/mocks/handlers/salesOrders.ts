@@ -5,6 +5,8 @@ import {
     SALES_ORDER_SORT_FIELDS,
     SALES_ORDER_STATUSES,
     type CreateSalesOrderResult,
+    type SalesOrderDetail,
+    type SalesOrderPerson,
     type SalesOrderRow,
     type SalesOrderSortField,
     type SalesOrderStatus,
@@ -77,6 +79,40 @@ function toRow(order: MockSalesOrder): SalesOrderRow {
     }
 }
 
+// 사번 → 담당자 표시(이름 · 사번 · 직급). 사번이 없으면(시드에 없는 처리 정보) null
+function personOf(employeeNumber: string | null): SalesOrderPerson | null {
+    if (!employeeNumber) return null
+    const user = db.users.find((u) => u.employeeNumber === employeeNumber)
+    return { employeeNumber, name: user?.name ?? employeeNumber, position: user?.position ?? null } // 목 시드가 깨졌을 때만 사번
+}
+
+// 상세 응답 — 가용 재고는 주문의 출고 창고 현재고(무예약 — D-18, 재고 행이 없으면 0). 요청 시각은 받은 그대로(시드는 날짜만 — D-11)
+function toDetail(order: MockSalesOrder): SalesOrderDetail {
+    const stockOf = (sku: string) =>
+        db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
+    return {
+        soNumber: order.soNumber,
+        status: order.status,
+        urgency: order.urgency,
+        branchCode: order.toWarehouseCode,
+        fromWarehouseCode: order.fromWarehouseCode,
+        fromWarehouseName: db.warehouses.find((w) => w.warehouseCode === order.fromWarehouseCode)?.name ?? order.fromWarehouseCode,
+        requestedBy: personOf(order.requestedBy)!,
+        requestedAt: order.requestedAt,
+        desiredArrivalDate: order.desiredArrivalDate,
+        memo: order.memo,
+        approvedBy: personOf(order.approvedBy),
+        approvedAt: order.approvedAt,
+        rejection: order.rejection,
+        shippedDate: order.shippedDate,
+        shippedBy: personOf(order.shippedBy),
+        arrivedDate: order.arrivedDate,
+        arrivedBy: personOf(order.arrivedBy),
+        difference: order.difference,
+        lines: order.lines.map((line) => ({ ...line, availableQuantity: stockOf(line.sku) })),
+    }
+}
+
 // 정렬 비교 — 값이 없는 줄(희망일 없음 · 단위가 섞인 총 수량)은 방향과 상관없이 뒤로 보내는 걸 sort 쪽에서 먼저 함.
 // 총 수량은 같은 단위끼리만 비교(공통 규칙 '총수량 정렬은 같은 단위끼리 비교') — 단위가 다르면 단위 이름 순으로 묶음(목 가정)
 function compare(a: SalesOrderRow, b: SalesOrderRow, field: SalesOrderSortField) {
@@ -143,9 +179,10 @@ export const salesOrdersHandlers = [
         }
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
-        // 지점 사용자는 조건으로 다른 지점을 볼 수 없음(FR-SO-04 — 화면은 보내지 않음)
+        // 지점 사용자는 조건으로 다른 지점을 볼 수 없음 — 다른 지점을 직접 지정하면 404(12/9 API 명세, 있는지 숨김).
+        // 화면은 지점 사용자에게 지점 조건을 보내지 않음. 오류 코드는 재고 목록의 창고 조건과 같게(Sales 상세 명세 대기 — 가정)
         if (branchCode && user.tenancyType === 'BRANCH' && branchCode !== user.tenancyCode) {
-            return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+            return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
         }
 
         const wanted = statuses.length > 0 ? statuses : DEFAULT_STATUSES
@@ -179,6 +216,17 @@ export const salesOrdersHandlers = [
             totalCount: rows.length,
             totalPages: Math.ceil(rows.length / pageSize),
         })
+    }),
+
+    // SO-API-04 발주 상세 — 본사는 전사, 지점은 자기 지점(작성자와 상관없이 — FR-SO-05). 없는 번호와 다른 지점 주문은
+    // 똑같이 404(있는지 숨김 — 12/9 API 명세). /summary는 위 핸들러가 먼저 받음(MSW는 배열 순서대로 맞춰 봄).
+    // 오류 코드는 Sales 상세 명세 대기 — 가정(화면은 코드가 아니라 404로 나눔)
+    http.get(`${SALES_ORDERS}/:soNumber`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
+        return ok(toDetail(order))
     }),
 
     // SO-API-01 지점 발주 제출 — 지점 역할만, 자기 지점(FR-SO-01). 검사는 서버 규칙 중 화면이 부딪힐 것만 흉내(최종 판단은 서버).
@@ -239,8 +287,13 @@ export const salesOrdersHandlers = [
             requestedBy: user.employeeNumber,
             requestedAt: seoulNow(),
             approvedBy: null,
+            approvedAt: null,
+            rejection: null,
             shippedDate: null,
+            shippedBy: null,
             arrivedDate: null,
+            arrivedBy: null,
+            difference: null,
             // 부품명 · 단위는 지금 값을 복사해 둠(거래 시점 값 보존 — FR-SO-02)
             lines: (lines as { sku: string; quantity: number }[]).map((line, i) => {
                 const item = db.items.find((it) => it.sku === line.sku)!

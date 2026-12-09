@@ -1,5 +1,5 @@
-// 지점 발주(SO, Sales) — 제출(SO-API-01, SO-05) · 목록(SO-API-02) · 위쪽 숫자(SO-API-03, SO-01 · SO-04).
-// 상세 · 승인 · 거절 · 출고 · 도착 · 취소는 그 화면(SO-02 · 03 · 06)을 만들 때 여기에 더함.
+// 지점 발주(SO, Sales) — 제출(SO-API-01, SO-05) · 목록(SO-API-02) · 위쪽 숫자(SO-API-03, SO-01 · SO-04) · 상세(SO-API-04, SO-02).
+// 승인 · 거절 · 취소(#59) · 출고 · 도착은 그 화면을 만들 때 여기에 더함.
 // Sales 상세 API 명세가 아직 없어 요청 · 응답 · 파라미터 이름은 백엔드 요구사항(FR-SO-01~04 · D-09)의 항목에 이름만 붙인 가정
 // (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -78,11 +78,64 @@ export type CreateSalesOrderResult = {
     status: 'REQUESTED'
 }
 
-// 쿼리 키 — [도메인, 종류, 조건]. 제출 · 승인 · 출고 · 도착 · 취소가 발주 전체를 무효화하므로 all을 둠. 상세 키는 SO-02 때 더함
+// 반려 사유 — FR-SO-07 코드 그대로(재고 부족 · 정책 위반 · 중복 요청 · 기타, 기타는 메모 필수)
+export const SALES_ORDER_REJECT_REASONS = ['OUT_OF_STOCK', 'POLICY_VIOLATION', 'DUPLICATE_REQUEST', 'OTHER'] as const
+export type SalesOrderRejectReason = (typeof SALES_ORDER_REJECT_REASONS)[number]
+
+// 도착 차이 사유 — FR-SO-10 배송 누락 · 파손 · 기타. 명세에 코드 이름이 없어 재고 이동 사유 코드(MISSING_INBOUND · DAMAGED · OTHER —
+// 12/8 Inventory 확정안)와 같다고 가정(handoff 7장 신다솔)
+export const SALES_ORDER_DIFFERENCE_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'OTHER'] as const
+export type SalesOrderDifferenceReason = (typeof SALES_ORDER_DIFFERENCE_REASONS)[number]
+
+// 주문 담당자(요청 · 승인 · 출고 · 도착 확인) — 이름 · 사번 · 직급(Figma SO-02 "한미영 BR003 · 주임", COM-08 담당자 보존).
+// 상세 명세 대기 — 가정: 필드 이름 · 모양
+export type SalesOrderPerson = {
+    employeeNumber: string // 직원 취소 권한(본인 작성 건)을 이 값으로 봄
+    name: string
+    position: string | null // 직급 — 없으면 null
+}
+
+export type SalesOrderLine = {
+    lineNo: number
+    sku: string
+    itemName: string // 요청 때 부품명(스냅샷 — 부품 이름이 바뀌어도 주문에는 그때 이름)
+    unit: string
+    unitPrice: number // 요청 때 단가(원, 스냅샷 — COM-03)
+    quantity: number // 요청 수량 = 승인 · 출고 수량(전량, 읽기 전용 — D-02 · D-08 · AC-20)
+    availableQuantity: number // 출고 창고의 가용 재고(= 현재고, 무예약 — D-18). 별도 호출 없이 상세에서 받음(12/1 Sales 합의)
+    receivedQuantity: number | null // 실제 도착량 — 도착 확인 뒤에만
+}
+
+// 발주 상세(SO-API-04) — FR-SO-05 · COM-08 항목에 이름만 붙인 가정(handoff 7장 신다솔 12/9 SO-02 설계 ①).
+// 시드 주문은 받은 값만 있고 나머지는 null(D-11 '시드에 없는 처리 정보 임의 보완 금지')
+export type SalesOrderDetail = {
+    soNumber: string
+    status: SalesOrderStatus
+    urgency: SalesOrderUrgency
+    branchCode: string // 요청 지점 = 수령 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
+    fromWarehouseCode: string // 출고 창고 = 요청 때 지점의 담당 본사 창고(주문에 고정 — FR-SO-08 · AC-19)
+    fromWarehouseName: string // 본사 창고는 소속이 아니라 소속 목록으로 이름을 못 바꿈 — 응답에 온다고 가정
+    requestedBy: SalesOrderPerson
+    requestedAt: string // 'yyyy-MM-dd HH:mm'(서울). 시드 주문은 요청 시각이 없어 날짜만 'yyyy-MM-dd'
+    desiredArrivalDate: string | null // 도착 희망일 — 시드 주문은 없음
+    memo: string | null // 요청 메모
+    approvedBy: SalesOrderPerson | null // 거절된 주문은 null(거절한 사람은 명세에 없어 표시 안 함 — 12/2)
+    approvedAt: string | null // 승인 일시 'yyyy-MM-dd HH:mm' — 시드 주문은 없음
+    rejection: { reasonCode: SalesOrderRejectReason; memo: string | null } | null // 거절됨만
+    shippedDate: string | null // 실제 출고일(업무일 yyyy-MM-dd) — 출고됨부터
+    shippedBy: SalesOrderPerson | null // 출고 담당 — 시드 주문은 없음
+    arrivedDate: string | null // 실제 도착일(업무일) — 도착완료만
+    arrivedBy: SalesOrderPerson | null // 도착 확인자 — 시드 주문은 없음
+    difference: { reasonCode: SalesOrderDifferenceReason; memo: string | null } | null // 도착 차이가 있을 때만(FR-SO-10)
+    lines: SalesOrderLine[]
+}
+
+// 쿼리 키 — [도메인, 종류, 조건]. 제출 · 승인 · 출고 · 도착 · 취소가 발주 전체(목록 · 숫자 · 상세)를 무효화하므로 all을 둠
 export const salesOrderKeys = {
     all: ['salesOrders'] as const,
     list: (params: SalesOrderListParams) => ['salesOrders', 'list', params] as const,
     summary: ['salesOrders', 'summary'] as const,
+    detail: (soNumber: string) => ['salesOrders', 'detail', soNumber] as const,
 }
 
 export const salesOrdersApi = {
@@ -90,6 +143,9 @@ export const salesOrdersApi = {
     list: (params: SalesOrderListParams, signal?: AbortSignal) =>
         http.get<PageData<SalesOrderRow>>('/api/sales-orders', { params, signal }).then((res) => res.data),
     summary: (signal?: AbortSignal) => http.get<SalesOrderSummary>('/api/sales-orders/summary', { signal }).then((res) => res.data),
+    // 주소의 번호를 그대로 경로에 넣으므로 인코딩('/' · '?'가 섞인 주소로 다른 API를 부르지 않게)
+    detail: (soNumber: string, signal?: AbortSignal) =>
+        http.get<SalesOrderDetail>(`/api/sales-orders/${encodeURIComponent(soNumber)}`, { signal }).then((res) => res.data),
 }
 
 // 발주 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 재고 목록과 같음)
@@ -104,6 +160,11 @@ export function useSalesOrders(params: SalesOrderListParams) {
 // 위쪽 숫자 — 조건이 없어 키 하나. [새로고침] · 처리 뒤 무효화로만 다시 받음(필터를 바꿔도 그대로 — D-09)
 export function useSalesOrderSummary() {
     return useQuery({ queryKey: salesOrderKeys.summary, queryFn: ({ signal }) => salesOrdersApi.summary(signal) })
+}
+
+// 발주 상세(SO-02) — 404(없는 번호 · 다른 지점 주문)는 재시도하지 않음(queryClient 기본값: 4xx 재시도 없음)
+export function useSalesOrder(soNumber: string) {
+    return useQuery({ queryKey: salesOrderKeys.detail(soNumber), queryFn: ({ signal }) => salesOrdersApi.detail(soNumber, signal) })
 }
 
 // 발주 제출 — 다시 보내지 않음(queryClient 기본값: 처리 요청 재시도 없음). 같은 요청의 중복 반영을 막는 장치가 명세에 없어
