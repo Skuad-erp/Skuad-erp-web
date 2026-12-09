@@ -1,0 +1,197 @@
+// SO-01 발주 목록(본사) — 위쪽 숫자 4개 + 필터 줄(검색 · 상태 · 지점 · 기간) + 발주 표 + 행 메뉴(⋮). Figma 18:1125
+// SO-04(지점)와 같은 틀에 본사만의 것: 지점 필터 · 지연 숫자 상자 · 요청 지점 · 요청자 · 총 금액 열 · 총 수량 · 금액 정렬.
+// 행 메뉴는 이동만(상세 · 출고 처리) — 요청됨의 승인 · 거절은 SO-02 상세 PR에서 확인 모달 · CM-08과 함께 붙임(12/9 설계)
+import { useMemo } from 'react'
+import { useNavigate, type NavigateFunction } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
+import { salesOrderKeys, useSalesOrders, useSalesOrderSummary, useTenancies, type SalesOrderRow, type SalesOrderStatus } from '@/shared/api'
+import { formatNumber, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
+import { DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, Select, type Column, type SelectOption } from '@/shared/ui'
+import { HQ_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
+
+export function HqSalesOrderList() {
+    const navigate = useNavigate()
+    const list = useListParams(HQ_ORDER_LIST)
+    const statuses = statusesOf(list.params.statuses)
+    const period = periodOf(list.params.requestedFrom, list.params.requestedTo)
+    const delayed = list.params.delayed === 'true'
+    const { page, size, sort, direction, keyword } = list.params
+
+    // 지점 필터 후보 · 요청 지점 이름 — 소속 목록(비활성 포함: 폐점 지점의 지난 발주도 이름으로 보이고 걸러 볼 수 있게).
+    // 주소의 지점 코드가 후보에 없으면(손으로 고침) 소속 목록을 받은 뒤엔 조건에서 뺌 — 칸은 '전체'인데 목록만 걸러지지 않게.
+    // 받기 전 · 실패면 주소 값 그대로 보냄(올바른 코드라면 받은 뒤에도 같은 조건이라 다시 요청하지 않음)
+    const tenancies = useTenancies({ includeInactive: true })
+    const branchOptions = useMemo<SelectOption[]>(
+        () => (tenancies.data ?? []).filter((t) => t.tenancyType === 'BRANCH').map((t) => ({ value: t.tenancyCode, label: t.name })),
+        [tenancies.data],
+    )
+    const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
+    const branchCode = tenancies.data && list.params.branchCode && !branchNames.has(list.params.branchCode) ? undefined : list.params.branchCode
+
+    const orders = useSalesOrders({
+        page,
+        size,
+        sort,
+        direction,
+        keyword,
+        statuses,
+        branchCode,
+        ...period.query,
+        delayed: delayed || undefined,
+    })
+    const summary = useSalesOrderSummary()
+    useLastPageFallback(list, orders)
+
+    // [새로고침] · [다시 시도] — 목록과 숫자 상자를 함께(AC-13)
+    const queryClient = useQueryClient()
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
+
+    // 숫자 상자 — 누르면 목록을 그 조건'만'으로(검색어 · 지점 · 기간도 지움: 상자 숫자는 최근 90일 전체라 — SO-04와 같은 기준).
+    // 이미 그 조건만 보고 있으면 다시 눌러 풂. 지연은 상태가 아니라 따로 켜는 조건(`delayed=true`, 파라미터 이름은 가정 — 7장)
+    const only = (status: SalesOrderStatus) => !delayed && statuses?.length === 1 && statuses[0] === status
+    const toggleStatus = (status: SalesOrderStatus) =>
+        only(status) ? list.setFilter('statuses', undefined) : list.resetFilters({ filters: { statuses: [status] } })
+    const toggleDelayed = () => (delayed ? list.setFilter('delayed', undefined) : list.resetFilters({ filters: { delayed: 'true' } }))
+    const kpi = summary.data
+
+    const columns = useMemo(() => makeColumns(navigate, branchNames), [navigate, branchNames])
+
+    return (
+        // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
+        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+            <div className="flex h-10 shrink-0 items-center">
+                <h1 className="text-title text-text">발주 요청</h1>
+            </div>
+
+            {/* 숫자 상자 — 들어올 때 한 번, 필터와 상관없이 최근 90일(D-09). 1건 이상이면 강조: 승인 대기 주황 · 출고 대기 남색 · 지연 빨강(화면 명세 SO-01) */}
+            <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
+                <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
+                <KpiTile
+                    label="승인 대기"
+                    value={kpi?.requestedCount}
+                    isError={summary.isError}
+                    onRetry={refresh}
+                    onClick={() => toggleStatus('REQUESTED')}
+                    selected={only('REQUESTED')}
+                    valueTone={kpi && kpi.requestedCount > 0 ? 'warning' : undefined}
+                />
+                <KpiTile
+                    label="출고 대기"
+                    value={kpi?.approvedCount}
+                    isError={summary.isError}
+                    onRetry={refresh}
+                    onClick={() => toggleStatus('APPROVED')}
+                    selected={only('APPROVED')}
+                    valueTone={kpi && kpi.approvedCount > 0 ? 'primary' : undefined}
+                />
+                <KpiTile
+                    label="지연"
+                    value={kpi?.delayedCount}
+                    isError={summary.isError}
+                    onRetry={refresh}
+                    onClick={toggleDelayed}
+                    selected={delayed}
+                    valueTone={kpi && kpi.delayedCount > 0 ? 'danger' : undefined}
+                />
+            </div>
+
+            {/* 필터 줄(Figma 353:3487) — 검색 · 상태 · 지점 · 기간. [초기화]는 Figma에 없음(검색 결과 없음이면 CM-03 [필터 초기화]) */}
+            <div className="flex shrink-0 items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+                <SearchInput
+                    key={list.resetVersion}
+                    label="요청번호 · 부품 · 지점 검색"
+                    placeholder="요청번호 · 부품 · 지점 검색"
+                    maxLength={50}
+                    value={keyword ?? ''}
+                    onSearch={(value, options) => list.setFilter('keyword', value, options)}
+                    className="flex-1"
+                />
+                <MultiSelect
+                    label="상태"
+                    icon={IconCircleCheck}
+                    values={statuses ?? []}
+                    options={SALES_ORDER_STATUS_OPTIONS}
+                    onChange={(values) => list.setFilter('statuses', values)}
+                    emptyLabel="거절 · 취소 제외"
+                    className="w-50"
+                />
+                <Select
+                    label="지점"
+                    icon={IconBuildingWarehouse}
+                    value={branchCode}
+                    options={branchOptions}
+                    onChange={(value) => list.setFilter('branchCode', value)}
+                    className="w-50"
+                />
+                <RequestPeriodFilter period={period} onChange={list.setFilters} />
+            </div>
+
+            <DataTable
+                label="발주 목록"
+                columns={columns}
+                rowKey={(row) => row.soNumber}
+                data={orders.data}
+                isError={orders.isError}
+                onRefresh={refresh}
+                list={list}
+                // 기본 조건이 최근 90일이라 0건이어도 이전 요청은 있을 수 있음(SO-04와 같은 이유, 문구는 명세에 없어 정함)
+                emptyHint="최근 90일 동안 들어온 발주 요청이 없습니다. 이전 요청은 기간을 넓혀 찾을 수 있습니다."
+                noResultHint="검색어를 바꾸거나 상태 · 지점 · 기간 필터를 해제해 보세요."
+            />
+        </div>
+    )
+}
+
+// 10열(Figma 353:3505 — 요청번호 · 요청 지점 · 요청자 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 총 금액 · 상태 · ⋮).
+// 정렬은 요청일 · 총 수량 · 금액(화면 명세 SO-01). 너비는 요청자만 비워 남은 폭을 갖게 함(DataTable table-fixed)
+function makeColumns(
+    navigate: NavigateFunction,
+    branchNames: ReadonlyMap<string, string>,
+): readonly Column<SalesOrderRow, 'requestedAt' | 'totalQuantity' | 'totalAmount'>[] {
+    return [
+        { key: 'soNumber', header: '요청번호', tone: 'strong', className: 'w-36', render: (row) => <SoNumberLink row={row} /> },
+        // 소속 목록을 못 받으면 지점 코드(계정 블록 칩과 같은 기준)
+        { key: 'branch', header: '요청 지점', className: 'w-40', render: (row) => branchNames.get(row.branchCode) ?? row.branchCode },
+        { key: 'requester', header: '요청자', render: (row) => `${row.requesterName} · ${ROLE_LABEL[row.requesterRole]}` },
+        { key: 'requestedAt', header: '요청일', sortField: 'requestedAt', tone: 'muted', className: 'w-30', render: (row) => row.requestedAt.slice(0, 10) },
+        { key: 'desiredArrivalDate', header: '도착 희망일', className: 'w-28', render: (row) => row.desiredArrivalDate ?? '—' },
+        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-18', render: (row) => formatNumber(row.lineCount) },
+        {
+            key: 'totalQuantity',
+            header: '총 수량',
+            sortField: 'totalQuantity',
+            align: 'right',
+            className: 'w-28',
+            render: (row) => <TotalQuantityCell row={row} />,
+        },
+        {
+            key: 'totalAmount',
+            header: '총 금액',
+            sortField: 'totalAmount',
+            align: 'right',
+            className: 'w-32',
+            render: (row) => `₩${formatNumber(row.totalAmount)}`,
+        },
+        { key: 'status', header: '상태', className: 'w-28 pl-6', render: (row) => <OrderStatusCell row={row} /> },
+        {
+            key: 'menu',
+            header: '',
+            align: 'right',
+            className: 'w-14',
+            render: (row) => (
+                <RowMenu
+                    label={`${row.soNumber} 메뉴`}
+                    items={[
+                        { label: '상세', onSelect: () => navigate(`/sales-orders/${row.soNumber}`) },
+                        // 승인됨: 출고 처리(→ SO-03, 본사 역할 모두 — 라우트 가드와 같음). 요청됨 승인 · 거절은 SO-02 PR에서
+                        ...(row.status === 'APPROVED'
+                            ? [{ label: '출고 처리', onSelect: () => navigate(`/sales-orders/${row.soNumber}/ship`) }]
+                            : []),
+                    ]}
+                />
+            ),
+        },
+    ]
+}

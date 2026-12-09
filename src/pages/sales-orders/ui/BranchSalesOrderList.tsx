@@ -2,11 +2,10 @@
 // 자기 지점 발주 전체(다른 직원 작성분 포함) — 서버가 로그인 소속으로 거름(FR-SO-04, 지점 조건은 보내지 않음).
 // 행 메뉴는 이동만(상세 · 도착 확인) — 승인된 요청의 취소는 SO-02 상세 PR에서 확인 모달 · CM-08과 함께 붙임(12/9 설계)
 import { useMemo } from 'react'
-import { Link, useNavigate, type NavigateFunction } from 'react-router'
+import { useNavigate, type NavigateFunction } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import {
-    SALES_ORDER_MAX_DAYS,
     salesOrderKeys,
     useSalesOrders,
     useSalesOrderSummary,
@@ -14,17 +13,10 @@ import {
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
-import { addDays, formatNumber, seoulToday, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, StatusDot, TenancyChip, type Column } from '@/shared/ui'
-import {
-    BRANCH_ORDER_LIST,
-    defaultFrom,
-    periodOf,
-    SALES_ORDER_STATUS_LABEL,
-    SALES_ORDER_STATUS_OPTIONS,
-    SALES_ORDER_STATUS_TONE,
-    statusesOf,
-} from '../model/salesOrderList'
+import { formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
+import { Button, DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, TenancyChip, type Column } from '@/shared/ui'
+import { BRANCH_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
 
 export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const navigate = useNavigate()
@@ -47,20 +39,6 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const toggleStatus = (status: SalesOrderStatus) =>
         only(status) ? list.setFilter('statuses', undefined) : list.resetFilters({ filters: { statuses: [status] } })
     const kpi = summary.data
-
-    // 기간 칸 — 고른 날짜와 다른 칸에 보이는 날짜를 함께 씀(하나만 쓰면 빠진 쪽을 서버가 다시 채워 보던 날짜가 움직임).
-    // 기본과 같은 쪽은 주소에서 뺌: 종료일 = 오늘이면 '오늘까지'(날마다 따라감), 시작일 = 종료일 − 89면 기본.
-    // 칸의 min · max로 거꾸로 · 365일 초과는 고를 수 없음(오류 문구 없음 — 12/9 설계). 직접 친 값이 범위 밖이면 반영하지 않음
-    const today = seoulToday()
-    const fromMin = addDays(period.to, -(SALES_ORDER_MAX_DAYS - 1))
-    const toMax = minDate(addDays(period.from, SALES_ORDER_MAX_DAYS - 1), today)
-    const changePeriod = (from: string, to: string) => {
-        if (from < fromMin || from > period.to || to < period.from || to > toMax) return
-        list.setFilters({
-            requestedFrom: from === defaultFrom(to) ? undefined : from,
-            requestedTo: to === today ? undefined : to,
-        })
-    }
 
     const columns = useMemo(() => makeColumns(navigate), [navigate])
 
@@ -129,29 +107,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     emptyLabel="거절 · 취소 제외"
                     className="w-50"
                 />
-                <div role="group" aria-label="요청일 기간" className="flex shrink-0 items-center gap-1.5">
-                    <input
-                        type="date"
-                        aria-label="요청일 시작"
-                        value={period.from}
-                        min={fromMin}
-                        max={period.to}
-                        onChange={(e) => changePeriod(e.target.value || defaultFrom(period.to), period.to)}
-                        className={DATE_INPUT}
-                    />
-                    <span aria-hidden className="text-body text-text-secondary">
-                        ~
-                    </span>
-                    <input
-                        type="date"
-                        aria-label="요청일 끝"
-                        value={period.to}
-                        min={period.from}
-                        max={toMax}
-                        onChange={(e) => changePeriod(period.from, e.target.value || today)}
-                        className={DATE_INPUT}
-                    />
-                </div>
+                <RequestPeriodFilter period={period} onChange={list.setFilters} />
             </div>
 
             <DataTable
@@ -175,12 +131,6 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     )
 }
 
-// 날짜 칸 — 다른 입력칸과 같은 테두리 · 높이(Figma date-from · date-to 126 × 40)
-const DATE_INPUT =
-    'h-10 w-32 rounded-md border border-border-input bg-white px-3 text-body text-text focus-visible:border-primary focus-visible:outline-none'
-
-const minDate = (a: string, b: string) => (a < b ? a : b)
-
 // 7열(Figma 353:3474 — 요청번호 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 상태 · ⋮). 정렬은 요청일 · 도착 희망일만.
 // 너비는 도착 희망일만 비워 남은 폭을 갖게 함(DataTable table-fixed)
 function makeColumns(navigate: NavigateFunction): readonly Column<SalesOrderRow, 'requestedAt' | 'desiredArrivalDate'>[] {
@@ -190,12 +140,7 @@ function makeColumns(navigate: NavigateFunction): readonly Column<SalesOrderRow,
             header: '요청번호',
             tone: 'strong',
             className: 'w-64',
-            // 상세로 가는 길 — 요청번호 링크 + 행 메뉴 '상세'. 줄 클릭은 안 씀(IV-01은 줄 클릭 = 패널에서 고르기라 기준이 갈려서, 12/9 설계)
-            render: (row) => (
-                <Link to={`/sales-orders/${row.soNumber}`} className="hover:underline">
-                    {row.soNumber}
-                </Link>
-            ),
+            render: (row) => <SoNumberLink row={row} />,
         },
         // 표는 날짜만(Figma) — 응답은 'yyyy-MM-dd HH:mm'
         { key: 'requestedAt', header: '요청일', sortField: 'requestedAt', tone: 'muted', className: 'w-48', render: (row) => row.requestedAt.slice(0, 10) },
@@ -211,21 +156,13 @@ function makeColumns(navigate: NavigateFunction): readonly Column<SalesOrderRow,
             header: '총 수량',
             align: 'right',
             className: 'w-40',
-            // 단위가 하나면 "30 EA"(단위 12px 보조색), 섞이면 "—"(공통 규칙 '총 수량 표기')
-            render: (row) =>
-                row.totalQuantity === null ? (
-                    <span className="text-text-hint">—</span>
-                ) : (
-                    <>
-                        {formatNumber(row.totalQuantity)} <span className="text-label text-text-secondary">{row.unit}</span>
-                    </>
-                ),
+            render: (row) => <TotalQuantityCell row={row} />,
         },
         {
             key: 'status',
             header: '상태',
             className: 'w-36 pl-10', // 총 수량(오른쪽 맞춤) 끝과 상태 점 사이를 띄움(Figma 약 100)
-            render: (row) => <StatusDot tone={SALES_ORDER_STATUS_TONE[row.status]}>{SALES_ORDER_STATUS_LABEL[row.status]}</StatusDot>,
+            render: (row) => <OrderStatusCell row={row} />,
         },
         {
             key: 'menu',
