@@ -1,0 +1,15 @@
+// 날짜 — 화면의 '오늘'은 서울 기준(화면 명세 공통 규칙). 날짜는 yyyy-MM-dd 문자열로만 다룸 —
+// 브라우저 날짜 칸(<input type="date">)의 값 · API 요청 형식과 같아서, Date 객체로 바꾸다 시간대가 끼어 하루 밀리는 일을 막음.
+// SO-05 도착 희망일(오늘 ~ 60일 뒤) · SO-03 출고일(오늘 이전) · SO-06 도착일 · IV-03 기간이 씀
+
+// sv-SE(스웨덴) 날짜 형식이 yyyy-MM-dd — 서울 시간대로 오늘 날짜만 뽑음
+const SEOUL_DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+// 서울 기준 오늘(yyyy-MM-dd) — 이 PC의 시간대와 상관없음
+export const seoulToday = () => SEOUL_DATE.format(new Date())
+
+// 날짜에 days일을 더함(빼려면 음수). UTC로 계산해 서머타임 · 시간대와 상관없이 날짜만 움직임 — 월 · 연 넘김은 Date가 맞춰 줌
+export function addDays(date: string, days: number) {
+    const [year, month, day] = date.split('-').map(Number)
+    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}

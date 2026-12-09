@@ -4,7 +4,7 @@ export { bootstrap, useChangePassword, useIsChangingPassword, useIsLoggingOut, u
 export type { AuthResult, ChangePasswordBody, LoginBody } from './auth'
 export { useMe, userKeys } from './users'
 export type { UserDetail } from './users'
-export { useTenancies } from './tenancies'
+export { useTenancies, useTenancyName } from './tenancies'
 export type { Tenancy } from './tenancies'
 export { useWarehouseOptions, warehouseKeys } from './warehouses'
 export type { WarehouseOption } from './warehouses'

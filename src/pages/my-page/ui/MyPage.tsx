@@ -1,7 +1,7 @@
 // MY-01 마이페이지 — 내 정보(읽기 전용) + 비밀번호 변경(자율 모드)으로 이동
 import { useNavigate } from 'react-router'
 import { IconInfoCircle, IconLock, IconShield, IconUser, type Icon } from '@tabler/icons-react'
-import { useMe, useTenancies, type UserDetail } from '@/shared/api'
+import { useMe, useTenancyName, type UserDetail } from '@/shared/api'
 import { ROLE_LABEL } from '@/shared/lib'
 import { Button } from '@/shared/ui'
 
@@ -27,14 +27,6 @@ export function MyPage() {
 
 // 값이 null이면 "—"(화면 명세 MY-01)
 const orDash = (value: string | null) => value ?? '—'
-
-// 소속 코드 → 이름. 폐점 지점 소속일 수 있어 비활성 포함으로 부름(화면 명세 MY-01).
-// 불러오는 중이면 빈칸, 소속 목록 처음 불러오기가 실패하면 "—"(내 정보까지 실패로 보이지 않게).
-// 다시 불러오기가 실패하면 보던 이름 유지 — 내 정보와 같은 '데이터 → 오류 → 로딩' 순서(PR #12 리뷰 2차)
-function useTenancyName(tenancyCode: string) {
-    const { data, isPending } = useTenancies({ includeInactive: true })
-    return data?.find((t) => t.tenancyCode === tenancyCode)?.name ?? (isPending ? '' : '—')
-}
 
 function MyInfo({ me }: { me: UserDetail }) {
     const navigate = useNavigate()
