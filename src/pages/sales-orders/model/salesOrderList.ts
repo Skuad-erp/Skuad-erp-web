@@ -49,6 +49,30 @@ export const BRANCH_ORDER_LIST = {
     'requestedAt' | 'desiredArrivalDate'
 >
 
+// SO-01 본사 목록 조건 — 지점 필터 · 지연(숫자 상자로만 켬, 값은 'true' 하나). 정렬은 요청일 · 총 수량 · 금액(화면 명세 SO-01)
+export const HQ_ORDER_LIST = {
+    filters: {
+        keyword: 'text',
+        statuses: 'multi',
+        branchCode: 'text',
+        requestedFrom: 'text',
+        requestedTo: 'text',
+        delayed: ['true'],
+    },
+    sortFields: ['requestedAt', 'totalQuantity', 'totalAmount'],
+    defaultSort: { sort: 'requestedAt', direction: 'desc' },
+} as const satisfies ListConfig<
+    {
+        keyword: 'text'
+        statuses: 'multi'
+        branchCode: 'text'
+        requestedFrom: 'text'
+        requestedTo: 'text'
+        delayed: readonly ['true']
+    },
+    'requestedAt' | 'totalQuantity' | 'totalAmount'
+>
+
 // 주소의 상태 중 아는 값만 — 'multi' 필터는 후보를 모르고 받아서(창고 코드용), 손으로 고친 주소로 400이 나지 않게 여기서 거름
 export function statusesOf(values: readonly string[] | undefined): SalesOrderStatus[] | undefined {
     const known = values?.filter((v): v is SalesOrderStatus => (SALES_ORDER_STATUSES as readonly string[]).includes(v))
@@ -58,7 +82,9 @@ export function statusesOf(values: readonly string[] | undefined): SalesOrderSta
 // 기간 — 칸에 보일 날짜와 요청에 넣을 값. 주소에 없으면 서버 기본(최근 90일, 오늘 포함)이라 요청에서 빼고 칸에는 그 날짜를 보임.
 // 하나만 있으면 빠진 쪽은 서버처럼 채움(종료일 없음 = 오늘, 시작일 없음 = 종료일 − 89, 목 서버 가정과 같음 — handoff 7장 ⑤).
 // 날짜가 아니거나 거꾸로 · 365일 초과면 기본 기간으로 — 손으로 고친 주소로 400이 나지 않게(칸은 min · max로 이런 값을 못 고름)
-export function periodOf(requestedFrom: string | undefined, requestedTo: string | undefined) {
+export type Period = { from: string; to: string; query: Pick<SalesOrderListParams, 'requestedFrom' | 'requestedTo'> }
+
+export function periodOf(requestedFrom: string | undefined, requestedTo: string | undefined): Period {
     const today = seoulToday()
     const fromValue = requestedFrom && isValidDate(requestedFrom) ? requestedFrom : undefined
     const toValue = requestedTo && isValidDate(requestedTo) ? requestedTo : undefined
@@ -67,8 +93,7 @@ export function periodOf(requestedFrom: string | undefined, requestedTo: string 
     if (from > to || to > addDays(from, SALES_ORDER_MAX_DAYS - 1)) {
         return { from: defaultFrom(today), to: today, query: {} }
     }
-    const query: Pick<SalesOrderListParams, 'requestedFrom' | 'requestedTo'> = { requestedFrom: fromValue, requestedTo: toValue }
-    return { from, to, query }
+    return { from, to, query: { requestedFrom: fromValue, requestedTo: toValue } }
 }
 
 // 종료일 기준 기본 시작일(그날 포함 90일)
