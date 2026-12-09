@@ -37,7 +37,10 @@ export const itemsApi = {
 }
 
 // 부품 선택 검색 — 활성 부품만, 부품명 오름차순(서버 기본 정렬) 첫 10건. 빈 검색어는 조건 없이(앞 10건).
-// 디바운스는 부르는 쪽에서(입력 글자마다 부르지 않게). 검색어를 바꾸는 동안 이전 결과를 보여 줌(목록이 비었다 차지 않게)
+// 디바운스는 부르는 쪽에서(입력 글자마다 부르지 않게). 검색어를 바꾸는 동안 이전 결과를 보여 줌(목록이 비었다 차지 않게).
+// 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔): 쓰는 곳이 등록 양식(SO-05 · PO-02 ·
+// IV-02)의 품목 줄이라, 던지면 입력하던 양식이 통째로 사라짐 — 검색 상자 안에 조회 실패로 보임(소속 목록 · 단건 재고와 같은 기준).
+// 정지 · 비밀번호 변경 필요 403은 http 인터셉터가 세션을 끝내거나 화면을 옮김
 export function useItemSearch(keyword: string, enabled = true) {
     const params: ItemListParams = { page: 1, size: ITEM_SEARCH_SIZE, keyword: keyword.trim() || undefined, status: 'ACTIVE' }
     return useQuery({
@@ -45,5 +48,6 @@ export function useItemSearch(keyword: string, enabled = true) {
         queryFn: ({ signal }) => itemsApi.list(params, signal),
         placeholderData: keepPreviousData,
         enabled,
+        throwOnError: false,
     })
 }
