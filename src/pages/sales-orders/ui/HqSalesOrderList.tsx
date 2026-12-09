@@ -49,11 +49,14 @@ export function HqSalesOrderList() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
     // 숫자 상자 — 누르면 목록을 그 조건'만'으로(검색어 · 지점 · 기간도 지움: 상자 숫자는 최근 90일 전체라 — SO-04와 같은 기준).
-    // 이미 그 조건만 보고 있으면 다시 눌러 풂. 지연은 상태가 아니라 따로 켜는 조건(`delayed=true`, 파라미터 이름은 가정 — 7장)
-    const only = (status: SalesOrderStatus) => !delayed && statuses?.length === 1 && statuses[0] === status
+    // 눌린 모양은 '목록이 정확히 그 상자 조건'일 때만, 눌린 상자를 다시 누르면 기본 조건으로(SO-04와 같음, PR #53 · #54 리뷰).
+    // 지연은 상태가 아니라 따로 켜는 조건(`delayed=true`, 파라미터 이름은 가정 — 7장)
+    const noOtherFilters = !keyword && !branchCode && !period.query.requestedFrom && !period.query.requestedTo
+    const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
+    const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleStatus = (status: SalesOrderStatus) =>
-        only(status) ? list.setFilter('statuses', undefined) : list.resetFilters({ filters: { statuses: [status] } })
-    const toggleDelayed = () => (delayed ? list.setFilter('delayed', undefined) : list.resetFilters({ filters: { delayed: 'true' } }))
+        only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
+    const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
 
     const columns = useMemo(() => makeColumns(navigate, branchNames), [navigate, branchNames])
@@ -92,7 +95,7 @@ export function HqSalesOrderList() {
                     isError={summary.isError}
                     onRetry={refresh}
                     onClick={toggleDelayed}
-                    selected={delayed}
+                    selected={onlyDelayed}
                     valueTone={kpi && kpi.delayedCount > 0 ? 'danger' : undefined}
                 />
             </div>

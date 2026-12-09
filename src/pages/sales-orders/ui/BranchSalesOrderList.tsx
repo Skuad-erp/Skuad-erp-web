@@ -34,9 +34,11 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
     // 숫자 상자 — 누르면 목록을 그 상태'만'으로(검색어 · 기간도 지움: 상자 숫자는 최근 90일 전체라, 남기면 목록 건수와 달라짐 —
-    // 목록 표 공통 6). 이미 그 상태만 보고 있으면 다시 눌러 풂 — 푸는 것도 '전체 요청'과 같은 기본 조건(거절 · 취소 제외)으로:
-    // 상태만 빼면 그사이 넣은 검색어 · 기간이 남아 목록이 어느 상자 숫자와도 맞지 않음(PR #53 리뷰)
-    const only = (status: SalesOrderStatus) => statuses?.length === 1 && statuses[0] === status
+    // 목록 표 공통 6). 눌린 모양은 '목록이 정확히 그 상자 조건'일 때만(다른 조건이 섞이면 풀린 모양 → 누르면 그 조건만 다시) —
+    // 눌린 상자 = 목록 건수가 상자 숫자와 같음(PR #54 리뷰). 눌린 상자를 다시 누르면 '전체 요청'과 같은 기본 조건으로(PR #53 리뷰).
+    // 정렬은 건수와 상관없어 보지 않음
+    const noOtherFilters = !keyword && !period.query.requestedFrom && !period.query.requestedTo
+    const only = (status: SalesOrderStatus) => noOtherFilters && statuses?.length === 1 && statuses[0] === status
     const toggleStatus = (status: SalesOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const kpi = summary.data
