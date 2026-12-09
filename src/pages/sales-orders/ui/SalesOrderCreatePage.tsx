@@ -1,6 +1,7 @@
 // SO-05 발주 요청 등록(지점) — 화면 명세 SO-05 · Figma 18:699 · 백엔드 FR-SO-01 · 02 · 08.
 // 이 PR(#43)은 양식만. [요청 제출]의 검증 · 확인 모달(CM-04) · 요청 · 오류 처리는 #44에서 연결
 import { useRef, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
@@ -50,8 +51,9 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
             update(0, emptyLine())
             return
         }
-        remove(index)
-        // 누른 삭제 버튼이 사라져 커서가 body로 빠지지 않게 [+ 품목 추가]로
+        // 누른 삭제 버튼이 사라져 커서가 body로 빠지지 않게 [+ 품목 추가]로. 줄 삭제를 화면에 바로 반영(flushSync)한 뒤에 옮김 —
+        // 100줄일 때는 그 버튼이 잠겨 있어서, 반영 전에 focus하면 무시됨(PR #45 리뷰)
+        flushSync(() => remove(index))
         addButtonRef.current?.focus()
     }
 
