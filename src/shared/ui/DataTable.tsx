@@ -61,7 +61,7 @@ export function DataTable<T, S extends string>({
     onRowClick,
     isRowSelected,
 }: DataTableProps<T, S>) {
-    const { page, size, sortBy, direction } = list.params
+    const { page, size, sort, direction } = list.params
     const view = viewOf(data, isError, list.hasFilters)
 
     return (
@@ -99,12 +99,12 @@ export function DataTable<T, S extends string>({
                         <tr>
                             {columns.map((col) => {
                                 const field = col.sortField
-                                const sorted = field !== undefined && field === sortBy
+                                const sorted = field !== undefined && field === sort
                                 return (
                                     <th
                                         key={col.key}
                                         scope="col"
-                                        aria-sort={sorted ? (direction === 'ASC' ? 'ascending' : 'descending') : undefined}
+                                        aria-sort={sorted ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
                                         className={`h-10 ${CELL_X} text-caption-strong whitespace-nowrap text-text-secondary ${
                                             col.align === 'right' ? 'text-right' : 'text-left'
                                         } ${col.className ?? ''}`}
@@ -114,7 +114,7 @@ export function DataTable<T, S extends string>({
                                         ) : (
                                             <button type="button" onClick={() => list.toggleSort(field)} className="cursor-pointer">
                                                 {col.header}
-                                                {sorted && <span aria-hidden>{direction === 'ASC' ? ' ↑' : ' ↓'}</span>}
+                                                {sorted && <span aria-hidden>{direction === 'asc' ? ' ↑' : ' ↓'}</span>}
                                             </button>
                                         )}
                                     </th>

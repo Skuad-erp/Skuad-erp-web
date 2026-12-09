@@ -7,7 +7,7 @@ import type { SelectOption, StatusTone } from '@/shared/ui'
 export const STOCK_LIST = {
     filters: { keyword: 'text', warehouseCodes: 'multi', status: STOCK_STATUSES },
     sortFields: STOCK_SORT_FIELDS,
-    defaultSort: { sortBy: 'name', direction: 'ASC' }, // 화면 명세 IV-01 '기본 부품명 오름차순'(name = 부품명 — 서버 정렬 값)
+    defaultSort: { sort: 'name', direction: 'asc' }, // 화면 명세 IV-01 '기본 부품명 오름차순'(name = 부품명 — 서버 정렬 값)
 } as const satisfies ListConfig<
     { keyword: 'text'; warehouseCodes: 'multi'; status: typeof STOCK_STATUSES },
     (typeof STOCK_SORT_FIELDS)[number]
