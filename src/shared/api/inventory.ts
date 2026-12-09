@@ -13,8 +13,17 @@ export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 
 // 서버 정렬 항목(FR-ST-01) — 12/8 길선아 확정 값 그대로(서버 sort 파라미터 값 = 화면 주소의 sortBy 값, 변환표 없음).
-// name = 부품명, warehouse = 창고명. 안전재고 대비(safetyRatio)는 #31
-export const STOCK_SORT_FIELDS = ['name', 'sku', 'warehouse', 'currentQuantity', 'safetyStock', 'status', 'lastAdjustedAt'] as const
+// name = 부품명, warehouse = 창고명, safetyRatio = 현재고 ÷ 적용 안전재고(열 없음 — IV-01 필터 줄의 [안전재고 대비순] 버튼만 씀)
+export const STOCK_SORT_FIELDS = [
+    'name',
+    'sku',
+    'warehouse',
+    'currentQuantity',
+    'safetyStock',
+    'safetyRatio',
+    'status',
+    'lastAdjustedAt',
+] as const
 export type StockSortField = (typeof STOCK_SORT_FIELDS)[number]
 
 // 재고 목록 한 행 = 창고 × 부품(FR-ST-01). currentQuantity · safetyStock · safetyStockSource는 12/8 길선아 확정,
