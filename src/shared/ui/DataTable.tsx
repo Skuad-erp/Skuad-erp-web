@@ -177,7 +177,7 @@ export function DataTable<T, S extends string>({
                         title="조회 결과가 없습니다"
                         description={noResultHint}
                         action={
-                            <Button variant="secondary" onClick={list.resetFilters} className="w-30">
+                            <Button variant="secondary" onClick={() => list.resetFilters()} className="w-30">
                                 필터 초기화
                             </Button>
                         }
