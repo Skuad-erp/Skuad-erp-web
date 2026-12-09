@@ -117,6 +117,19 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update],
     )
 
+    // 필터 여러 개를 한 번에 — 기간(시작일 · 종료일)처럼 함께 바뀌는 값. setFilter를 이어 부르면 같은 클릭 안의 두 번째
+    // setSearchParams(prev => …)가 첫 번째 결과를 모르는 prev를 받아 한쪽이 사라질 수 있어서(resetFilters 주석과 같은 이유)
+    const setFilters = useCallback(
+        (values: FilterValues<F>) => {
+            const patch: Patch = { page: undefined }
+            for (const [name, value] of Object.entries(values)) {
+                patch[name] = Array.isArray(value) ? (value.length > 0 ? value : undefined) : value ? String(value) : undefined
+            }
+            update(patch)
+        },
+        [update],
+    )
+
     // 머리줄을 누름 — 같은 열이면 방향만 뒤집고, 다른 열이면 오름차순부터
     const toggleSort = useCallback(
         (field: S) => {
@@ -146,13 +159,16 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
     const [resetVersion, setResetVersion] = useState(0)
 
     // CM-03 [필터 초기화] · 필터 줄 [초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠.
-    // sort: true면 정렬도 기본으로(IV-01 [안전재고 대비순]이 켜져 있을 때). 화면에서 resetFilters() 뒤에 setSort(null)을
+    // sort: true면 정렬도 기본으로(IV-01 [안전재고 대비순]이 켜져 있을 때).
+    // filters: 지운 뒤 넣을 값 — 숫자 상자(SO-04 승인 대기 등)가 '그 조건만'으로 바꿀 때. 검색어 · 기간이 남으면 상자 숫자와
+    // 목록 건수가 달라져서(목록 표 공통 6 '옮겨 간 목록에서 같은 숫자가 나올 때만'). 같은 이유로 주소 변경 한 번에. 화면에서 resetFilters() 뒤에 setSort(null)을
     // 이어 부르지 않고 한 번에 고치는 이유: 같은 클릭 안의 두 번째 setSearchParams(prev => …)는 첫 번째 결과를 모르는
     // prev를 받아 한쪽 변경이 사라질 수 있음
     const resetFilters = useCallback(
-        (options?: { sort?: boolean }) => {
+        (options?: { sort?: boolean; filters?: FilterValues<F> }) => {
             const patch: Patch = { page: undefined }
             for (const name of Object.keys(spec)) patch[name] = undefined
+            Object.assign(patch, options?.filters)
             if (options?.sort) {
                 patch.sort = undefined
                 patch.direction = undefined
@@ -163,7 +179,7 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
         [update, spec],
     )
 
-    return { params, hasFilters, sizes, setPage, setSize, setFilter, toggleSort, setSort, resetFilters, resetVersion }
+    return { params, hasFilters, sizes, setPage, setSize, setFilter, setFilters, toggleSort, setSort, resetFilters, resetVersion }
 }
 
 // 범위 밖 페이지 — 서버는 200 + 빈 items + totalPages를 줌(백엔드 페이지 규칙).

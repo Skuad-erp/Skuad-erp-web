@@ -13,3 +13,12 @@ export function addDays(date: string, days: number) {
     const [year, month, day] = date.split('-').map(Number)
     return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
+
+// 있는 날짜(yyyy-MM-dd)인지 — 모양만 맞는 13월 · 32일 · 2월 30일은 거짓. 주소를 손으로 고친 값을 거를 때(addDays는
+// 날짜가 아닌 값에서 RangeError를 던져서 먼저 확인)
+export function isValidDate(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+    const [year, month, day] = value.split('-').map(Number)
+    const date = new Date(Date.UTC(year, month - 1, day))
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}

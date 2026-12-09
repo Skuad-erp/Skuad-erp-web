@@ -11,10 +11,10 @@ type KpiTileProps = {
     onRetry?: () => void // 실패했을 때 › 자리의 [다시 시도](화면 명세 DA-01 '위젯 오류')
     onClick?: () => void // 있으면 상자 전체가 버튼 + › — 아래 목록에 필터를 거는 상자
     selected?: boolean // 그 필터가 지금 걸려 있음
-    valueTone?: 'warning' | 'danger' // 숫자 강조 — PO-01 확정 대기 · 지연 1건 이상(조건은 화면이 정함)
+    valueTone?: 'primary' | 'warning' | 'danger' // 숫자 강조 — PO-01 확정 대기 · 지연 · SO-04 도착 대기 1건 이상(조건은 화면이 정함)
 }
 
-const VALUE_TONE = { warning: 'text-warning', danger: 'text-danger' } as const
+const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning', danger: 'text-danger' } as const
 
 export function KpiTile({ label, value, isError = false, onRetry, onClick, selected = false, valueTone }: KpiTileProps) {
     // 데이터 → 오류 → 로딩: 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0이 아닌 "—"(CM-10).
