@@ -35,8 +35,17 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                 <Controller
                     control={control}
                     name={`lines.${index}.item`}
-                    render={({ field }) => (
-                        <ItemPicker value={field.value} onChange={field.onChange} pickedSkus={pickedSkus} label={`${no}번째 줄 부품`} className="w-110" />
+                    // 부품 오류는 서버 400만(요청할 수 없는 부품 · 같은 부품) — 칸은 빨간 테두리, 문구는 화면이 토스트로
+                    render={({ field, fieldState }) => (
+                        <ItemPicker
+                            ref={field.ref}
+                            value={field.value}
+                            onChange={field.onChange}
+                            pickedSkus={pickedSkus}
+                            label={`${no}번째 줄 부품`}
+                            invalid={fieldState.invalid}
+                            className="w-110"
+                        />
                     )}
                 />
             </td>
@@ -50,7 +59,9 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                 <Controller
                     control={control}
                     name={`lines.${index}.quantity`}
-                    render={({ field }) => (
+                    // 수량 오류는 빨간 테두리만(⑤) — 칸 아래 문구 자리가 없는 표 줄이라. 이유는 화면 읽기 프로그램만 읽음(aria-describedby)
+                    render={({ field, fieldState }) => (
+                        <>
                         <input
                             ref={field.ref}
                             name={field.name}
@@ -62,8 +73,18 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                             maxLength={15}
                             placeholder="수량"
                             aria-label={`${no}번째 줄 요청 수량`}
-                            className="h-10 w-30 rounded-md border border-border-input bg-white px-3.5 text-right text-body text-text outline-none placeholder:text-text-hint focus:border-primary"
+                            aria-invalid={fieldState.invalid || undefined}
+                            aria-describedby={fieldState.error ? `${field.name}-error` : undefined}
+                            className={`h-10 w-30 rounded-md border bg-white px-3.5 text-right text-body text-text outline-none placeholder:text-text-hint ${
+                                fieldState.invalid ? 'border-danger' : 'border-border-input focus:border-primary'
+                            }`}
                         />
+                        {fieldState.error && (
+                            <span id={`${field.name}-error`} className="sr-only">
+                                {fieldState.error.message}
+                            </span>
+                        )}
+                        </>
                     )}
                 />
             </td>

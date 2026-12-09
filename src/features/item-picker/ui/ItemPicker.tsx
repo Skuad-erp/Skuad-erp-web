@@ -3,7 +3,7 @@
 // '검색 결과 N건', 줄마다 부품명 + SKU 두 줄 · 오른쪽 단위, 높이 44).
 // WAI-ARIA combobox(목록 자동완성): 입력칸에 커서를 둔 채 ↑↓로 가리키고 Enter로 고름, Esc는 닫고 원래 값으로.
 // 입력을 멈추고 300ms 뒤 검색(검색칸과 같은 간격 — 글자마다 요청하지 않음, handoff SO-05 ⑨)
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { IconCheck, IconChevronDown, IconSearch } from '@tabler/icons-react'
 import { useItemSearch, type ItemRow } from '@/shared/api'
 import { DROPDOWN_ROW_ACTIVE, DROPDOWN_SURFACE } from '@/shared/ui'
@@ -22,9 +22,11 @@ type ItemPickerProps = {
     pickedSkus?: readonly string[]
     label?: string // 화면 읽기 이름(칸에 보이는 글자가 없어서)
     className?: string // 너비 — Figma 품목 줄 440
+    invalid?: boolean // 빨간 테두리 — 서버가 이 줄 부품을 거절했을 때(SO-05 400). 이유 문구는 쓰는 화면이 알려 줌
+    ref?: Ref<HTMLInputElement> // 입력칸 — 양식이 오류 칸으로 커서를 옮길 때(RHF setFocus)
 }
 
-export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 검색', className = '' }: ItemPickerProps) {
+export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 검색', className = '', invalid = false, ref }: ItemPickerProps) {
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('') // 입력칸 글자 — 비어 있고 닫혀 있으면 고른 부품을 보여 줌
     const [keyword, setKeyword] = useState('') // 300ms 멈춘 뒤의 검색어(요청에 씀)
@@ -32,6 +34,8 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     const listId = useId()
     const chosenId = useId()
     const inputRef = useRef<HTMLInputElement>(null)
+    // 바깥 ref에도 같은 입력칸을 줌 — 안쪽은 자기 ref(닫은 뒤 커서 되돌리기 등)를 그대로 씀
+    useImperativeHandle(ref, () => inputRef.current as HTMLInputElement, [])
 
     // 펼친 동안만 조회 — 줄마다 상자가 있어 닫힌 칸까지 부르면 품목 수만큼 요청이 나감
     const search = useItemSearch(keyword, open)
@@ -129,7 +133,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         >
             <div
                 className={`flex h-10 items-center gap-2.5 rounded-md border bg-white pr-3 pl-3 ${
-                    open ? 'border-primary' : 'border-border-input focus-within:border-primary'
+                    invalid ? 'border-danger' : open ? 'border-primary' : 'border-border-input focus-within:border-primary'
                 }`}
             >
                 <IconSearch size={18} aria-hidden className="shrink-0 text-border-input" />
@@ -139,6 +143,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                         type="text"
                         role="combobox"
                         aria-label={label}
+                        aria-invalid={invalid || undefined}
                         aria-autocomplete="list"
                         aria-expanded={open}
                         aria-controls={hasList ? listId : undefined}
