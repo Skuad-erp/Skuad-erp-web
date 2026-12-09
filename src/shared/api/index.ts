@@ -34,3 +34,5 @@ export type {
     StockSummary,
     StockWarehouseRow,
 } from './inventory'
+export { salesOrderKeys, useCreateSalesOrder } from './salesOrders'
+export type { CreateSalesOrderBody, CreateSalesOrderResult, SalesOrderUrgency } from './salesOrders'

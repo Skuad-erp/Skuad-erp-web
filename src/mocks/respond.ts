@@ -1,8 +1,9 @@
 import { HttpResponse } from 'msw/http'
 
 // 서버 공통 응답 형식 그대로 — { success, data, error } (User/Auth 상세 명세 '공통 요청과 응답')
-export function ok<T>(data: T) {
-    return HttpResponse.json({ success: true, data, error: null })
+// status는 성공 코드가 200이 아닐 때만(등록 201 — SO-API-01)
+export function ok<T>(data: T, status = 200) {
+    return HttpResponse.json({ success: true, data, error: null }, { status })
 }
 
 export function fail(status: number, code: string, message: string, details: Record<string, string> | null = null) {
