@@ -21,14 +21,17 @@ export function HqSalesOrderList() {
 
     // 지점 필터 후보 · 요청 지점 이름 — 소속 목록(비활성 포함: 폐점 지점의 지난 발주도 이름으로 보이고 걸러 볼 수 있게).
     // 주소의 지점 코드가 후보에 없으면(손으로 고침) 소속 목록을 받은 뒤엔 조건에서 뺌 — 칸은 '전체'인데 목록만 걸러지지 않게.
-    // 받기 전 · 실패면 주소 값 그대로 보냄(올바른 코드라면 받은 뒤에도 같은 조건이라 다시 요청하지 않음)
+    // 받기 전 · 실패면 주소 값 그대로 보냄(올바른 코드라면 받은 뒤에도 같은 조건이라 다시 요청하지 않음) — 그동안은 그 코드를
+    // 임시 후보로 넣어 칸에 코드를 보임: 후보가 비면 칸이 '전체'인데 목록은 그 지점만 걸러져 있어서(PR #54 리뷰).
+    // 요청 지점 열도 이름을 못 받으면 코드라 같은 기준
     const tenancies = useTenancies({ includeInactive: true })
-    const branchOptions = useMemo<SelectOption[]>(
-        () => (tenancies.data ?? []).filter((t) => t.tenancyType === 'BRANCH').map((t) => ({ value: t.tenancyCode, label: t.name })),
-        [tenancies.data],
-    )
+    const urlBranchCode = list.params.branchCode
+    const branchOptions = useMemo<SelectOption[]>(() => {
+        if (!tenancies.data) return urlBranchCode ? [{ value: urlBranchCode, label: urlBranchCode }] : []
+        return tenancies.data.filter((t) => t.tenancyType === 'BRANCH').map((t) => ({ value: t.tenancyCode, label: t.name }))
+    }, [tenancies.data, urlBranchCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
-    const branchCode = tenancies.data && list.params.branchCode && !branchNames.has(list.params.branchCode) ? undefined : list.params.branchCode
+    const branchCode = tenancies.data && urlBranchCode && !branchNames.has(urlBranchCode) ? undefined : urlBranchCode
 
     const orders = useSalesOrders({
         page,
