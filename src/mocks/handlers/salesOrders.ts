@@ -16,9 +16,11 @@ function addDays(date: string, days: number) {
     return d.toISOString().slice(0, 10)
 }
 
-// 모양(yyyy-MM-dd)과 실제 있는 날짜(2026-02-30 같은 값이 아님)를 함께 봄
+// 모양(yyyy-MM-dd)과 실제 있는 날짜를 함께 봄 — 13월 · 32일은 Invalid Date(시간 값이 NaN — 그대로 addDays에 넘기면
+// toISOString이 RangeError를 던져 400이 아니라 핸들러 오류, PR #36 리뷰), 2월 30일은 3월 2일로 넘어가 값이 달라짐
 function isDate(value: unknown): value is string {
-    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+    return !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()) && addDays(value, 0) === value
 }
 
 // 다음 SO 번호 — 지금 가장 큰 일련번호 + 1(시드 SO-2026-0001~0006 → 새 요청은 0007부터). 연도는 서울 기준 올해
