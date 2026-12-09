@@ -3,7 +3,7 @@
 // 화면 상태 4가지: 불러오는 중 · 내용 · 찾을 수 없음(404 — 없는 번호와 다른 지점 주문을 똑같이) · 조회 실패(CM-10).
 // 승인 · 거절 · 취소 버튼은 #59에서 — 여기서는 화면 이동 버튼(출고 처리 · 도착 확인 · 발주 요청 등록)만
 import type { ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { IconChevronLeft } from '@tabler/icons-react'
 import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail, type SalesOrderStatus } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
@@ -88,9 +88,14 @@ export function SalesOrderDetailPage() {
 // 머리 — 위치(발주 요청 / 번호) · 뒤로 · 번호 · 상태(Figma SO-02). 번호는 주소에서 — 불러오는 중 · 오류에도 어느 주문인지 보이게
 function DetailHeader({ soNumber, status, children }: { soNumber: string; status?: SalesOrderStatus; children: ReactNode }) {
     const navigate = useNavigate()
-    const location = useLocation()
-    // 앱 안에서 왔으면 뒤로(목록의 검색 · 기간 · 페이지 유지), 주소로 바로 열었으면 목록으로
-    const back = () => (location.key === 'default' ? navigate('/sales-orders') : navigate(-1))
+    // 이 탭에서 앱이 쌓은 이전 기록이 있으면 뒤로(목록의 검색 · 기간 · 페이지 유지), 없으면 목록으로.
+    // location.key로는 못 가림 — 새 탭에서 SO-05 제출 뒤 replace로 들어와도 새 key가 생겨 '앱 안에서 옴'으로 보임(PR #63 리뷰).
+    // React Router가 history.state에 적는 순번 idx(push면 +1, replace면 그대로)를 봄. 내부 값이라 없으면 목록으로
+    const back = () => {
+        const idx = (window.history.state as { idx?: unknown } | null)?.idx
+        if (typeof idx === 'number' && idx > 0) navigate(-1)
+        else navigate('/sales-orders')
+    }
 
     return (
         <div className="flex flex-col gap-1">
