@@ -6,7 +6,8 @@ export function ok<T>(data: T, status = 200) {
     return HttpResponse.json({ success: true, data, error: null }, { status })
 }
 
-export function fail(status: number, code: string, message: string, details: Record<string, string> | null = null) {
+// details — 400 VALIDATION_ERROR는 { 필드명: 메시지 }, 409 STOCK_INSUFFICIENT는 { items: [...] }(12/1 Sales 합의)라 값 모양을 묶지 않음
+export function fail(status: number, code: string, message: string, details: Record<string, unknown> | null = null) {
     return HttpResponse.json({ success: false, data: null, error: { code, message, details } }, { status })
 }
 

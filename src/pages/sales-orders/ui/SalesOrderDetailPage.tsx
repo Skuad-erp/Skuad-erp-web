@@ -1,40 +1,78 @@
 // SO-02 발주 요청 상세 — 본사 · 지점이 같은 주소, 같은 화면 하나(요청 정보 · 출고 · 도착 칸 · 품목 표는 지점 화면과 같고
 // 다른 건 카드 오른쪽 안내와 버튼뿐 — 화면 명세 SO-02). 목록(SO-01 · 04)처럼 둘로 나누지 않음(12/9 설계).
 // 화면 상태 4가지: 불러오는 중 · 내용 · 찾을 수 없음(404 — 없는 번호와 다른 지점 주문을 똑같이) · 조회 실패(CM-10).
-// 승인 · 거절 · 취소 버튼은 #59에서 — 여기서는 화면 이동 버튼(출고 처리 · 도착 확인 · 발주 요청 등록)만
-import type { ReactNode } from 'react'
+// 처리 버튼(승인, 거절, 지점 취소)은 여기서 확인 모달을 거쳐 보내고(#59), 출고 처리와 도착 확인은 그 화면으로 이동
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { IconChevronLeft } from '@tabler/icons-react'
-import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail, type SalesOrderStatus } from '@/shared/api'
+import {
+    ApiError,
+    useApproveSalesOrder,
+    useCancelSalesOrder,
+    useSalesOrder,
+    useTenancyName,
+    type SalesOrderDetail,
+    type SalesOrderStatus,
+} from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatNumber } from '@/shared/lib'
-import { Button, StateMessage, StatusDot } from '@/shared/ui'
-import { actionsFor } from '../model/salesOrderActions'
+import { Button, ConfirmModal, StateMessage, StatusDot, useToast } from '@/shared/ui'
+import { ACTION_LABEL, actionDoneMessage, actionsFor, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
     labelOf,
+    orderSummaryLine,
     personMeta,
     REJECT_REASON_LABEL,
+    shortageRowsFromDetails,
     shortageRowsOf,
     totalAmountOf,
     URGENCY_LABEL,
+    type ShortageRow,
 } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE } from '../model/salesOrderList'
+import { isOutcomeUnknown, useOutcomeCheck, type OutcomeCheck } from '../model/useOutcomeCheck'
+import { RejectModal } from './RejectModal'
 import { SalesOrderLinesCard } from './SalesOrderLinesCard'
 import { ShortageTable } from './ShortageTable'
 
+// 주소의 번호를 key로 본문을 새로 만듦. 같은 라우트 안에서 다른 주문으로 바로 옮기면(브라우저 방문 기록으로 상세에서 상세로)
+// React는 컴포넌트를 그대로 두어, 앞 주문의 화면 상태(결과 확인, 열린 모달, 부족 줄)가 다음 주문에 남음(PR #65 리뷰 3차).
+// 다른 안: 상태마다 주문 번호를 넣어 거르기 — 결과 확인만 고쳐지고 모달 상태 등은 남아서 안 고름
 export function SalesOrderDetailPage() {
     const { soNumber = '' } = useParams()
+    return <SalesOrderDetailView key={soNumber} soNumber={soNumber} />
+}
+
+function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const user = useAuthStore((s) => s.user)
     const order = useSalesOrder(soNumber)
     const navigate = useNavigate()
+    const showToast = useToast()
+    const approve = useApproveSalesOrder()
+    const cancel = useCancelSalesOrder()
+    const outcome = useOutcomeCheck(soNumber, order.dataUpdatedAt, order.refetch)
+    const [dialog, setDialog] = useState<DetailAction | null>(null)
+    // 거절 모달을 열 때마다 바꾸는 key — 새 양식으로 시작(지난번 입력 버림, 그때의 부족 여부로 사유를 미리 고름)
+    const [rejectKey, setRejectKey] = useState(0)
+    // 승인 409 뒤 상세를 다시 받지 못했을 때만 쓰는 부족 줄(12/9 설계 결정 1). 그 뒤 상세를 한 번이라도 새로 받으면
+    // dataUpdatedAt이 바뀌어 버려짐 — 띠는 다시 받은 상세로 그리는 게 먼저
+    const [stockConflict, setStockConflict] = useState<{ rows: ShortageRow[]; dataAt: number } | null>(null)
+    const tenancyName = useTenancyName(order.data?.branchCode ?? '')
 
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
+    const isHq = user.tenancyType === 'HQ'
+
+    // 부족 줄 — 본사가 승인을 판단할 때만(요청됨). 승인됨의 부족은 SO-03 출고 화면이 다룸
+    const lineShortages = order.data && isHq && order.data.status === 'REQUESTED' ? shortageRowsOf(order.data.lines) : []
+    const fallbackShortages =
+        stockConflict && stockConflict.dataAt === order.dataUpdatedAt && order.data?.status === 'REQUESTED' ? stockConflict.rows : []
+    const shortages = lineShortages.length > 0 ? lineShortages : fallbackShortages
 
     // 데이터 → 오류 → 로딩 순 — 다시 불러오기가 실패해도 보던 상세를 지우지 않음(목록 DataTable과 같은 기준)
     let body: ReactNode
-    if (order.data) body = <DetailBody order={order.data} isHq={user.tenancyType === 'HQ'} />
+    if (order.data) body = <DetailBody order={order.data} isHq={isHq} shortages={shortages} />
     else if (order.error instanceof ApiError && order.error.status === 404) {
         // 없는 번호 · 다른 지점 주문 — 있는지 숨김(공통 규칙 404). 문구는 웹이 정함(12/9 SO-02 결정 ④)
         body = (
@@ -64,23 +102,174 @@ export function SalesOrderDetailPage() {
         )
     } else body = <LoadingBody />
 
-    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 승인 · 거절 · 취소는 #59
+    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 화면이 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
+    // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
     const actions = order.data
         ? actionsFor(
               { status: order.data.status, branchCode: order.data.branchCode, requesterEmployeeNumber: order.data.requestedBy.employeeNumber },
               user,
           )
         : null
+    const locked = outcome.check !== null || outcome.stale !== null
+
+    // 처리 요청 실패(승인, 취소) — 모달을 닫고 알림(열린 동안은 토스트가 dim 아래에 가려짐). 재조회는 훅이 이미 걸어 둠
+    const onActionError = (action: DetailAction, error: Error) => {
+        setDialog(null)
+        if (isOutcomeUnknown(error)) {
+            outcome.start(action)
+            return
+        }
+        if (!(error instanceof ApiError)) return // 코드 버그 — 콘솔에만
+        // 정지, 비밀번호 변경 필요 — http 인터셉터가 로그인 화면이나 강제 변경 화면으로 옮김
+        if (error.code === 'AUTH_ACCOUNT_SUSPENDED' || error.code === 'AUTH_PASSWORD_CHANGE_REQUIRED') return
+        showToast({ message: error.message })
+        // 승인 직전 재고 부족 — 다시 받은 상세로 띠와 [승인] 잠금을 그림. 다시 받기가 실패하면 서버가 준 부족 목록으로
+        // (훅이 건 재조회를 이 refetch가 이어받아 결과를 기다림)
+        if (error.code === 'STOCK_INSUFFICIENT' && order.data) {
+            const rows = shortageRowsFromDetails(error.details, order.data.lines)
+            void order.refetch().then((result) => {
+                if (result.isError && rows.length > 0) setStockConflict({ rows, dataAt: result.dataUpdatedAt })
+            })
+        }
+    }
+
+    // 성공 — 훅이 상세를 다시 받은 뒤에 불림(모달은 그때까지 '처리 중…'), 바뀐 상태와 버튼이 그려진 채로 닫고 토스트.
+    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차, 2차 — useOutcomeCheck succeed)
+    const run = (action: 'approve' | 'cancel') => {
+        const mutation = action === 'approve' ? approve : cancel
+        mutation.mutate(soNumber, {
+            onSuccess: () => {
+                setDialog(null)
+                showToast({ message: actionDoneMessage(action, soNumber) })
+                outcome.succeed(action)
+            },
+            onError: (error) => onActionError(action, error),
+        })
+    }
+
+    const openReject = () => {
+        setRejectKey((key) => key + 1)
+        setDialog('reject')
+    }
+
+    // 확인 모달 대상 줄(CM-04 1줄) — 소속 목록을 못 받으면 지점 이름 대신 코드(목록 SO-01과 같음)
+    const branchLabel = order.data && tenancyName && tenancyName !== '—' ? tenancyName : (order.data?.branchCode ?? '')
+    const target = order.data ? orderSummaryLine(order.data, branchLabel) : ''
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
             <DetailHeader soNumber={soNumber} status={order.data?.status}>
-                {actions?.ship && <Button onClick={() => navigate(`/sales-orders/${soNumber}/ship`)}>출고 처리</Button>}
-                {actions?.arrive && <Button onClick={() => navigate(`/sales-orders/${soNumber}/arrive`)}>도착 확인</Button>}
-                {/* 새 번호로 접수되고 이 요청은 거절됨 · 취소됨으로 남음(FR-SO-07 · AC-11) — 빈 양식으로 감 */}
-                {actions?.reorder && <Button onClick={() => navigate('/sales-orders/new')}>발주 요청 등록</Button>}
+                {/* Figma SO-02 머리: [거절](흰 바탕, 빨간 글자) 다음 [승인](맨 오른쪽, 부족 품목이 있으면 회색 잠금) */}
+                {actions?.reject && (
+                    <Button variant="danger-outline" locked={locked} onClick={openReject} className="w-24">
+                        거절
+                    </Button>
+                )}
+                {actions?.approve && (
+                    <Button locked={locked || shortages.length > 0} onClick={() => setDialog('approve')} className="w-24">
+                        승인
+                    </Button>
+                )}
+                {actions?.cancel && (
+                    <Button variant="danger-outline" locked={locked} onClick={() => setDialog('cancel')}>
+                        발주 취소
+                    </Button>
+                )}
+                {actions?.ship && (
+                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/ship`)}>
+                        출고 처리
+                    </Button>
+                )}
+                {actions?.arrive && (
+                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/arrive`)}>
+                        도착 확인
+                    </Button>
+                )}
+                {/* 새 번호로 접수되고 이 요청은 거절됨, 취소됨으로 남음(FR-SO-07, AC-11) — 빈 양식으로 감 */}
+                {actions?.reorder && (
+                    <Button locked={locked} onClick={() => navigate('/sales-orders/new')}>
+                        발주 요청 등록
+                    </Button>
+                )}
             </DetailHeader>
+            {outcome.check && <OutcomeNotice check={outcome.check} onRetry={outcome.retry} />}
+            {outcome.stale && <StaleNotice action={outcome.stale} retrying={order.isFetching} onRetry={outcome.retry} />}
             {body}
+
+            {/* 모달은 상세가 있으면 늘 그려 둠(열림은 dialog로) — 처리 뒤 다시 받은 상태로 버튼이 사라져도 열린 모달이
+                DOM에서 빠지지 않게(빠지면 커서가 연 버튼으로 돌아가지 못함) */}
+            {order.data && (
+                <>
+                    <ConfirmModal
+                        open={dialog === 'approve'}
+                        title="발주 요청 승인"
+                        target={target}
+                        result="승인하면 출고 대기로 바뀝니다. 재고는 출고할 때 빠집니다."
+                        confirmLabel="승인"
+                        pending={approve.isPending}
+                        onConfirm={() => run('approve')}
+                        onClose={() => setDialog(null)}
+                    />
+                    <RejectModal
+                        key={rejectKey}
+                        open={dialog === 'reject'}
+                        order={order.data}
+                        branchLabel={branchLabel}
+                        hasShortage={shortages.length > 0}
+                        onClose={() => setDialog(null)}
+                        onUnknownOutcome={() => outcome.start('reject')}
+                        onSucceeded={() => outcome.succeed('reject')}
+                    />
+                    <ConfirmModal
+                        open={dialog === 'cancel'}
+                        title="발주 요청 취소"
+                        target={target}
+                        result="취소하면 되돌릴 수 없습니다. 출고 전이라 재고는 바뀌지 않습니다."
+                        confirmLabel="발주 취소"
+                        tone="danger"
+                        pending={cancel.isPending}
+                        onConfirm={() => run('cancel')}
+                        onClose={() => setDialog(null)}
+                    />
+                </>
+            )}
+        </div>
+    )
+}
+
+// 처리 결과 확인 중(CM-08) 띠 — 머리 바로 아래. 확인이 끝나면 사라지고 결과는 토스트로(완료 또는 처리되지 않음).
+// 다시 받기도 실패하면 잠금을 두고 [다시 확인] — 확인 전에 같은 요청을 다시 보내지 않게
+function OutcomeNotice({ check, onRetry }: { check: OutcomeCheck; onRetry: () => void }) {
+    const label = ACTION_LABEL[check.action]
+    return (
+        <div role="status">
+            {check.failed ? (
+                <Notice tone="warning" title="처리 결과를 확인하지 못했습니다">
+                    <p>{label} 요청이 반영됐는지 아직 모릅니다. 연결 상태를 확인한 뒤 [다시 확인]을 눌러 주세요. 확인될 때까지 버튼을 잠가 둡니다.</p>
+                    <Button variant="secondary" onClick={onRetry} className="mt-3 w-30">
+                        다시 확인
+                    </Button>
+                </Notice>
+            ) : (
+                <Notice tone="warning" title="처리 결과를 확인하고 있습니다">
+                    <p>{label} 요청의 응답을 받지 못해 발주 상태를 다시 불러오고 있습니다. 확인될 때까지 버튼을 잠가 둡니다.</p>
+                </Notice>
+            )}
+        </div>
+    )
+}
+
+// 처리는 됐는데 바뀐 상태를 못 받음(PR #65 리뷰 1차) — 성공 토스트는 이미 떴고(서버가 처리함), 화면은 옛 상태라 버튼을 잠금.
+// [다시 확인]은 상세만 다시 받음(처리 요청은 다시 보내지 않음). 받는 동안은 잠금 — disabled가 아니라 커서가 버튼에 남음
+function StaleNotice({ action, retrying, onRetry }: { action: DetailAction; retrying: boolean; onRetry: () => void }) {
+    return (
+        <div role="status">
+            <Notice tone="warning" title={`${ACTION_LABEL[action]}했지만 바뀐 상태를 불러오지 못했습니다`}>
+                <p>화면은 아직 처리 전 상태입니다. [다시 확인]을 눌러 새 상태를 받아 주세요. 받을 때까지 버튼을 잠가 둡니다.</p>
+                <Button variant="secondary" locked={retrying} onClick={onRetry} className="mt-3 w-30">
+                    다시 확인
+                </Button>
+            </Notice>
         </div>
     )
 }
@@ -136,9 +325,7 @@ function DetailStatus({ status }: { status: SalesOrderStatus }) {
     return <StatusDot tone={SALES_ORDER_STATUS_TONE[status]}>{SALES_ORDER_STATUS_LABEL[status]}</StatusDot>
 }
 
-function DetailBody({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
-    // 부족 띠는 본사가 승인을 판단할 때만(요청됨). 승인됨의 부족은 SO-03 출고 화면이 다룸
-    const shortages = isHq && order.status === 'REQUESTED' ? shortageRowsOf(order.lines) : []
+function DetailBody({ order, isHq, shortages }: { order: SalesOrderDetail; isHq: boolean; shortages: readonly ShortageRow[] }) {
     return (
         <>
             <StatusNotice order={order} isHq={isHq} />

@@ -6,6 +6,7 @@ import type {
     SalesOrderPerson,
     SalesOrderRejectReason,
     SalesOrderUrgency,
+    StockInsufficientDetails,
 } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 
@@ -57,3 +58,21 @@ export const shortageRowsOf = (lines: readonly SalesOrderLine[]): ShortageRow[] 
     lines
         .filter((line) => line.availableQuantity < line.quantity)
         .map((line) => ({ sku: line.sku, itemName: line.itemName, requestedQuantity: line.quantity, availableQuantity: line.availableQuantity }))
+
+// 처리 모달의 대상 줄(승인, 취소 확인 모달과 거절 모달 안내 첫 줄이 같이 씀) — 예: 'SO-2026-0004 (서울 강남지점) 1개 품목, 총 ₩255,000'.
+// 가운뎃점 대신 괄호와 쉼표(12/10 박성현 결정). 금액 안에 쉼표가 있어 항목을 쉼표로만 나누면 헷갈려서 지점은 괄호로 묶음
+export const orderSummaryLine = (order: Pick<SalesOrderDetail, 'soNumber' | 'lines'>, branchLabel: string) =>
+    `${order.soNumber} (${branchLabel}) ${order.lines.length}개 품목, 총 ₩${formatNumber(totalAmountOf(order))}`
+
+// 409 STOCK_INSUFFICIENT의 details.items를 부족 표 줄로. 부품명은 details에 없어 주문 품목에서 찾음(없으면 SKU).
+// 승인 409 뒤 상세를 다시 받지 못했을 때만 씀(12/9 SO-02 설계 결정 1: 띠는 다시 받은 상세로 그리는 게 먼저)
+export function shortageRowsFromDetails(details: unknown, lines: readonly SalesOrderLine[]): ShortageRow[] {
+    const items = (details as Partial<StockInsufficientDetails> | null)?.items
+    if (!Array.isArray(items)) return [] // 모양이 다르면(상세 명세 대기) 띠 없이 토스트만
+    return items.map((item) => ({
+        sku: item.sku,
+        itemName: lines.find((line) => line.sku === item.sku)?.itemName ?? item.sku,
+        requestedQuantity: item.requestedQuantity,
+        availableQuantity: item.availableQuantity,
+    }))
+}

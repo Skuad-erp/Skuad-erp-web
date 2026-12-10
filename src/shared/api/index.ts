@@ -42,7 +42,10 @@ export {
     SALES_ORDER_SORT_FIELDS,
     SALES_ORDER_STATUSES,
     salesOrderKeys,
+    useApproveSalesOrder,
+    useCancelSalesOrder,
     useCreateSalesOrder,
+    useRejectSalesOrder,
     useSalesOrder,
     useSalesOrders,
     useSalesOrderSummary,
@@ -50,6 +53,8 @@ export {
 export type {
     CreateSalesOrderBody,
     CreateSalesOrderResult,
+    RejectSalesOrderBody,
+    SalesOrderActionResult,
     SalesOrderDetail,
     SalesOrderDifferenceReason,
     SalesOrderLine,
@@ -61,4 +66,5 @@ export type {
     SalesOrderStatus,
     SalesOrderSummary,
     SalesOrderUrgency,
+    StockInsufficientDetails,
 } from './salesOrders'
