@@ -4,13 +4,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http, type PageData } from './http'
 
-// 부품 목록 한 행(FR-IT-03). 상세 명세 대기 — 가정: 필드 이름(기본 안전재고는 내부 API 명세의 defaultSafetyStock).
-// 단가 · 등록 · 수정 일시도 응답에 오지만 쓰는 화면(IM-01)이 아직 없어 적지 않음
+// 부품 목록 한 행(FR-IT-03). 상세 명세 대기 — 가정: 필드 이름(기본 안전재고와 단가는 내부 API 명세의 defaultSafetyStock, unitPrice).
+// 등록, 수정 일시도 응답에 오지만 쓰는 화면(IM-01)이 아직 없어 적지 않음
 export type ItemRow = {
     sku: string
     name: string
     category: string
     unit: string // EA · SET · L · BOX(D-06)
+    unitPrice: number // 원, 0 이상 정수(FR-IT-01). SO-05 예상 금액에 씀(#64)
     defaultSafetyStock: number
     active: boolean
 }

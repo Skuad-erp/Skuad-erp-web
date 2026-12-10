@@ -44,6 +44,7 @@ export const itemsHandlers = [
                     name: i.name,
                     category: i.category,
                     unit: i.unit,
+                    unitPrice: i.unitPrice,
                     defaultSafetyStock: i.safetyStock,
                     active: i.active,
                 }),
