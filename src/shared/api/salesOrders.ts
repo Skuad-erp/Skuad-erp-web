@@ -156,6 +156,7 @@ export type StockInsufficientDetails = {
 // 쿼리 키 — [도메인, 종류, 조건]. 제출 · 승인 · 출고 · 도착 · 취소가 발주 전체(목록 · 숫자 · 상세)를 무효화하므로 all을 둠
 export const salesOrderKeys = {
     all: ['salesOrders'] as const,
+    lists: ['salesOrders', 'list'] as const, // 조건과 상관없이 목록 전부 — 처리 결과를 확인한 뒤 목록만 다시 받을 때
     list: (params: SalesOrderListParams) => ['salesOrders', 'list', params] as const,
     summary: ['salesOrders', 'summary'] as const,
     detail: (soNumber: string) => ['salesOrders', 'detail', soNumber] as const,
@@ -253,27 +254,50 @@ export function useCreateSalesOrder() {
     })
 }
 
+// 처리나 결과 확인 뒤 다시 받기 전에, 진행 중인 목록, 숫자, 그 주문 상세 조회를 끊음. 무효화는 데이터가 있는 쿼리의 진행 중 조회만
+// 끊고 새로 받고(cancelRefetch), 데이터가 없는 쿼리(조건을 바꾼 직후의 첫 목록 조회 — 표에는 keepPreviousData로 이전 줄이 보임,
+// 받기에 실패한 숫자, 열리는 중인 상세)는 그 조회를 이어받음(query-core Query.fetch). 처리 전에 시작한 조회가 처리 뒤에 끝나면
+// 처리 전 상태를 '새로 받은 것'으로 보게 돼서(#62 리뷰). 다른 주문 상세는 끊지 않음 — 그 주문의 결과 확인(CM-08)이 받는 중일 수 있음.
+// 끊기(revert)는 바로 반영돼, 같은 틱에 무효화하면 새 조회가 시작됨
+export function cancelSalesOrderRefetches(queryClient: QueryClient, soNumber?: string) {
+    return Promise.all([
+        queryClient.cancelQueries({ queryKey: salesOrderKeys.lists }),
+        queryClient.cancelQueries({ queryKey: salesOrderKeys.summary }),
+        soNumber ? queryClient.cancelQueries({ queryKey: salesOrderKeys.detail(soNumber), exact: true }) : undefined,
+    ])
+}
+
+// 처리 결과 + 다시 받기 경계. refreshFrom = 응답 뒤 진행 중인 조회를 끊은 시각 — 그 뒤에 받은 목록, 숫자, 그 주문 상세는 모두 처리가
+// 반영된 뒤에 시작한 조회라, 화면(주문별 복구 상태)이 '처리 전 데이터인지'를 이 시각과 견줌. 어느 화면에 있든 같은 값이라 처리 중에
+// 화면을 나가거나 목록 페이지가 바뀌어도 맞음(#62 리뷰 — 그 전에는 화면이 자기 쿼리 상태에서 경계를 읽어, 나간 화면이면 틀림)
+export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: number }
+
 // 승인, 거절, 취소 공통 — 다시 보내지 않음(queryClient 기본값). 재고 키는 그대로: 셋 다 재고를 바꾸지 않음
 // (승인은 예약이 없어 그대로 — D-18, 취소는 출고 전이라 그대로 — AC-16, 출고 때 본사 차감, 도착 때 지점 가산 — AC-17).
-// - 성공: 발주 캐시 전체를 무효화하고 다시 받을 때까지 기다림(약속을 돌려줌) — 그동안 확인 모달은 '처리 중…'으로 남고,
+// - 성공: 진행 중인 조회를 끊고(cancelSalesOrderRefetches, 그 시각이 refreshFrom) 발주 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림 — 그동안 확인 모달은 '처리 중…'으로 남고,
 //   닫힐 때는 바뀐 상태와 버튼이 이미 그려져 있음(낙관적 업데이트 없이 성공 토스트와 화면이 엇갈리지 않게).
 //   다시 받기가 실패해도 invalidateQueries는 오류를 삼켜 처리 성공으로 끝남 — 처리 요청이 실패로 바뀌면 서버가 처리한 요청을
 //   화면이 실패로 알리게 되어 그대로 둠. 옛 상태가 남는 경우는 화면(SO-02 주문별 복구 상태)이 버튼 잠금과 [다시 확인]으로 다룸(PR #65 리뷰 1차)
 // - 실패: 무효화만 걸고 기다리지 않음 — 화면이 토스트를 바로 띄우고, 다시 받은 상태로 버튼을 다시 그림(12/2 '실패 = 토스트 + 재조회').
 //   훅 옵션이라 화면이 내려가도 불림 — 목록으로 돌아가면 30초 안이어도 새로 받음. 결과를 모르는 실패(응답 없음, 503)는
 //   화면의 CM-08 확인이 상세를 다시 받으며 이 요청을 대신함
-function useSalesOrderAction<V>(mutationFn: (variables: V) => Promise<SalesOrderActionResult>) {
+function useSalesOrderAction<V>(request: (variables: V) => Promise<SalesOrderActionResult>, soNumberOf: (variables: V) => string) {
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn,
+        // 끊기는 응답 바로 뒤 여기서(cancelQueries는 실패하지 않아 처리 성공이 실패로 바뀌지 않음), 무효화는 아래 onSuccess에서
+        mutationFn: async (variables: V): Promise<SalesOrderActionOutcome> => {
+            const result = await request(variables)
+            await cancelSalesOrderRefetches(queryClient, soNumberOf(variables))
+            return { ...result, refreshFrom: Date.now() }
+        },
         onSuccess: () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
         onError: () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
     })
 }
 
 // 승인(SO-API-05) — 서버가 승인 직전에 출고 창고 재고를 다시 봄. 부족하면 409 STOCK_INSUFFICIENT + details.items
-export const useApproveSalesOrder = () => useSalesOrderAction(salesOrdersApi.approve)
+export const useApproveSalesOrder = () => useSalesOrderAction(salesOrdersApi.approve, (soNumber) => soNumber)
 // 거절(SO-API-06) — 사유나 메모가 틀리면 400 VALIDATION_ERROR + details { reasonCode | memo: 문구 }
-export const useRejectSalesOrder = () => useSalesOrderAction(salesOrdersApi.reject)
+export const useRejectSalesOrder = () => useSalesOrderAction(salesOrdersApi.reject, ({ soNumber }) => soNumber)
 // 지점 취소(SO-API-09) — 승인됨에서만, 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건(FR-SO-11)
-export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.cancel)
+export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.cancel, (soNumber) => soNumber)

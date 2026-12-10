@@ -35,6 +35,7 @@ export type {
     StockWarehouseRow,
 } from './inventory'
 export {
+    cancelSalesOrderRefetches,
     SALES_ORDER_DEFAULT_DAYS,
     SALES_ORDER_DIFFERENCE_REASONS,
     SALES_ORDER_MAX_DAYS,
@@ -55,6 +56,7 @@ export type {
     CreateSalesOrderBody,
     CreateSalesOrderResult,
     RejectSalesOrderBody,
+    SalesOrderActionOutcome,
     SalesOrderActionResult,
     SalesOrderDetail,
     SalesOrderDifferenceReason,
