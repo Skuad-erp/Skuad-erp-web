@@ -12,7 +12,7 @@ import { Button, Modal, useToast } from '@/shared/ui'
 import { REJECT_MEMO_MAX, rejectFormDefaults, rejectFormSchema, toRejectBody, type RejectForm } from '../model/rejectForm'
 import { actionDoneMessage } from '../model/salesOrderActions'
 import { orderSummaryLine, REJECT_REASON_LABEL } from '../model/salesOrderDetail'
-import { isOutcomeUnknown } from '../model/useOutcomeCheck'
+import { isOutcomeUnknown } from '../model/orderRecovery'
 
 type RejectModalProps = {
     open: boolean

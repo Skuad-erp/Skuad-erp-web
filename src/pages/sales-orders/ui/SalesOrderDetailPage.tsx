@@ -32,14 +32,15 @@ import {
     type ShortageRow,
 } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE } from '../model/salesOrderList'
-import { isOutcomeUnknown, useOutcomeCheck, type OutcomeCheck } from '../model/useOutcomeCheck'
+import { isOutcomeUnknown, useOrderRecovery, type OutcomeCheck } from '../model/orderRecovery'
 import { RejectModal } from './RejectModal'
 import { SalesOrderLinesCard } from './SalesOrderLinesCard'
 import { ShortageTable } from './ShortageTable'
 
 // 주소의 번호를 key로 본문을 새로 만듦. 같은 라우트 안에서 다른 주문으로 바로 옮기면(브라우저 방문 기록으로 상세에서 상세로)
-// React는 컴포넌트를 그대로 두어, 앞 주문의 화면 상태(결과 확인, 열린 모달, 부족 줄)가 다음 주문에 남음(PR #65 리뷰 3차).
-// 다른 안: 상태마다 주문 번호를 넣어 거르기 — 결과 확인만 고쳐지고 모달 상태 등은 남아서 안 고름
+// React는 컴포넌트를 그대로 두어, 앞 주문의 화면 상태(열린 모달, 거절 양식)가 다음 주문에 남음(PR #65 리뷰 3차).
+// 다른 안: 상태마다 주문 번호를 넣어 거르기 — 모달 상태마다 해야 해서 안 고름. 결과 확인, 처리했지만 못 받음, 재고 부족 대체 줄은
+// 화면을 다시 만들어도 이어지게 주문별 복구 상태(model/orderRecovery)에 둠(#62, 리뷰 4차)
 export function SalesOrderDetailPage() {
     const { soNumber = '' } = useParams()
     return <SalesOrderDetailView key={soNumber} soNumber={soNumber} />
@@ -52,13 +53,10 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const showToast = useToast()
     const approve = useApproveSalesOrder()
     const cancel = useCancelSalesOrder()
-    const outcome = useOutcomeCheck(soNumber, order.dataUpdatedAt, order.refetch)
+    const recovery = useOrderRecovery(soNumber, order.dataUpdatedAt, order.refetch)
     const [dialog, setDialog] = useState<DetailAction | null>(null)
     // 거절 모달을 열 때마다 바꾸는 key — 새 양식으로 시작(지난번 입력 버림, 그때의 부족 여부로 사유를 미리 고름)
     const [rejectKey, setRejectKey] = useState(0)
-    // 승인 409 뒤 상세를 다시 받지 못했을 때만 쓰는 부족 줄(12/9 설계 결정 1). 그 뒤 상세를 한 번이라도 새로 받으면
-    // dataUpdatedAt이 바뀌어 버려짐 — 띠는 다시 받은 상세로 그리는 게 먼저
-    const [stockConflict, setStockConflict] = useState<{ rows: ShortageRow[]; dataAt: number } | null>(null)
     const tenancyName = useTenancyName(order.data?.branchCode ?? '')
 
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
@@ -66,8 +64,8 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
 
     // 부족 줄 — 본사가 승인을 판단할 때만(요청됨). 승인됨의 부족은 SO-03 출고 화면이 다룸
     const lineShortages = order.data && isHq && order.data.status === 'REQUESTED' ? shortageRowsOf(order.data.lines) : []
-    const fallbackShortages =
-        stockConflict && stockConflict.dataAt === order.dataUpdatedAt && order.data?.status === 'REQUESTED' ? stockConflict.rows : []
+    // 승인 409 뒤 상세를 다시 받지 못했을 때만 쓰는 부족 줄(12/9 설계 결정 1). 상세를 새로 받으면 그 상세로 그림
+    const fallbackShortages = recovery.shortageRows && order.data?.status === 'REQUESTED' ? recovery.shortageRows : []
     const shortages = lineShortages.length > 0 ? lineShortages : fallbackShortages
 
     // 데이터 → 오류 → 로딩 순 — 다시 불러오기가 실패해도 보던 상세를 지우지 않음(목록 DataTable과 같은 기준)
@@ -102,7 +100,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
         )
     } else body = <LoadingBody />
 
-    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 화면이 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
+    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 주문에 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
     // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
     const actions = order.data
         ? actionsFor(
@@ -110,13 +108,13 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
               user,
           )
         : null
-    const locked = outcome.check !== null || outcome.stale !== null
+    const locked = recovery.check !== null || recovery.stale !== null
 
     // 처리 요청 실패(승인, 취소) — 모달을 닫고 알림(열린 동안은 토스트가 dim 아래에 가려짐). 재조회는 훅이 이미 걸어 둠
     const onActionError = (action: DetailAction, error: Error) => {
         setDialog(null)
         if (isOutcomeUnknown(error)) {
-            outcome.start(action)
+            recovery.start(action)
             return
         }
         if (!(error instanceof ApiError)) return // 코드 버그 — 콘솔에만
@@ -124,24 +122,18 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
         if (error.code === 'AUTH_ACCOUNT_SUSPENDED' || error.code === 'AUTH_PASSWORD_CHANGE_REQUIRED') return
         showToast({ message: error.message })
         // 승인 직전 재고 부족 — 다시 받은 상세로 띠와 [승인] 잠금을 그림. 다시 받기가 실패하면 서버가 준 부족 목록으로
-        // (훅이 건 재조회를 이 refetch가 이어받아 결과를 기다림)
-        if (error.code === 'STOCK_INSUFFICIENT' && order.data) {
-            const rows = shortageRowsFromDetails(error.details, order.data.lines)
-            void order.refetch().then((result) => {
-                if (result.isError && rows.length > 0) setStockConflict({ rows, dataAt: result.dataUpdatedAt })
-            })
-        }
+        if (error.code === 'STOCK_INSUFFICIENT' && order.data) recovery.stockConflict(shortageRowsFromDetails(error.details, order.data.lines))
     }
 
     // 성공 — 훅이 상세를 다시 받은 뒤에 불림(모달은 그때까지 '처리 중…'), 바뀐 상태와 버튼이 그려진 채로 닫고 토스트.
-    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차, 2차 — useOutcomeCheck succeed)
+    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차, 2차 — orderRecovery succeed)
     const run = (action: 'approve' | 'cancel') => {
         const mutation = action === 'approve' ? approve : cancel
         mutation.mutate(soNumber, {
             onSuccess: () => {
                 setDialog(null)
                 showToast({ message: actionDoneMessage(action, soNumber) })
-                outcome.succeed(action)
+                recovery.succeed(action)
             },
             onError: (error) => onActionError(action, error),
         })
@@ -192,8 +184,8 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                     </Button>
                 )}
             </DetailHeader>
-            {outcome.check && <OutcomeNotice check={outcome.check} onRetry={outcome.retry} />}
-            {outcome.stale && <StaleNotice action={outcome.stale} retrying={order.isFetching} onRetry={outcome.retry} />}
+            {recovery.check && <OutcomeNotice check={recovery.check} onRetry={recovery.retry} />}
+            {recovery.stale && <StaleNotice action={recovery.stale} retrying={order.isFetching} onRetry={recovery.retry} />}
             {body}
 
             {/* 모달은 상세가 있으면 늘 그려 둠(열림은 dialog로) — 처리 뒤 다시 받은 상태로 버튼이 사라져도 열린 모달이
@@ -217,8 +209,8 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         branchLabel={branchLabel}
                         hasShortage={shortages.length > 0}
                         onClose={() => setDialog(null)}
-                        onUnknownOutcome={() => outcome.start('reject')}
-                        onSucceeded={() => outcome.succeed('reject')}
+                        onUnknownOutcome={() => recovery.start('reject')}
+                        onSucceeded={() => recovery.succeed('reject')}
                     />
                     <ConfirmModal
                         open={dialog === 'cancel'}
