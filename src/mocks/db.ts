@@ -1,5 +1,5 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
-import type { MovementType, Tenancy } from '@/shared/api'
+import type { MovementType, SalesOrderDifferenceReason, SalesOrderRejectReason, Tenancy } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { HQ, type Role } from '@/shared/lib'
 import { seed } from './seed'
@@ -154,9 +154,14 @@ export type MockSalesOrder = {
     memo: string | null
     requestedBy: string // 사번
     requestedAt: string // 시드는 yyyy-MM-dd, 새 요청은 'yyyy-MM-dd HH:mm'(서울)
-    approvedBy: string | null
+    approvedBy: string | null // 사번
+    approvedAt: string | null // 'yyyy-MM-dd HH:mm' — 시드에 없음
+    rejection: { reasonCode: SalesOrderRejectReason; memo: string | null } | null // 거절됨만
     shippedDate: string | null // 실제 출고일(업무일)
+    shippedBy: string | null // 출고 담당 사번 — 시드에 없음
     arrivedDate: string | null // 실제 도착일(업무일)
+    arrivedBy: string | null // 도착 확인자 사번 — 시드에 없음
+    difference: { reasonCode: SalesOrderDifferenceReason; memo: string | null } | null // 도착 차이가 있을 때만
     lines: MockSalesOrderLine[]
 }
 
@@ -189,8 +194,13 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
         requestedBy: row.requested_by,
         requestedAt: row.requested_at,
         approvedBy: row.approved_by || null,
+        approvedAt: null, // 시드에 승인 시각 · 출고 담당 · 도착 확인자 · 차이 사유 칸이 없음 — 채우지 않음(D-11)
+        rejection: null,
         shippedDate: loadedAsApproved ? null : row.shipped_at || null,
+        shippedBy: null,
         arrivedDate: loadedAsApproved ? null : row.delivered_at || null,
+        arrivedBy: null,
+        difference: null,
         lines: seed.salesOrderLines
             .filter((line) => line.so_number === row.so_number)
             .map((line) => {
@@ -232,7 +242,7 @@ export const db = {
     warehouses, // 본사 5 · 지점 80(WH-BR-016만 비활성, 재고 행 없음)
     stocks, // 801행, 현재고 0인 행 49개
     movements, // 초기 재고 752건(현재고 양수 행) — 뒤에 쌓인 것일수록 최근
-    salesOrders, // 6건 — 요청 2 · 승인 2 · 출고 1 · 도착 완료 1(SO-2026-0001~0006), 새 요청은 SO-2026-0007부터
+    salesOrders, // 6건 — 요청 2 · 승인 3 · 도착 완료 1(SO-2026-0001~0006, 승인 3건은 D-11), 새 요청은 SO-2026-0007부터
 }
 
 // ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──

@@ -36,18 +36,26 @@ export type {
 } from './inventory'
 export {
     SALES_ORDER_DEFAULT_DAYS,
+    SALES_ORDER_DIFFERENCE_REASONS,
     SALES_ORDER_MAX_DAYS,
+    SALES_ORDER_REJECT_REASONS,
     SALES_ORDER_SORT_FIELDS,
     SALES_ORDER_STATUSES,
     salesOrderKeys,
     useCreateSalesOrder,
+    useSalesOrder,
     useSalesOrders,
     useSalesOrderSummary,
 } from './salesOrders'
 export type {
     CreateSalesOrderBody,
     CreateSalesOrderResult,
+    SalesOrderDetail,
+    SalesOrderDifferenceReason,
+    SalesOrderLine,
     SalesOrderListParams,
+    SalesOrderPerson,
+    SalesOrderRejectReason,
     SalesOrderRow,
     SalesOrderSortField,
     SalesOrderStatus,
