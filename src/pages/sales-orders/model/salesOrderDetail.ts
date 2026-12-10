@@ -6,6 +6,7 @@ import type {
     SalesOrderPerson,
     SalesOrderRejectReason,
     SalesOrderUrgency,
+    StockInsufficientDetails,
 } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 
@@ -57,3 +58,16 @@ export const shortageRowsOf = (lines: readonly SalesOrderLine[]): ShortageRow[] 
     lines
         .filter((line) => line.availableQuantity < line.quantity)
         .map((line) => ({ sku: line.sku, itemName: line.itemName, requestedQuantity: line.quantity, availableQuantity: line.availableQuantity }))
+
+// 409 STOCK_INSUFFICIENT의 details.items를 부족 표 줄로. 부품명은 details에 없어 주문 품목에서 찾음(없으면 SKU).
+// 승인 409 뒤 상세를 다시 받지 못했을 때만 씀(12/9 SO-02 설계 결정 1: 띠는 다시 받은 상세로 그리는 게 먼저)
+export function shortageRowsFromDetails(details: unknown, lines: readonly SalesOrderLine[]): ShortageRow[] {
+    const items = (details as Partial<StockInsufficientDetails> | null)?.items
+    if (!Array.isArray(items)) return [] // 모양이 다르면(상세 명세 대기) 띠 없이 토스트만
+    return items.map((item) => ({
+        sku: item.sku,
+        itemName: lines.find((line) => line.sku === item.sku)?.itemName ?? item.sku,
+        requestedQuantity: item.requestedQuantity,
+        availableQuantity: item.availableQuantity,
+    }))
+}
