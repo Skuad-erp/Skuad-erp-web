@@ -38,3 +38,11 @@ export function actionsFor(target: ActionTarget, user: Pick<AuthUser, 'role' | '
         reorder: ownBranch && (status === 'REJECTED' || status === 'CANCELED'),
     }
 }
+
+// 상세에서 보내는 처리 요청(승인, 거절, 취소)과 성공하면 바뀌는 상태. 처리 결과 확인(CM-08)이 다시 받은 상태와 맞춰 봄
+export type DetailAction = 'approve' | 'reject' | 'cancel'
+export const ACTION_TARGET_STATUS: Record<DetailAction, SalesOrderStatus> = { approve: 'APPROVED', reject: 'REJECTED', cancel: 'CANCELED' }
+export const ACTION_LABEL: Record<DetailAction, string> = { approve: '승인', reject: '거절', cancel: '취소' }
+
+// 성공 토스트(명세에 문구가 없어 웹이 정함, 12/9 SO-02 설계 결정 4). 확인 모달로 성공했을 때와 CM-08로 확인했을 때 같은 문구
+export const actionDoneMessage = (action: DetailAction, soNumber: string) => `${soNumber} 발주 요청을 ${ACTION_LABEL[action]}했습니다.`
