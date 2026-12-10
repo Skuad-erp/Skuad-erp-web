@@ -4,6 +4,7 @@
 // (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { tokenStore } from '@/shared/auth'
 import type { Role, SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 
@@ -197,12 +198,17 @@ export function useSalesOrderSummary() {
 // 404면 보던 상세를 비움(null): 일시 오류가 아니라 '이 사용자에게 없는 주문'이라는 서버의 답이라 캐시에 남은 메모 · 담당자 ·
 // 품목과 그걸로 그린 버튼을 더 보이면 안 됨(같은 사원의 소속이 바뀌면 캐시가 안 지워짐 — PR #63 리뷰). 화면에서 오류를 먼저 보는 것만으론
 // 다음 다시 불러오기가 5xx면 오류가 그것으로 바뀌어 옛 상세가 되살아남. 5xx나 응답 없음은 보던 값을 둠 — useStockItemDetail과 같은 방식.
-// 받기는 화면(useSalesOrder)과 처리 결과 확인(useFetchSalesOrder)이 같이 써서 404 처리가 같게(#62)
+// 받기는 화면(useSalesOrder)과 처리 결과 확인(useFetchSalesOrder)이 같이 써서 404 처리가 같게(#62).
+// null은 보낸 때와 로그인 세대가 같을 때만 씀 — 결과 확인 조회는 abort 신호 없이 끝까지 받아서, 그사이 로그아웃하고 다른 사람이
+// 로그인했으면 이전 사용자의 답이 새 사용자 캐시를 지울 수 있음. 보낸 때의 세대로 거르는 건 http.ts의 401 처리와 같은 규칙(PR #67 리뷰).
+// 오류는 그대로 던짐
 async function fetchDetail(queryClient: QueryClient, soNumber: string, signal?: AbortSignal) {
+    const session = tokenStore.getGeneration()
     try {
         return await salesOrdersApi.detail(soNumber, signal)
     } catch (e) {
-        if (e instanceof ApiError && e.status === 404) queryClient.setQueryData<SalesOrderDetail | null>(salesOrderKeys.detail(soNumber), null)
+        if (e instanceof ApiError && e.status === 404 && session === tokenStore.getGeneration())
+            queryClient.setQueryData<SalesOrderDetail | null>(salesOrderKeys.detail(soNumber), null)
         throw e
     }
 }
