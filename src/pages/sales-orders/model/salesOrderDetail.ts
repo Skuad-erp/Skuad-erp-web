@@ -76,7 +76,7 @@ export const orderSummaryLine = (order: OrderSummary, branchLabel: string) =>
     `${order.soNumber} (${branchLabel}) ${order.lineCount}개 품목, 총 ₩${formatNumber(order.totalAmount)}`
 
 // 409 STOCK_INSUFFICIENT의 details.items를 부족 표 줄로. 부품명은 details에 없어 주문 품목에서 찾음(없으면 SKU).
-// 승인 409 뒤 상세를 다시 받지 못했을 때만 씀(12/9 SO-02 설계 결정 1: 띠는 다시 받은 상세로 그리는 게 먼저)
+// 승인(SO-02), 출고(SO-03) 409 뒤 상세를 다시 받지 못했을 때만 씀(12/9 SO-02 설계 결정 1, SO-03 설계 결정 ④: 띠는 다시 받은 상세로 그리는 게 먼저)
 export function shortageRowsFromDetails(details: unknown, lines: readonly SalesOrderLine[]): ShortageRow[] {
     const items = (details as Partial<StockInsufficientDetails> | null)?.items
     if (!Array.isArray(items)) return [] // 모양이 다르면(상세 명세 대기) 띠 없이 토스트만
