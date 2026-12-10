@@ -4,7 +4,7 @@
 // (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Role, SortDirection } from '@/shared/lib'
-import { http, type PageData } from './http'
+import { ApiError, http, type PageData } from './http'
 
 // 발주 상태 — 백엔드 요구사항 상태 값 그대로(도착 완료는 RECEIVED — D-07)
 export const SALES_ORDER_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED'] as const
@@ -162,9 +162,23 @@ export function useSalesOrderSummary() {
     return useQuery({ queryKey: salesOrderKeys.summary, queryFn: ({ signal }) => salesOrdersApi.summary(signal) })
 }
 
-// 발주 상세(SO-02) — 404(없는 번호 · 다른 지점 주문)는 재시도하지 않음(queryClient 기본값: 4xx 재시도 없음)
+// 발주 상세(SO-02) — 404(없는 번호 · 다른 지점 주문)는 재시도하지 않음(queryClient 기본값: 4xx 재시도 없음).
+// 404면 보던 상세를 비움(null): 일시 오류가 아니라 '이 사용자에게 없는 주문'이라는 서버의 답이라 캐시에 남은 메모 · 담당자 ·
+// 품목과 그걸로 그린 버튼을 더 보이면 안 됨(같은 사원의 소속이 바뀌면 캐시가 안 지워짐 — PR #63 리뷰). 화면에서 오류를 먼저 보는 것만으론
+// 다음 다시 불러오기가 5xx면 오류가 그것으로 바뀌어 옛 상세가 되살아남. 5xx · 응답 없음은 보던 값을 둠 — useStockItemDetail과 같은 방식
 export function useSalesOrder(soNumber: string) {
-    return useQuery({ queryKey: salesOrderKeys.detail(soNumber), queryFn: ({ signal }) => salesOrdersApi.detail(soNumber, signal) })
+    const queryClient = useQueryClient()
+    return useQuery<SalesOrderDetail | null>({
+        queryKey: salesOrderKeys.detail(soNumber),
+        queryFn: async ({ signal, queryKey }) => {
+            try {
+                return await salesOrdersApi.detail(soNumber, signal)
+            } catch (e) {
+                if (e instanceof ApiError && e.status === 404) queryClient.setQueryData(queryKey, null)
+                throw e
+            }
+        },
+    })
 }
 
 // 발주 제출 — 다시 보내지 않음(queryClient 기본값: 처리 요청 재시도 없음). 같은 요청의 중복 반영을 막는 장치가 명세에 없어
