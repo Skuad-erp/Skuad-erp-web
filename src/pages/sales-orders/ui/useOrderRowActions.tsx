@@ -65,9 +65,11 @@ export function useOrderRowActions({ view, user, branchLabelOf }: Options): {
         ]
     }
 
-    // 표 위 띠 — 상세와 같은 띠에 요청번호를 붙여 어느 주문인지(#62 설계). 여러 주문이면 쌓임
+    // 표 위 띠 — 상세와 같은 띠에 요청번호를 붙여 어느 주문인지(#62 설계). 여러 주문이면 쌓이되 높이를 192px로 막고 띠 영역 안에서
+    // 스크롤함. 띠 하나가 다 보이고 다음 띠가 조금 보여 더 있는 걸 알림. 막지 않으면 띠가 늘수록 표만 줄어 줄이 0개가 되고 페이지
+    // 전체가 스크롤됨(목록 표 공통 3 '표 본문만 스크롤'과 어긋남, PR #67 리뷰). 다른 안: max-h-64(띠 둘이 다 보임) — 표가 한 줄쯤 더 줄어듦
     const notices = recovery.notices.length > 0 && (
-        <div className="flex shrink-0 flex-col gap-2">
+        <div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto">
             {recovery.notices.map(({ soNumber, lock }) => (
                 <RecoveryNotice key={soNumber} lock={lock} soNumber={soNumber} retrying={view.isFetching} onRetry={() => recovery.retry(soNumber)} />
             ))}
