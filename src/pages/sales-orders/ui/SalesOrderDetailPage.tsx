@@ -127,15 +127,14 @@ export function SalesOrderDetailPage() {
     }
 
     // 성공 — 훅이 상세를 다시 받은 뒤에 불림(모달은 그때까지 '처리 중…'), 바뀐 상태와 버튼이 그려진 채로 닫고 토스트.
-    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 보낸 시각을 넘겨 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차)
+    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차, 2차 — useOutcomeCheck succeed)
     const run = (action: 'approve' | 'cancel') => {
         const mutation = action === 'approve' ? approve : cancel
-        const sentAt = Date.now()
         mutation.mutate(soNumber, {
             onSuccess: () => {
                 setDialog(null)
                 showToast({ message: actionDoneMessage(action, soNumber) })
-                outcome.succeed(action, sentAt)
+                outcome.succeed(action)
             },
             onError: (error) => onActionError(action, error),
         })
@@ -212,7 +211,7 @@ export function SalesOrderDetailPage() {
                         hasShortage={shortages.length > 0}
                         onClose={() => setDialog(null)}
                         onUnknownOutcome={() => outcome.start('reject')}
-                        onSucceeded={(sentAt) => outcome.succeed('reject', sentAt)}
+                        onSucceeded={() => outcome.succeed('reject')}
                     />
                     <ConfirmModal
                         open={dialog === 'cancel'}
