@@ -1,5 +1,5 @@
-// SO-02 거절 사유 모달 — Figma 'SO-02 상태 거절 사유 모달'(modal-reject)의 문구와 칸 그대로. 폭은 Figma 560이 아니라
-// 공통 폼 모달 520(Modal md, IV-02와 PO-05 기준)에 맞춤. 사유는 드롭다운 하나(Figma, 안내북), 메모는 기타일 때 필수(FR-SO-07).
+// SO-02 거절 사유 모달 — Figma 'SO-02 상태 거절 사유 모달'(modal-reject)의 문구와 칸 그대로. 다른 점: 폭은 Figma 560이 아니라
+// 공통 폼 모달 520(Modal md, IV-02와 PO-05 기준), 안내 첫 줄은 가운뎃점 없이 번호와 지점을 넣은 대상 줄(확인 모달과 같음). 사유는 드롭다운 하나(Figma, 안내북), 메모는 기타일 때 필수(FR-SO-07).
 // 양식과 거절 요청을 이 모달이 같이 가짐 — 서버 400 details를 칸에 붙이려면 useForm이 있는 곳에서 실패를 받아야 해서.
 // 입력 버림(취소, 닫기, Esc): 상세 화면이 열 때마다 key를 바꿔 이 컴포넌트를 새로 만듦 — 닫을 때 없애면 열린 dialog가
 // DOM에서 빠져 커서가 연 버튼으로 돌아가지 않음
@@ -8,11 +8,10 @@ import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
 import { ApiError, SALES_ORDER_REJECT_REASONS, useRejectSalesOrder, type SalesOrderDetail } from '@/shared/api'
-import { formatNumber } from '@/shared/lib'
 import { Button, Modal, useToast } from '@/shared/ui'
 import { REJECT_MEMO_MAX, rejectFormDefaults, rejectFormSchema, toRejectBody, type RejectForm } from '../model/rejectForm'
 import { actionDoneMessage } from '../model/salesOrderActions'
-import { REJECT_REASON_LABEL, totalAmountOf } from '../model/salesOrderDetail'
+import { orderSummaryLine, REJECT_REASON_LABEL } from '../model/salesOrderDetail'
 import { isOutcomeUnknown } from '../model/useOutcomeCheck'
 
 type RejectModalProps = {
@@ -105,9 +104,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
             {/* noValidate — 브라우저 기본 검사 말풍선 대신 칸 아래 문구 */}
             <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)} className="flex flex-col gap-5">
                 <div id={`${fieldId}-context`} className="text-caption text-text-secondary">
-                    <p>
-                        {order.soNumber} · {branchLabel} · {order.lines.length}품목 · ₩{formatNumber(totalAmountOf(order))}
-                    </p>
+                    <p>{orderSummaryLine(order, branchLabel)}</p>
                     <p>거절하면 이 요청은 끝나요. 지점은 사유를 보고 새 요청을 등록해요.</p>
                 </div>
 

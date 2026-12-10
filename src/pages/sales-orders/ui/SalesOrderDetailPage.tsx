@@ -22,6 +22,7 @@ import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
     labelOf,
+    orderSummaryLine,
     personMeta,
     REJECT_REASON_LABEL,
     shortageRowsFromDetails,
@@ -143,9 +144,7 @@ export function SalesOrderDetailPage() {
 
     // 확인 모달 대상 줄(CM-04 1줄) — 소속 목록을 못 받으면 지점 이름 대신 코드(목록 SO-01과 같음)
     const branchLabel = order.data && tenancyName && tenancyName !== '—' ? tenancyName : (order.data?.branchCode ?? '')
-    const target = order.data
-        ? `${soNumber} · ${branchLabel} · ${order.data.lines.length}개 품목 · ₩${formatNumber(totalAmountOf(order.data))}`
-        : ''
+    const target = order.data ? orderSummaryLine(order.data, branchLabel) : ''
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
