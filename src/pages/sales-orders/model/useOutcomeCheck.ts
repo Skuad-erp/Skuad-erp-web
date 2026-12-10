@@ -15,9 +15,21 @@ export type OutcomeCheck = {
     failed: boolean // 다시 받기도 실패 — 잠금을 두고 [다시 확인]을 보여 줌
 }
 
-export function useOutcomeCheck(soNumber: string, refetch: () => Promise<QueryObserverResult<SalesOrderDetail | null>>) {
+// 처리는 성공했는데 그 뒤 상세를 다시 받지 못함 — 성공 응답은 받았으니 결과는 알지만, 화면은 옛 상태와 옛 버튼을 그림.
+// 상세를 다시 받는 건 훅(useSalesOrderAction)의 무효화인데, invalidateQueries는 다시 받기가 실패해도 오류를 삼켜 처리 성공으로 끝남(PR #65 리뷰 1차)
+type Succeeded = { soNumber: string; action: DetailAction; sentAt: number }
+
+export function useOutcomeCheck(
+    soNumber: string,
+    dataUpdatedAt: number, // 상세를 마지막으로 받은 시각(조회 결과의 dataUpdatedAt) — 실패한 다시 받기로는 바뀌지 않음
+    refetch: () => Promise<QueryObserverResult<SalesOrderDetail | null>>,
+) {
     const [check, setCheck] = useState<OutcomeCheck | null>(null) // null이면 잠금 없음
+    const [succeeded, setSucceeded] = useState<Succeeded | null>(null)
     const showToast = useToast()
+    // 처리 요청을 보낸 뒤로 받은 상세가 없으면 잠금. 상태가 목표와 같은지는 보지 않음 — 성공 직후 다른 사람이 상태를 바꿔도
+    // (승인 뒤 지점 취소 등) 새 상세를 받는 순간 풀리게. 같은 밀리초는 보내기 전 조회일 수 있어 잠금 쪽으로 봄
+    const stale = succeeded !== null && succeeded.soNumber === soNumber && dataUpdatedAt <= succeeded.sentAt ? succeeded.action : null
 
     const run = async (action: DetailAction) => {
         setCheck({ action, failed: false })
@@ -38,9 +50,14 @@ export function useOutcomeCheck(soNumber: string, refetch: () => Promise<QueryOb
 
     return {
         check,
+        stale, // 처리는 됐지만 새 상태를 못 받은 동작, 없으면 null
         start: (action: DetailAction) => void run(action),
+        // 처리 성공 — sentAt은 처리 요청을 보내기 직전 시각(Date.now())
+        succeed: (action: DetailAction, sentAt: number) => setSucceeded({ soNumber, action, sentAt }),
+        // [다시 확인] — 상세 GET만 다시 보냄. 처리 요청(POST)은 다시 보내지 않음
         retry: () => {
             if (check) void run(check.action)
+            else if (stale) void refetch()
         },
     }
 }

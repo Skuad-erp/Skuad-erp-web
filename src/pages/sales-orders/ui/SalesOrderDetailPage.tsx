@@ -45,7 +45,7 @@ export function SalesOrderDetailPage() {
     const showToast = useToast()
     const approve = useApproveSalesOrder()
     const cancel = useCancelSalesOrder()
-    const outcome = useOutcomeCheck(soNumber, order.refetch)
+    const outcome = useOutcomeCheck(soNumber, order.dataUpdatedAt, order.refetch)
     const [dialog, setDialog] = useState<DetailAction | null>(null)
     // 거절 모달을 열 때마다 바꾸는 key — 새 양식으로 시작(지난번 입력 버림, 그때의 부족 여부로 사유를 미리 고름)
     const [rejectKey, setRejectKey] = useState(0)
@@ -95,14 +95,15 @@ export function SalesOrderDetailPage() {
         )
     } else body = <LoadingBody />
 
-    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 화면이 보낸 요청의 결과를 모를 때(CM-08)와 재고 부족 승인뿐
+    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 화면이 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
+    // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
     const actions = order.data
         ? actionsFor(
               { status: order.data.status, branchCode: order.data.branchCode, requesterEmployeeNumber: order.data.requestedBy.employeeNumber },
               user,
           )
         : null
-    const locked = outcome.check !== null
+    const locked = outcome.check !== null || outcome.stale !== null
 
     // 처리 요청 실패(승인, 취소) — 모달을 닫고 알림(열린 동안은 토스트가 dim 아래에 가려짐). 재조회는 훅이 이미 걸어 둠
     const onActionError = (action: DetailAction, error: Error) => {
@@ -125,13 +126,16 @@ export function SalesOrderDetailPage() {
         }
     }
 
-    // 성공 — 훅이 상세를 다시 받은 뒤에 불림(모달은 그때까지 '처리 중…'), 바뀐 상태와 버튼이 그려진 채로 닫고 토스트
+    // 성공 — 훅이 상세를 다시 받은 뒤에 불림(모달은 그때까지 '처리 중…'), 바뀐 상태와 버튼이 그려진 채로 닫고 토스트.
+    // 다시 받기가 실패했으면 옛 상태가 남아 있어, 보낸 시각을 넘겨 버튼을 잠그고 [다시 확인]을 보임(PR #65 리뷰 1차)
     const run = (action: 'approve' | 'cancel') => {
         const mutation = action === 'approve' ? approve : cancel
+        const sentAt = Date.now()
         mutation.mutate(soNumber, {
             onSuccess: () => {
                 setDialog(null)
                 showToast({ message: actionDoneMessage(action, soNumber) })
+                outcome.succeed(action, sentAt)
             },
             onError: (error) => onActionError(action, error),
         })
@@ -183,6 +187,7 @@ export function SalesOrderDetailPage() {
                 )}
             </DetailHeader>
             {outcome.check && <OutcomeNotice check={outcome.check} onRetry={outcome.retry} />}
+            {outcome.stale && <StaleNotice action={outcome.stale} retrying={order.isFetching} onRetry={outcome.retry} />}
             {body}
 
             {/* 모달은 상세가 있으면 늘 그려 둠(열림은 dialog로) — 처리 뒤 다시 받은 상태로 버튼이 사라져도 열린 모달이
@@ -207,6 +212,7 @@ export function SalesOrderDetailPage() {
                         hasShortage={shortages.length > 0}
                         onClose={() => setDialog(null)}
                         onUnknownOutcome={() => outcome.start('reject')}
+                        onSucceeded={(sentAt) => outcome.succeed('reject', sentAt)}
                     />
                     <ConfirmModal
                         open={dialog === 'cancel'}
@@ -243,6 +249,21 @@ function OutcomeNotice({ check, onRetry }: { check: OutcomeCheck; onRetry: () =>
                     <p>{label} 요청의 응답을 받지 못해 발주 상태를 다시 불러오고 있습니다. 확인될 때까지 버튼을 잠가 둡니다.</p>
                 </Notice>
             )}
+        </div>
+    )
+}
+
+// 처리는 됐는데 바뀐 상태를 못 받음(PR #65 리뷰 1차) — 성공 토스트는 이미 떴고(서버가 처리함), 화면은 옛 상태라 버튼을 잠금.
+// [다시 확인]은 상세만 다시 받음(처리 요청은 다시 보내지 않음). 받는 동안은 잠금 — disabled가 아니라 커서가 버튼에 남음
+function StaleNotice({ action, retrying, onRetry }: { action: DetailAction; retrying: boolean; onRetry: () => void }) {
+    return (
+        <div role="status">
+            <Notice tone="warning" title={`${ACTION_LABEL[action]}했지만 바뀐 상태를 불러오지 못했습니다`}>
+                <p>화면은 아직 처리 전 상태입니다. [다시 확인]을 눌러 새 상태를 받아 주세요. 받을 때까지 버튼을 잠가 둡니다.</p>
+                <Button variant="secondary" locked={retrying} onClick={onRetry} className="mt-3 w-30">
+                    다시 확인
+                </Button>
+            </Notice>
         </div>
     )
 }

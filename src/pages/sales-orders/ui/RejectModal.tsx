@@ -21,9 +21,10 @@ type RejectModalProps = {
     hasShortage: boolean // 부족 품목이 있으면 '재고 부족'을 먼저 골라 둠 — 이 컴포넌트를 만들 때(여는 순간) 값
     onClose: () => void
     onUnknownOutcome: () => void // 응답 없음, 503 — 상세 화면이 처리 결과 확인(CM-08)을 시작
+    onSucceeded: (sentAt: number) => void // 거절 성공 — 보낸 시각 뒤로 상세를 못 받았으면 상세 화면이 버튼을 잠금(PR #65 리뷰 1차)
 }
 
-export function RejectModal({ open, order, branchLabel, hasShortage, onClose, onUnknownOutcome }: RejectModalProps) {
+export function RejectModal({ open, order, branchLabel, hasShortage, onClose, onUnknownOutcome, onSucceeded }: RejectModalProps) {
     const reject = useRejectSalesOrder()
     const showToast = useToast()
     const formId = useId()
@@ -52,12 +53,14 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
     }
 
     const submit = (values: RejectForm) => {
+        const sentAt = Date.now()
         reject.mutate(
             { soNumber: order.soNumber, body: toRejectBody(values) },
             {
                 onSuccess: () => {
                     onClose()
                     showToast({ message: actionDoneMessage('reject', order.soNumber) })
+                    onSucceeded(sentAt)
                 },
                 onError: (error) => {
                     // 400은 모달을 열어 둔 채 칸 아래에(입력을 고쳐 다시 보냄). 붙일 칸이 없으면 아래 토스트로
