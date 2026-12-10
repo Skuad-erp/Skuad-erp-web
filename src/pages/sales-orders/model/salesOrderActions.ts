@@ -46,3 +46,23 @@ export const ACTION_LABEL: Record<DetailAction, string> = { approve: '승인', r
 
 // 성공 토스트(명세에 문구가 없어 웹이 정함, 12/9 SO-02 설계 결정 4). 확인 모달로 성공했을 때와 CM-08로 확인했을 때 같은 문구
 export const actionDoneMessage = (action: DetailAction, soNumber: string) => `${soNumber} 발주 요청을 ${ACTION_LABEL[action]}했습니다.`
+
+// 행 메뉴(SO-01, SO-04) 항목 — 상세 버튼과 같은 actionsFor를 읽어 '상세' 아래에 일반 항목, 구분선, 위험 항목 순으로(화면 명세
+// 목록 표 공통 7). 본사: 요청됨 승인 / 거절, 승인됨 출고 처리. 지점: 승인됨 취소, 출고됨 도착 확인. 재요청([발주 요청 등록])은 명세의
+// 행 메뉴에 없어 넣지 않음. 지점 메뉴의 글자는 명세대로 '취소'(상세 버튼은 '발주 취소')
+export type RowAction = 'approve' | 'ship' | 'arrive' | 'reject' | 'cancel'
+export const ROW_ACTION_LABEL: Record<RowAction, string> = {
+    approve: '승인',
+    ship: '출고 처리',
+    arrive: '도착 확인',
+    reject: '거절',
+    cancel: '취소',
+}
+
+const GENERAL_ROW_ACTIONS = ['approve', 'ship', 'arrive'] as const
+const DANGER_ROW_ACTIONS = ['reject', 'cancel'] as const
+
+export const rowActionsOf = (actions: SalesOrderActions) => ({
+    general: GENERAL_ROW_ACTIONS.filter((action) => actions[action]),
+    danger: DANGER_ROW_ACTIONS.filter((action) => actions[action]), // 되돌리기 어려운 동작 — 빨간 글자, 앞에 구분선
+})

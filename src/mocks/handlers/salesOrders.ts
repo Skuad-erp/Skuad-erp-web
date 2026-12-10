@@ -83,6 +83,7 @@ function toRow(order: MockSalesOrder): SalesOrderRow {
         branchCode: order.toWarehouseCode,
         requesterName: requester?.name ?? order.requestedBy, // 목 시드가 깨졌을 때만 사번
         requesterRole: requester?.role ?? 'BRANCH_STAFF',
+        requesterEmployeeNumber: order.requestedBy, // 가정(handoff 7장 신다솔 ⑥) — 상세 requestedBy.employeeNumber와 같은 값
         requestedAt: order.requestedAt.length === 10 ? `${order.requestedAt} 00:00` : order.requestedAt, // 시드는 날짜만 — 목 가정
         desiredArrivalDate: order.desiredArrivalDate,
         lineCount: order.lines.length,

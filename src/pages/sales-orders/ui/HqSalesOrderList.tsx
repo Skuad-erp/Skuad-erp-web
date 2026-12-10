@@ -1,18 +1,27 @@
 // SO-01 발주 목록(본사) — 위쪽 숫자 4개 + 필터 줄(검색 · 상태 · 지점 · 기간) + 발주 표 + 행 메뉴(⋮). Figma 18:1125
 // SO-04(지점)와 같은 틀에 본사만의 것: 지점 필터 · 지연 숫자 상자 · 요청 지점 · 요청자 · 총 금액 열 · 총 수량 · 금액 정렬.
-// 행 메뉴는 이동만(상세 · 출고 처리) — 요청됨의 승인 · 거절은 SO-02 상세 PR에서 확인 모달 · CM-08과 함께 붙임(12/9 설계)
+// 행 메뉴: 상세, 요청됨 승인 / 거절(ADMIN, HQ_MANAGER — 상세와 같은 확인 모달, 거절 사유 모달), 승인됨 출고 처리(→ SO-03).
+// 처리와 결과 확인(CM-08)은 useOrderRowActions(#62)
 import { useMemo } from 'react'
-import { useNavigate, type NavigateFunction } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
-import { salesOrderKeys, useSalesOrders, useSalesOrderSummary, useTenancies, type SalesOrderRow, type SalesOrderStatus } from '@/shared/api'
+import {
+    salesOrderKeys,
+    useSalesOrders,
+    useSalesOrderSummary,
+    useTenancies,
+    type SalesOrderRow,
+    type SalesOrderStatus,
+} from '@/shared/api'
+import { useAuthStore } from '@/shared/auth'
 import { formatNumber, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, Select, type Column, type SelectOption } from '@/shared/ui'
+import { DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, Select, type Column, type RowMenuItem, type SelectOption } from '@/shared/ui'
 import { HQ_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { useOrderRowActions } from './useOrderRowActions'
 
 export function HqSalesOrderList() {
-    const navigate = useNavigate()
+    const user = useAuthStore((s) => s.user)
     const list = useListParams(HQ_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.requestedFrom, list.params.requestedTo)
@@ -62,7 +71,18 @@ export function HqSalesOrderList() {
     const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
 
-    const columns = useMemo(() => makeColumns(navigate, branchNames), [navigate, branchNames])
+    const rowActions = useOrderRowActions({
+        view: {
+            dataUpdatedAt: orders.dataUpdatedAt,
+            isError: orders.isError,
+            isFetching: orders.isFetching,
+            refetch: orders.refetch,
+        },
+        user,
+        branchLabelOf: (row) => branchNames.get(row.branchCode) ?? row.branchCode,
+    })
+    // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
+    const columns = makeColumns(branchNames, rowActions.menuItems)
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
@@ -134,6 +154,7 @@ export function HqSalesOrderList() {
                 <RequestPeriodFilter period={period} onChange={list.setFilters} />
             </div>
 
+            {rowActions.notices}
             <DataTable
                 label="발주 목록"
                 columns={columns}
@@ -146,6 +167,7 @@ export function HqSalesOrderList() {
                 emptyHint="최근 90일 동안 들어온 발주 요청이 없습니다. 이전 요청은 기간을 넓혀 찾을 수 있습니다."
                 noResultHint="검색어를 바꾸거나 상태 · 지점 · 기간 필터를 해제해 보세요."
             />
+            {rowActions.dialogs}
         </div>
     )
 }
@@ -153,8 +175,8 @@ export function HqSalesOrderList() {
 // 10열(Figma 353:3505 — 요청번호 · 요청 지점 · 요청자 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 총 금액 · 상태 · ⋮).
 // 정렬은 요청일 · 총 수량 · 금액(화면 명세 SO-01). 너비는 요청자만 비워 남은 폭을 갖게 함(DataTable table-fixed)
 function makeColumns(
-    navigate: NavigateFunction,
     branchNames: ReadonlyMap<string, string>,
+    menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedAt' | 'totalQuantity' | 'totalAmount'>[] {
     return [
         { key: 'soNumber', header: '요청번호', tone: 'strong', className: 'w-36', render: (row) => <SoNumberLink row={row} /> },
@@ -186,18 +208,7 @@ function makeColumns(
             header: '',
             align: 'right',
             className: 'w-14',
-            render: (row) => (
-                <RowMenu
-                    label={`${row.soNumber} 메뉴`}
-                    items={[
-                        { label: '상세', onSelect: () => navigate(`/sales-orders/${row.soNumber}`) },
-                        // 승인됨: 출고 처리(→ SO-03, 본사 역할 모두 — 라우트 가드와 같음). 요청됨 승인 · 거절은 SO-02 PR에서
-                        ...(row.status === 'APPROVED'
-                            ? [{ label: '출고 처리', onSelect: () => navigate(`/sales-orders/${row.soNumber}/ship`) }]
-                            : []),
-                    ]}
-                />
-            ),
+            render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]
 }

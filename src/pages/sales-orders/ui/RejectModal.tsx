@@ -1,27 +1,28 @@
 // SO-02 거절 사유 모달 — Figma 'SO-02 상태 거절 사유 모달'(modal-reject)의 문구와 칸 그대로. 다른 점: 폭은 Figma 560이 아니라
 // 공통 폼 모달 520(Modal md, IV-02와 PO-05 기준), 안내 첫 줄은 가운뎃점 없이 번호와 지점을 넣은 대상 줄(확인 모달과 같음). 사유는 드롭다운 하나(Figma, 안내북), 메모는 기타일 때 필수(FR-SO-07).
 // 양식과 거절 요청을 이 모달이 같이 가짐 — 서버 400 details를 칸에 붙이려면 useForm이 있는 곳에서 실패를 받아야 해서.
-// 입력 버림(취소, 닫기, Esc): 상세 화면이 열 때마다 key를 바꿔 이 컴포넌트를 새로 만듦 — 닫을 때 없애면 열린 dialog가
+// SO-01 행 메뉴에서도 같은 모달을 엶(#62, OrderActionDialogs). 입력 버림(취소, 닫기, Esc): 연 화면이 열 때마다 key를 바꿔 이 컴포넌트를 새로 만듦 — 닫을 때 없애면 열린 dialog가
 // DOM에서 빠져 커서가 연 버튼으로 돌아가지 않음
 import { useId, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
-import { ApiError, SALES_ORDER_REJECT_REASONS, useRejectSalesOrder, type SalesOrderDetail } from '@/shared/api'
+import { ApiError, SALES_ORDER_REJECT_REASONS, useRejectSalesOrder } from '@/shared/api'
 import { Button, Modal, useToast } from '@/shared/ui'
 import { REJECT_MEMO_MAX, rejectFormDefaults, rejectFormSchema, toRejectBody, type RejectForm } from '../model/rejectForm'
 import { actionDoneMessage } from '../model/salesOrderActions'
-import { orderSummaryLine, REJECT_REASON_LABEL } from '../model/salesOrderDetail'
-import { isOutcomeUnknown } from '../model/useOutcomeCheck'
+import { orderSummaryLine, REJECT_REASON_LABEL, type OrderSummary } from '../model/salesOrderDetail'
+import { sessionGeneration } from '../model/orderRecovery'
+import { failureOf } from '../model/useRunOrderAction'
 
 type RejectModalProps = {
     open: boolean
-    order: SalesOrderDetail
+    order: OrderSummary // 상세 또는 목록 줄(행 메뉴에서 열 때, #62) — 번호, 품목 수, 총 금액만 씀
     branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
-    hasShortage: boolean // 부족 품목이 있으면 '재고 부족'을 먼저 골라 둠 — 이 컴포넌트를 만들 때(여는 순간) 값
+    hasShortage: boolean // 부족 품목이 있으면 '재고 부족'을 먼저 골라 둠 — 이 컴포넌트를 만들 때(여는 순간) 값. 목록은 가용 재고를 몰라 false
     onClose: () => void
-    onUnknownOutcome: () => void // 응답 없음, 503 — 상세 화면이 처리 결과 확인(CM-08)을 시작
-    onSucceeded: () => void // 거절 성공 — 그 뒤 상세를 다시 받지 못했으면 상세 화면이 버튼을 잠금(PR #65 리뷰 1차, 2차)
+    onUnknownOutcome: () => void // 응답 없음, 503 — 연 화면이 처리 결과 확인(CM-08)을 시작
+    onSucceeded: (refreshFrom: number) => void // 거절 성공 — 처리 훅이 준 다시 받기 경계로 연 화면이 잠금을 기록(PR #65 리뷰 1차, 2차, #62 리뷰)
 }
 
 export function RejectModal({ open, order, branchLabel, hasShortage, onClose, onUnknownOutcome, onSucceeded }: RejectModalProps) {
@@ -52,28 +53,26 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
         return fields.length > 0
     }
 
+    // 결과는 mutateAsync의 약속으로 받음 — 응답 전에 화면을 나가도 결과 확인과 잠금이 기록되게. 그사이 사용자가 바뀌었으면 버림
+    // (useRunOrderAction 주석)
     const submit = (values: RejectForm) => {
-        reject.mutate(
-            { soNumber: order.soNumber, body: toRejectBody(values) },
-            {
-                onSuccess: () => {
-                    onClose()
-                    showToast({ message: actionDoneMessage('reject', order.soNumber) })
-                    onSucceeded()
-                },
-                onError: (error) => {
-                    // 400은 모달을 열어 둔 채 칸 아래에(입력을 고쳐 다시 보냄). 붙일 칸이 없으면 아래 토스트로
-                    if (error instanceof ApiError && error.code === 'VALIDATION_ERROR' && showFieldErrors(error)) return
-                    onClose() // 닫고 알림 — 열린 동안은 토스트가 dim 아래에 가려짐(Modal이 최상위 층)
-                    if (isOutcomeUnknown(error)) {
-                        onUnknownOutcome()
-                        return
-                    }
-                    if (!(error instanceof ApiError)) return // 코드 버그 — 콘솔에만
-                    // 정지, 비밀번호 변경 필요 — http 인터셉터가 로그인 화면이나 강제 변경 화면으로 옮김
-                    if (error.code === 'AUTH_ACCOUNT_SUSPENDED' || error.code === 'AUTH_PASSWORD_CHANGE_REQUIRED') return
-                    showToast({ message: error.message }) // 이미 처리됨, 권한 없음 등 — 서버 문구. 재조회는 훅이 걸어 둠
-                },
+        const session = sessionGeneration()
+        void reject.mutateAsync({ soNumber: order.soNumber, body: toRejectBody(values) }).then(
+            ({ refreshFrom }) => {
+                if (sessionGeneration() !== session) return
+                onClose()
+                showToast({ message: actionDoneMessage('reject', order.soNumber) })
+                onSucceeded(refreshFrom)
+            },
+            (error: unknown) => {
+                if (sessionGeneration() !== session) return
+                // 400은 모달을 열어 둔 채 칸 아래에(입력을 고쳐 다시 보냄). 붙일 칸이 없으면 아래 토스트로
+                if (error instanceof ApiError && error.code === 'VALIDATION_ERROR' && showFieldErrors(error)) return
+                onClose() // 닫고 알림 — 열린 동안은 토스트가 dim 아래에 가려짐(Modal이 최상위 층)
+                const failure = failureOf(error) // 승인, 취소와 같은 나눔(useRunOrderAction)
+                if (failure === 'unknown') onUnknownOutcome()
+                // 이미 처리됨, 권한 없음 등 — 서버 문구. 재조회는 훅이 걸어 둠
+                if (failure === 'refused') showToast({ message: (error as ApiError).message })
             },
         )
     }

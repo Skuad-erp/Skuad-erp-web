@@ -1,8 +1,8 @@
 // SO-04 발주 목록(지점) — 위쪽 숫자 4개 + 필터 줄(검색 · 상태 · 기간) + 발주 표 + 행 메뉴(⋮). Figma 18:309
 // 자기 지점 발주 전체(다른 직원 작성분 포함) — 서버가 로그인 소속으로 거름(FR-SO-04, 지점 조건은 보내지 않음).
-// 행 메뉴는 이동만(상세 · 도착 확인) — 승인된 요청의 취소는 SO-02 상세 PR에서 확인 모달 · CM-08과 함께 붙임(12/9 설계)
-import { useMemo } from 'react'
-import { useNavigate, type NavigateFunction } from 'react-router'
+// 행 메뉴: 상세, 출고됨 도착 확인(→ SO-06), 승인됨 구분선 / 취소(지점장은 지점 전체, 직원은 본인 작성분 — 상세와 같은 확인 모달).
+// 처리와 결과 확인(CM-08)은 useOrderRowActions(#62)
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import {
@@ -13,13 +13,16 @@ import {
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
+import { useAuthStore } from '@/shared/auth'
 import { formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, TenancyChip, type Column } from '@/shared/ui'
+import { Button, DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, TenancyChip, type Column, type RowMenuItem } from '@/shared/ui'
 import { BRANCH_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { useOrderRowActions } from './useOrderRowActions'
 
 export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const navigate = useNavigate()
+    const user = useAuthStore((s) => s.user)
     const list = useListParams(BRANCH_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.requestedFrom, list.params.requestedTo)
@@ -43,7 +46,19 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const kpi = summary.data
 
-    const columns = useMemo(() => makeColumns(navigate), [navigate])
+    const branchLabel = branchName && branchName !== '—' ? branchName : branchCode
+    const rowActions = useOrderRowActions({
+        view: {
+            dataUpdatedAt: orders.dataUpdatedAt,
+            isError: orders.isError,
+            isFetching: orders.isFetching,
+            refetch: orders.refetch,
+        },
+        user,
+        branchLabelOf: () => branchLabel, // 자기 지점 주문만 옴
+    })
+    // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
+    const columns = makeColumns(rowActions.menuItems)
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
@@ -51,7 +66,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
             <div className="flex h-10 shrink-0 items-center gap-2.5">
                 <h1 className="text-title text-text">발주 요청</h1>
                 {/* 자기 지점 칩(화면 명세 SO-04 · Figma 445:2861) — 이름을 못 받으면 소속 코드 */}
-                <TenancyChip type="BRANCH" label={branchName && branchName !== '—' ? branchName : branchCode} />
+                <TenancyChip type="BRANCH" label={branchLabel} />
                 <Button onClick={() => navigate('/sales-orders/new')} className="ml-auto gap-1.5">
                     <IconPlus size={16} aria-hidden />
                     발주 요청 등록
@@ -113,6 +128,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 <RequestPeriodFilter period={period} onChange={list.setFilters} />
             </div>
 
+            {rowActions.notices}
             <DataTable
                 label="발주 목록"
                 columns={columns}
@@ -130,13 +146,14 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 }
                 noResultHint="검색어를 바꾸거나 상태 · 기간 필터를 해제해 보세요."
             />
+            {rowActions.dialogs}
         </div>
     )
 }
 
 // 7열(Figma 353:3474 — 요청번호 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 상태 · ⋮). 정렬은 요청일 · 도착 희망일만.
 // 너비는 도착 희망일만 비워 남은 폭을 갖게 함(DataTable table-fixed)
-function makeColumns(navigate: NavigateFunction): readonly Column<SalesOrderRow, 'requestedAt' | 'desiredArrivalDate'>[] {
+function makeColumns(menuItems: (row: SalesOrderRow) => RowMenuItem[]): readonly Column<SalesOrderRow, 'requestedAt' | 'desiredArrivalDate'>[] {
     return [
         {
             key: 'soNumber',
@@ -172,18 +189,7 @@ function makeColumns(navigate: NavigateFunction): readonly Column<SalesOrderRow,
             header: '',
             align: 'right',
             className: 'w-14',
-            render: (row) => (
-                <RowMenu
-                    label={`${row.soNumber} 메뉴`}
-                    items={[
-                        { label: '상세', onSelect: () => navigate(`/sales-orders/${row.soNumber}`) },
-                        // 출고됨: 도착 확인(→ SO-06, 지점장 · 직원 모두). 승인됨 취소는 SO-02 PR에서
-                        ...(row.status === 'SHIPPED'
-                            ? [{ label: '도착 확인', onSelect: () => navigate(`/sales-orders/${row.soNumber}/arrive`) }]
-                            : []),
-                    ]}
-                />
-            ),
+            render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]
 }
