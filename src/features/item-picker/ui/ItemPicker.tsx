@@ -10,8 +10,9 @@ import { DROPDOWN_ROW_ACTIVE, DROPDOWN_SURFACE } from '@/shared/ui'
 
 const DEBOUNCE_MS = 300
 
-// 고른 부품 — 품목 줄이 쓰는 값만(SKU는 요청에, 부품명 · 단위는 화면 표시에)
-export type PickedItem = Pick<ItemRow, 'sku' | 'name' | 'unit'>
+// 고른 부품 — 품목 줄이 쓰는 값만(SKU는 요청에, 부품명과 단위는 화면 표시에, 단가는 SO-05 예상 금액에 #64).
+// 단가는 고른 순간의 값이라 '예상'으로만 씀 — 확정은 제출할 때 서버가 함(FR-SO-02)
+export type PickedItem = Pick<ItemRow, 'sku' | 'name' | 'unit' | 'unitPrice'>
 
 type ItemPickerProps = {
     value: PickedItem | null // 이 줄에서 고른 부품, 없으면 null
@@ -86,7 +87,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         const row = rows[index]
         if (!hasList || !row || isPickedElsewhere(row.sku)) return // 다른 줄에 담은 부품은 고를 수 없음
         close()
-        if (row.sku !== value?.sku) onChange({ sku: row.sku, name: row.name, unit: row.unit })
+        if (row.sku !== value?.sku) onChange({ sku: row.sku, name: row.name, unit: row.unit, unitPrice: row.unitPrice })
     }
 
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
