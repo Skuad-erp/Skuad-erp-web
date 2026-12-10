@@ -37,8 +37,15 @@ import { RejectModal } from './RejectModal'
 import { SalesOrderLinesCard } from './SalesOrderLinesCard'
 import { ShortageTable } from './ShortageTable'
 
+// 주소의 번호를 key로 본문을 새로 만듦. 같은 라우트 안에서 다른 주문으로 바로 옮기면(브라우저 방문 기록으로 상세에서 상세로)
+// React는 컴포넌트를 그대로 두어, 앞 주문의 화면 상태(결과 확인, 열린 모달, 부족 줄)가 다음 주문에 남음(PR #65 리뷰 3차).
+// 다른 안: 상태마다 주문 번호를 넣어 거르기 — 결과 확인만 고쳐지고 모달 상태 등은 남아서 안 고름
 export function SalesOrderDetailPage() {
     const { soNumber = '' } = useParams()
+    return <SalesOrderDetailView key={soNumber} soNumber={soNumber} />
+}
+
+function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const user = useAuthStore((s) => s.user)
     const order = useSalesOrder(soNumber)
     const navigate = useNavigate()
