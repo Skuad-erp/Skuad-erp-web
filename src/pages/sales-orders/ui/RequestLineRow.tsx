@@ -1,11 +1,11 @@
-// SO-05 요청 품목 한 줄 — 부품 · 단위 · 요청 수량 · 자기 지점 현재고 · 안전재고 · 안내 · 줄 삭제(Figma 18:699 요청 품목 카드).
+// SO-05 요청 품목 한 줄 — 부품, 단위, 요청 수량, 자기 지점 현재고, 안전재고, 안내, 단가와 금액(#64), 줄 삭제(Figma 18:699 요청 품목 카드).
 // 줄마다 단건 재고를 불러야 해서 줄을 컴포넌트로 뺌 — 훅은 반복문 안에서 부를 수 없음
 import { Controller, useWatch, type Control } from 'react-hook-form'
 import { IconX } from '@tabler/icons-react'
 import { ItemPicker } from '@/features/item-picker'
 import { useSingleStock } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import type { RequestForm } from '../model/requestForm'
+import { lineAmount, type RequestForm } from '../model/requestForm'
 
 type RequestLineRowProps = {
     index: number
@@ -28,6 +28,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
     // 화면 명세 SO-05 — 현재고 < 안전재고면 주황 숫자, 현재고 + 요청 수량 < 안전재고면 회색 안내. 둘 다 막지 않음(FR-ST-05)
     const low = known && current < safety
     const recover = known && current + (Number(quantity) || 0) < safety
+    const amount = lineAmount({ item, quantity })
 
     return (
         <tr className="h-14 border-b border-divider">
@@ -44,7 +45,8 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                             pickedSkus={pickedSkus}
                             label={`${no}번째 줄 부품`}
                             invalid={fieldState.invalid}
-                            className="w-110"
+                            // Figma는 440, 단가와 금액 열을 더하며 320으로 줄임(#64 A안) — 긴 부품명은 끝이 말줄임, 펼친 목록에는 전체 이름
+                            className="w-80"
                         />
                     )}
                 />
@@ -93,6 +95,17 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
             </td>
             <td className={`text-right text-body ${known ? 'text-text' : 'text-text-hint'}`}>{known ? formatNumber(safety) : '—'}</td>
             <td className="pl-7 text-caption whitespace-nowrap text-text-hint">{recover && '안전재고 회복 권장'}</td>
+            {/* 단가와 금액(#64) — SO-02 품목 표와 같은 모양(단가는 보통 글자, 금액은 굵게 ₩). 고른 순간의 단가라 예상 값이고,
+                확정은 제출할 때 서버가 함(FR-SO-02). 수량이 빈칸이나 0이면 금액만 "—" */}
+            <td className={`text-right text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
+            {/* 아주 큰 금액이 삭제 버튼과 겹치지 않게 말줄임(화면 읽기 프로그램은 전체를 읽음) */}
+            <td className="truncate pr-4 text-right">
+                {amount === null ? (
+                    <span className="text-body text-text-hint">—</span>
+                ) : (
+                    <span className="text-body-strong text-text">₩{formatNumber(amount)}</span>
+                )}
+            </td>
             <td className="pr-6 text-right">
                 <button
                     type="button"

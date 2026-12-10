@@ -9,13 +9,14 @@ import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
 import { Button, ConfirmModal, useToast } from '@/shared/ui'
-import { addDays, seoulToday } from '@/shared/lib'
+import { addDays, formatNumber, seoulToday } from '@/shared/lib'
 import {
     DESIRED_DATE_MAX_DAYS,
     MAX_LINES,
     MEMO_MAX,
     URGENCY_OPTIONS,
     emptyLine,
+    estimatedAmount,
     formatTotals,
     requestFormDefaults,
     requestFormSchema,
@@ -59,6 +60,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
     const today = seoulToday() // 서울 기준 — 이 PC 시간대와 상관없음
     const pickedSkus = lines.flatMap((line) => (line.item ? [line.item.sku] : []))
     const totals = totalsByUnit(lines)
+    const amount = estimatedAmount(lines)
     // 줄 묶음 오류 — 화면 검증(고른 품목 0줄)은 errors.lines.root(zodResolver가 줄 묶음 오류를 root에 둠), 서버 오류는 setError('lines')라
     // errors.lines. 화면 검증 쪽은 부품을 고르면 바로 숨김 — RHF는 바뀐 칸(lines.N.item)만 다시 검사해 root 오류가 다음 제출까지 남아서
     const linesError = errors.lines?.message ?? (pickedSkus.length === 0 ? errors.lines?.root?.message : undefined)
@@ -261,14 +263,17 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     </span>
                 </CardHead>
                 <table className="w-full table-fixed">
-                    {/* 열 너비는 Figma 18:699 그대로(부품 칸 440 · 수량 칸 120), 안내 열이 남은 폭 */}
+                    {/* 열 너비는 Figma 18:699를 바탕으로, 단가와 금액 열(#64 A안)을 더하며 부품 칸 440 → 320, 현재고와 안전재고 132, 120 → 80으로
+                        줄임. 1440 화면에서 안내 열(남은 폭)이 '안전재고 회복 권장' 한 줄을 담게. 수량 칸 120은 그대로. 단가와 금액은 SO-02처럼 맨 끝 */}
                     <colgroup>
-                        <col className="w-122" />
+                        <col className="w-92" />
                         <col className="w-20" />
                         <col className="w-30" />
-                        <col className="w-33" />
-                        <col className="w-30" />
+                        <col className="w-20" />
+                        <col className="w-20" />
                         <col />
+                        <col className="w-22" />
+                        <col className="w-30" />
                         <col className="w-14" />
                     </colgroup>
                     <thead className="bg-surface-subtle text-caption text-text-secondary">
@@ -279,6 +284,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                             <th scope="col" className="text-right font-normal">현재고</th>
                             <th scope="col" className="text-right font-normal">안전재고</th>
                             <th scope="col"><span className="sr-only">안내</span></th>
+                            <th scope="col" className="text-right font-normal">단가 (원)</th>
+                            <th scope="col" className="pr-4 text-right font-normal">금액 (원)</th>
                             <th scope="col"><span className="sr-only">삭제</span></th>
                         </tr>
                     </thead>
@@ -309,14 +316,23 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                 </div>
             </section>
 
-            <section className="flex items-center justify-between rounded-lg border border-divider px-6 py-5">
+            <section className="flex items-center justify-between gap-8 rounded-lg border border-divider px-6 py-5">
                 <p className="text-body text-text-secondary">
                     제출하면 요청됨으로 본사에 접수돼요. 제출 뒤에는 고칠 수 없고, 취소는 승인된 뒤 출고 전까지만 할 수 있어요.
                 </p>
-                <div className="flex flex-col items-end gap-1">
-                    <span className="text-caption text-text-secondary">요청 수량</span>
-                    {/* 단위별 합계(교차 결정 21) — 다른 단위끼리 더하지 않음 */}
-                    <strong className="text-title text-text">{formatTotals(totals)}</strong>
+                <div className="flex shrink-0 items-start gap-10">
+                    <div className="flex flex-col items-end gap-1">
+                        <span className="text-caption text-text-secondary">요청 수량</span>
+                        {/* 단위별 합계(교차 결정 21) — 다른 단위끼리 더하지 않음 */}
+                        <strong className="text-title text-text">{formatTotals(totals)}</strong>
+                    </div>
+                    {/* 예상 금액(#64) — 단위와 상관없이 하나로. 고른 순간의 단가라 '예상'이고, 확정은 제출할 때 서버가 함(FR-SO-02, AC-06).
+                        요청 본문에는 단가를 넣지 않음 */}
+                    <div className="flex flex-col items-end gap-1">
+                        <span className="text-caption text-text-secondary">예상 금액</span>
+                        <strong className="text-title text-text">{amount === null ? '—' : `₩${formatNumber(amount)}`}</strong>
+                        <span className="text-caption text-text-hint">제출할 때 단가로 확정돼요</span>
+                    </div>
                 </div>
             </section>
         </form>
