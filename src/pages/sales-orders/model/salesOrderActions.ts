@@ -1,7 +1,7 @@
 // SO-02 상세 버튼 · SO-01 · 04 행 메뉴가 같이 쓰는 '이 주문에 지금 할 수 있는 일'. 막는 건 서버이고(COM-05),
 // 화면은 서버 권한과 같은 규칙을 여기 한 곳에서 읽어 버튼을 그리기만 함(백엔드 SO-04 '버튼은 서버 권한과 일치').
 // 버튼은 다시 불러온 상태 + 권한으로만 그림(12/2) — 순수 함수라 상태 × 역할 표로 확인하기 쉬움
-import type { SalesOrderStatus } from '@/shared/api'
+import type { SalesOrderDetail, SalesOrderStatus } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 
@@ -20,6 +20,13 @@ export type SalesOrderActions = {
     arrive: boolean // 도착 확인(→ SO-06) — 자기 지점 + 출고됨(FR-SO-10)
     reorder: boolean // 발주 요청 등록(→ SO-05 빈 양식) — 자기 지점 + 거절됨 · 취소됨(FR-SO-07 · AC-11, 새 번호로 접수)
 }
+
+// 상세에서 판단 값만 꺼냄 — 상세 버튼(SO-02)과 출고 처리(SO-03)가 같이 씀(#68)
+export const actionTargetOf = (order: SalesOrderDetail): ActionTarget => ({
+    status: order.status,
+    branchCode: order.branchCode,
+    requesterEmployeeNumber: order.requestedBy.employeeNumber,
+})
 
 const has = (roles: readonly Role[], role: Role) => roles.includes(role)
 
