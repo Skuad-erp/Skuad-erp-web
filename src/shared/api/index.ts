@@ -45,6 +45,7 @@ export {
     useApproveSalesOrder,
     useCancelSalesOrder,
     useCreateSalesOrder,
+    useFetchSalesOrder,
     useRejectSalesOrder,
     useSalesOrder,
     useSalesOrders,
