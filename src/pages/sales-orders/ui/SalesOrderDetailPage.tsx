@@ -119,8 +119,9 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         발주 취소
                     </Button>
                 )}
+                {/* state: 출고 성공 뒤 SO-03이 뒤로 돌아오게(useReturnToDetail) */}
                 {actions?.ship && (
-                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/ship`)}>
+                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/ship`, { state: { from: 'detail' } })}>
                         출고 처리
                     </Button>
                 )}

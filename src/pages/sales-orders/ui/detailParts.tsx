@@ -79,11 +79,15 @@ function DetailStatus({ status }: { status: SalesOrderStatus }) {
     return <StatusDot tone={SALES_ORDER_STATUS_TONE[status]}>{SALES_ORDER_STATUS_LABEL[status]}</StatusDot>
 }
 
-export function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+// badge: 제목 옆 회색 칩(SO-03 출고 품목의 'n품목' — SO-02 요청 품목 카드와 같은 모양)
+export function Card({ title, badge, hint, children }: { title: string; badge?: string; hint?: string; children: ReactNode }) {
     return (
         <section aria-label={title} className="rounded-lg border border-divider bg-white">
             <div className="flex h-13 items-center gap-4 border-b border-divider px-6">
-                <h2 className="text-body-strong text-text">{title}</h2>
+                <div className="flex items-center gap-2">
+                    <h2 className="text-body-strong text-text">{title}</h2>
+                    {badge && <span className="rounded bg-surface-subtle px-2 py-0.5 text-label text-text-secondary">{badge}</span>}
+                </div>
                 {hint && <p className="ml-auto text-caption text-text-secondary">{hint}</p>}
             </div>
             {children}

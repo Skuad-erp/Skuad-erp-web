@@ -224,11 +224,14 @@ async function fetchDetail(queryClient: QueryClient, soNumber: string, signal?: 
     }
 }
 
-export function useSalesOrder(soNumber: string) {
+// options: SO-03 출고 처리는 들어올 때 늘 새로 받음(refetchOnMount 'always') — 출고 판단에 쓰는 현재고가 30초 전 캐시가 아니라
+// 화면을 연 때 값이 되게(SO-03 설계 결정 ⑩). 같은 키라 캐시 값이 먼저 보이고 새 값으로 바뀜. 넘기지 않으면 기본값 그대로
+export function useSalesOrder(soNumber: string, options?: { refetchOnMount?: 'always' }) {
     const queryClient = useQueryClient()
     return useQuery<SalesOrderDetail | null>({
         queryKey: salesOrderKeys.detail(soNumber),
         queryFn: ({ signal }) => fetchDetail(queryClient, soNumber, signal),
+        ...options,
     })
 }
 
