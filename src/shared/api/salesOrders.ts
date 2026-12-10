@@ -1,5 +1,5 @@
-// 지점 발주(SO, Sales) — 제출(SO-API-01, SO-05) · 목록(SO-API-02) · 위쪽 숫자(SO-API-03, SO-01 · SO-04) · 상세(SO-API-04, SO-02).
-// 승인 · 거절 · 취소(#59) · 출고 · 도착은 그 화면을 만들 때 여기에 더함.
+// 지점 발주(SO, Sales): 제출(SO-API-01, SO-05), 목록(SO-API-02), 위쪽 숫자(SO-API-03, SO-01/SO-04), 상세(SO-API-04, SO-02),
+// 승인/거절/취소(SO-API-05, 06, 09, SO-02). 출고와 도착은 그 화면을 만들 때 여기에 더함.
 // Sales 상세 API 명세가 아직 없어 요청 · 응답 · 파라미터 이름은 백엔드 요구사항(FR-SO-01~04 · D-09)의 항목에 이름만 붙인 가정
 // (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -130,6 +130,25 @@ export type SalesOrderDetail = {
     lines: SalesOrderLine[]
 }
 
+// 거절(SO-API-06) 본문 — 사유 코드 + 메모(기타면 필수, 최대 500자 — FR-SO-07). 상세 명세 대기 — 가정: 필드 이름은 상세 응답
+// rejection과 같게(handoff 7장 신다솔). 화면 양식 칸 이름도 이것과 같아 서버 400 details 키를 그대로 칸에 붙임
+export type RejectSalesOrderBody = {
+    reasonCode: SalesOrderRejectReason
+    memo: string | null // 비우면 null
+}
+
+// 승인, 거절, 취소 응답 — 명세는 '200, APPROVED'처럼 바뀐 상태까지만. 화면은 이 값을 쓰지 않고 상세를 다시 받아 그림
+// (버튼은 다시 불러온 상태로만 — 12/2). 상세 명세 대기 — 가정: 필드 이름
+export type SalesOrderActionResult = {
+    soNumber: string
+    status: SalesOrderStatus
+}
+
+// 승인과 출고의 재고 부족 — 409 STOCK_INSUFFICIENT의 error.details(12/1 Sales 합의). 요청량과 가용량은 서버가 검사한 그 순간 값
+export type StockInsufficientDetails = {
+    items: { sku: string; requestedQuantity: number; availableQuantity: number }[]
+}
+
 // 쿼리 키 — [도메인, 종류, 조건]. 제출 · 승인 · 출고 · 도착 · 취소가 발주 전체(목록 · 숫자 · 상세)를 무효화하므로 all을 둠
 export const salesOrderKeys = {
     all: ['salesOrders'] as const,
@@ -146,6 +165,13 @@ export const salesOrdersApi = {
     // 주소의 번호를 그대로 경로에 넣으므로 인코딩('/' · '?'가 섞인 주소로 다른 API를 부르지 않게)
     detail: (soNumber: string, signal?: AbortSignal) =>
         http.get<SalesOrderDetail>(`/api/sales-orders/${encodeURIComponent(soNumber)}`, { signal }).then((res) => res.data),
+    // 승인과 취소는 본문 없음 — 승인은 요청 수량 전량(D-02), 취소는 사유 없음(FR-SO-11)
+    approve: (soNumber: string) =>
+        http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/approve`).then((res) => res.data),
+    reject: ({ soNumber, body }: { soNumber: string; body: RejectSalesOrderBody }) =>
+        http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/reject`, body).then((res) => res.data),
+    cancel: (soNumber: string) =>
+        http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/cancel`).then((res) => res.data),
 }
 
 // 발주 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 재고 목록과 같음)
@@ -192,3 +218,26 @@ export function useCreateSalesOrder() {
         onSuccess: () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
     })
 }
+
+// 승인, 거절, 취소 공통 — 다시 보내지 않음(queryClient 기본값). 재고 키는 그대로: 셋 다 재고를 바꾸지 않음
+// (승인은 예약이 없어 그대로 — D-18, 취소는 출고 전이라 그대로 — AC-16, 출고 때 본사 차감, 도착 때 지점 가산 — AC-17).
+// - 성공: 발주 캐시 전체를 무효화하고 다시 받을 때까지 기다림(약속을 돌려줌) — 그동안 확인 모달은 '처리 중…'으로 남고,
+//   닫힐 때는 바뀐 상태와 버튼이 이미 그려져 있음(낙관적 업데이트 없이 성공 토스트와 화면이 엇갈리지 않게)
+// - 실패: 무효화만 걸고 기다리지 않음 — 화면이 토스트를 바로 띄우고, 다시 받은 상태로 버튼을 다시 그림(12/2 '실패 = 토스트 + 재조회').
+//   훅 옵션이라 화면이 내려가도 불림 — 목록으로 돌아가면 30초 안이어도 새로 받음. 결과를 모르는 실패(응답 없음, 503)는
+//   화면의 CM-08 확인이 상세를 다시 받으며 이 요청을 대신함
+function useSalesOrderAction<V>(mutationFn: (variables: V) => Promise<SalesOrderActionResult>) {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn,
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
+        onError: () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
+    })
+}
+
+// 승인(SO-API-05) — 서버가 승인 직전에 출고 창고 재고를 다시 봄. 부족하면 409 STOCK_INSUFFICIENT + details.items
+export const useApproveSalesOrder = () => useSalesOrderAction(salesOrdersApi.approve)
+// 거절(SO-API-06) — 사유나 메모가 틀리면 400 VALIDATION_ERROR + details { reasonCode | memo: 문구 }
+export const useRejectSalesOrder = () => useSalesOrderAction(salesOrdersApi.reject)
+// 지점 취소(SO-API-09) — 승인됨에서만, 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건(FR-SO-11)
+export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.cancel)

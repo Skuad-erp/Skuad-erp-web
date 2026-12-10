@@ -2,17 +2,22 @@ import { http } from 'msw/http'
 import {
     SALES_ORDER_DEFAULT_DAYS,
     SALES_ORDER_MAX_DAYS,
+    SALES_ORDER_REJECT_REASONS,
     SALES_ORDER_SORT_FIELDS,
     SALES_ORDER_STATUSES,
     type CreateSalesOrderResult,
+    type SalesOrderActionResult,
     type SalesOrderDetail,
     type SalesOrderPerson,
+    type SalesOrderRejectReason,
     type SalesOrderRow,
     type SalesOrderSortField,
     type SalesOrderStatus,
     type SalesOrderSummary,
+    type StockInsufficientDetails,
 } from '@/shared/api'
 import { env } from '@/shared/config'
+import { HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, seoulNow, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
@@ -56,6 +61,14 @@ function guard(request: Request) {
 const ordersInScope = (user: MockUser) =>
     user.tenancyType === 'BRANCH' ? db.salesOrders.filter((o) => o.toWarehouseCode === user.tenancyCode) : db.salesOrders
 
+// 처리 요청(승인, 거절, 취소) 공통 문구 — 오류 코드는 Sales 상세 명세 대기(가정, handoff 7장 신다솔). 화면은 코드로 나누지 않고
+// 서버 문구 토스트 + 재조회만 함(12/2)이라 이름이 달라도 화면은 그대로
+const accessDenied = () => fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+const notFound = () => fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
+const statusConflict = () => fail(409, 'SALES_ORDER_STATUS_CONFLICT', '이미 처리된 발주 요청입니다. 바뀐 상태를 확인해 주세요.')
+const isHqManager = (role: Role) => (HQ_MANAGERS as readonly Role[]).includes(role)
+const actionResult = (order: MockSalesOrder) => ok<SalesOrderActionResult>({ soNumber: order.soNumber, status: order.status })
+
 // 지연 — 도착 희망일이 오늘(서울)보다 앞선 진행 중 주문(화면 명세 SO-01). 희망일이 없는 시드는 빠짐
 const isDelayed = (order: MockSalesOrder, today: string) =>
     OPEN_STATUSES.includes(order.status) && order.desiredArrivalDate !== null && order.desiredArrivalDate < today
@@ -87,9 +100,11 @@ function personOf(employeeNumber: string | null): SalesOrderPerson | null {
 }
 
 // 상세 응답 — 가용 재고는 주문의 출고 창고 현재고(무예약 — D-18, 재고 행이 없으면 0). 요청 시각은 받은 그대로(시드는 날짜만 — D-11)
+// 출고 창고 현재고 = 가용 재고(무예약 — D-18). 재고 행이 없으면 0
+const stockOf = (order: MockSalesOrder, sku: string) =>
+    db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
+
 function toDetail(order: MockSalesOrder): SalesOrderDetail {
-    const stockOf = (sku: string) =>
-        db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
     return {
         soNumber: order.soNumber,
         status: order.status,
@@ -109,7 +124,7 @@ function toDetail(order: MockSalesOrder): SalesOrderDetail {
         arrivedDate: order.arrivedDate,
         arrivedBy: personOf(order.arrivedBy),
         difference: order.difference,
-        lines: order.lines.map((line) => ({ ...line, availableQuantity: stockOf(line.sku) })),
+        lines: order.lines.map((line) => ({ ...line, availableQuantity: stockOf(order, line.sku) })),
     }
 }
 
@@ -310,5 +325,66 @@ export const salesOrdersHandlers = [
         }
         db.salesOrders.push(order)
         return ok<CreateSalesOrderResult>({ soNumber: order.soNumber, status: 'REQUESTED' }, 201)
+    }),
+    // SO-API-05 본사 승인 — 관리 권한(ADMIN, HQ_MANAGER) + 요청됨(FR-SO-06). 승인 직전에 출고 창고 재고를 다시 봐서 한 품목이라도
+    // 모자라면 409 STOCK_INSUFFICIENT + details.items(12/1 Sales 합의). 승인은 재고를 바꾸지 않음(무예약 — D-18)
+    http.post(`${SALES_ORDERS}/:soNumber/approve`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!isHqManager(user.role)) return accessDenied()
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return notFound()
+        if (order.status !== 'REQUESTED') return statusConflict()
+        const items = order.lines
+            .filter((line) => stockOf(order, line.sku) < line.quantity)
+            .map((line) => ({ sku: line.sku, requestedQuantity: line.quantity, availableQuantity: stockOf(order, line.sku) }))
+        if (items.length > 0) {
+            return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 승인할 수 없습니다.', { items } satisfies StockInsufficientDetails)
+        }
+        order.status = 'APPROVED'
+        order.approvedBy = user.employeeNumber
+        order.approvedAt = seoulNow()
+        return actionResult(order)
+    }),
+
+    // SO-API-06 본사 거절 — 승인과 같은 권한과 상태. 사유 4가지 중 하나, 기타면 메모 필수, 메모 최대 500자(FR-SO-07).
+    // details 키 = 요청 필드 이름(reasonCode, memo) — 화면이 칸 아래에 붙임
+    http.post(`${SALES_ORDERS}/:soNumber/reject`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!isHqManager(user.role)) return accessDenied()
+
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const { reasonCode, memo = null } = body
+        const details: Record<string, string> = {}
+        const isReason = (SALES_ORDER_REJECT_REASONS as readonly unknown[]).includes(reasonCode)
+        if (!isReason) details.reasonCode = '거절 사유를 선택해 주세요.'
+        if (memo !== null && !(typeof memo === 'string' && memo.length <= MAX_MEMO)) details.memo = `${MAX_MEMO}자 이하로 입력해 주세요.`
+        else if (reasonCode === 'OTHER' && !(typeof memo === 'string' && memo.trim())) details.memo = '사유가 기타이면 메모를 입력해 주세요.'
+        if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return notFound()
+        if (order.status !== 'REQUESTED') return statusConflict()
+        order.status = 'REJECTED'
+        order.rejection = { reasonCode: reasonCode as SalesOrderRejectReason, memo: (memo as string | null) || null }
+        return actionResult(order)
+    }),
+
+    // SO-API-09 승인 뒤 출고 전 취소 — 지점 역할만(본사 취소 없음), 승인됨만, 사유 없음, 재고 변화 없음(FR-SO-11, AC-16).
+    // 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건. 다른 지점 주문은 조회와 같이 404(있는지 숨김).
+    // 취소한 사람과 시각은 서버가 기록하지만 상세 응답에 준다는 명세가 없어 목에도 두지 않음(12/2)
+    http.post(`${SALES_ORDERS}/:soNumber/cancel`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (user.tenancyType !== 'BRANCH') return accessDenied()
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return notFound()
+        if (order.status !== 'APPROVED') return statusConflict()
+        if (user.role !== 'BRANCH_MANAGER' && order.requestedBy !== user.employeeNumber) {
+            return fail(403, 'AUTH_ACCESS_DENIED', '본인이 작성한 발주 요청만 취소할 수 있습니다.')
+        }
+        order.status = 'CANCELED'
+        return actionResult(order)
     }),
 ]
