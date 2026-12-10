@@ -196,7 +196,7 @@ export function useSalesOrderSummary() {
 // 발주 상세(SO-02) — 404(없는 번호 · 다른 지점 주문)는 재시도하지 않음(queryClient 기본값: 4xx 재시도 없음).
 // 404면 보던 상세를 비움(null): 일시 오류가 아니라 '이 사용자에게 없는 주문'이라는 서버의 답이라 캐시에 남은 메모 · 담당자 ·
 // 품목과 그걸로 그린 버튼을 더 보이면 안 됨(같은 사원의 소속이 바뀌면 캐시가 안 지워짐 — PR #63 리뷰). 화면에서 오류를 먼저 보는 것만으론
-// 다음 다시 불러오기가 5xx면 오류가 그것으로 바뀌어 옛 상세가 되살아남. 5xx · 응답 없음은 보던 값을 둠 — useStockItemDetail과 같은 방식.
+// 다음 다시 불러오기가 5xx면 오류가 그것으로 바뀌어 옛 상세가 되살아남. 5xx나 응답 없음은 보던 값을 둠 — useStockItemDetail과 같은 방식.
 // 받기는 화면(useSalesOrder)과 처리 결과 확인(useFetchSalesOrder)이 같이 써서 404 처리가 같게(#62)
 async function fetchDetail(queryClient: QueryClient, soNumber: string, signal?: AbortSignal) {
     try {
