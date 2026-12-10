@@ -5,30 +5,48 @@
 // - 결과 확인 중(CM-08): 처리 요청이 응답 없이 끝나거나 503 → 상세를 다시 받아 바뀐 상태로 결과를 정함. 확인도 실패하면 '확인 못 함'
 // - 처리했지만 못 받음: 결과는 아는데 화면 데이터가 처리 전 것 → 그 화면이 새 데이터를 받을 때까지 잠금(PR #65 리뷰 1차)
 // - 재고 부족 대체 줄: 승인 409 뒤 다시 받기도 실패 → 서버가 준 부족 목록으로 띠와 [승인] 잠금(12/9 설계 결정 1)
+// - 고정 출고일: 출고 결과를 모르면(응답 없음, 503) 보낸 출고일 — 다시 보낼 때 같은 날짜로만(명세 SO-03, SO-03 설계 결정 ②, #68)
 // 보관: 모듈의 Map + useSyncExternalStore, 사용자가 바뀌면(로그아웃 포함) 비움. 다른 안: Zustand 스토어 하나 더 — 전역 클라이언트
 // 상태는 로그인 정보만(12/2 결정) / 쿼리 캐시에 넣기 — 서버 데이터가 아니고, 무효화와 자동 정리(gcTime)에 얽힘
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError, cancelSalesOrderRefetches, salesOrderKeys, useFetchSalesOrder, type SalesOrderDetail } from '@/shared/api'
+import { ApiError, cancelSalesOrderRefetches, salesOrderKeys, stockKeys, useFetchSalesOrder, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { useToast } from '@/shared/ui'
-import { ACTION_LABEL, ACTION_TARGET_STATUS, actionDoneMessage, type DetailAction } from './salesOrderActions'
+import {
+    ACTION_DONE_STATUSES,
+    ACTION_FROM_STATUS,
+    actionDoneMessage,
+    actionNotDoneMessage,
+    changesStock,
+    type OrderAction,
+} from './salesOrderActions'
 import type { ShortageRow } from './salesOrderDetail'
 
 // 결과를 모르는 실패: 응답 없음(http.ts가 status 0으로 만듦)과 503. 그 밖의 실패는 서버가 받지 않았다는 답이라 토스트 + 재조회
 export const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
+// 같은 처리가 이미 반영됐다는 답(422 STOCK_CHANGE_KEY_MISMATCH, 설계 5장 '다시 보내지 않고 새로고침 안내'). 출고(이후 도착)만 받음.
+// 처음 요청이 반영됐다는 뜻이라 결과 확인(CM-08)으로 상태를 다시 받되, 아직 처리 전 상태면 다시 보내라고 하지 않음(SO-03 설계 결정 ⑤)
+export const isAlreadyApplied = (error: unknown) =>
+    error instanceof ApiError && error.status === 422 && error.code === 'STOCK_CHANGE_KEY_MISMATCH'
+
+// 결과 확인을 시작한 이유 — 띠 문구와 '아직 처리 전'일 때의 판정이 다름
+export type LockCause = 'unknown' | 'applied' // 응답 없음, 503 / 422 이미 반영됨
+
 // 보관하는 잠금 세 가지. since는 '처리 결과가 서버에 반영된 뒤의 시각' — 화면마다 자기 데이터를 받은 시각(dataUpdatedAt)이
 // 이보다 이르면 처리 전 데이터로 보고 잠금, 같거나 늦으면 풀림(상세는 상세 조회, 목록은 목록 조회의 시각으로 따로 판단)
 type OrderLock =
-    | { kind: 'checking'; action: DetailAction } // 결과 확인 중
-    | { kind: 'unconfirmed'; action: DetailAction } // 결과 확인도 실패 — [다시 확인]. 데이터와 상관없이 결과 확인만 풂
-    | { kind: 'stale'; action: DetailAction; since: number } // 결과는 앎 — 화면 데이터가 since보다 이르면 잠금
+    | { kind: 'checking'; action: OrderAction; cause: LockCause } // 결과 확인 중
+    | { kind: 'unconfirmed'; action: OrderAction; cause: LockCause } // 결과 확인도 실패 — [다시 확인]. 데이터와 상관없이 결과 확인만 풂
+    | { kind: 'stale'; action: OrderAction; since: number } // 결과는 앎 — 화면 데이터가 since보다 이르면 잠금
 
 type Shortage = { rows: ShortageRow[]; since: number } // since 뒤에 상세를 받으면 버림(띠는 받은 상세로 그리는 게 먼저)
 
 // 화면이 보는 잠금 — 그 화면 데이터로 걸러 낸 것
-export type LockView = { kind: OrderLock['kind']; action: DetailAction }
+export type LockView =
+    | { kind: 'checking' | 'unconfirmed'; action: OrderAction; cause: LockCause }
+    | { kind: 'stale'; action: OrderAction }
 
 // 복구 상태를 쓰는 화면의 데이터(상세 조회 또는 목록 조회)
 export type RecoveryView = {
@@ -38,10 +56,16 @@ export type RecoveryView = {
     refetch: () => Promise<{ isError: boolean }> // 이 화면 데이터만 다시 받음
 }
 
-type Snapshot = { locks: ReadonlyMap<string, OrderLock>; shortages: ReadonlyMap<string, Shortage> }
+type Snapshot = {
+    locks: ReadonlyMap<string, OrderLock>
+    shortages: ReadonlyMap<string, Shortage>
+    shipDates: ReadonlyMap<string, string> // 주문별 고정 출고일(yyyy-MM-dd)
+}
+
+const EMPTY: Snapshot = { locks: new Map(), shortages: new Map(), shipDates: new Map() }
 
 // 바꿀 때마다 새 객체 — useSyncExternalStore는 같은 객체면 다시 그리지 않음
-let snapshot: Snapshot = { locks: new Map(), shortages: new Map() }
+let snapshot: Snapshot = EMPTY
 const listeners = new Set<() => void>()
 let generation = 0 // 사용자가 바뀔 때마다 올림 — 그 전에 시작한 확인이 늦게 끝나도 새 사용자 화면에 쓰지 않게
 
@@ -70,12 +94,21 @@ function setShortage(soNumber: string, shortage: Shortage) {
     update({ ...snapshot, shortages: new Map(snapshot.shortages).set(soNumber, shortage) })
 }
 
+// null이면 풂. 없는 것을 풀 때는 다시 그리지 않음(처리 성공마다 부름)
+function setShipDate(soNumber: string, date: string | null) {
+    if (date === null && !snapshot.shipDates.has(soNumber)) return
+    const shipDates = new Map(snapshot.shipDates)
+    if (date) shipDates.set(soNumber, date)
+    else shipDates.delete(soNumber)
+    update({ ...snapshot, shipDates })
+}
+
 // 로그인 사용자가 바뀌면(로그아웃, 다시 로그인 포함) 비움. 로그아웃한 동안 늦게 쓰인 기록이 다음 사용자에게 넘어가지 않게
 // 다시 로그인할 때도 비움(#62 리뷰)
 useAuthStore.subscribe((state, prev) => {
     if (prev.user?.employeeNumber === state.user?.employeeNumber) return
     generation += 1
-    update({ locks: new Map(), shortages: new Map() })
+    update(EMPTY)
 })
 
 // 처리를 보낸 때의 로그인 세대 — 응답이 화면 밖에서 늦게 와도(mutateAsync), 그사이 로그아웃했거나 다른 사람이 로그인했으면
@@ -86,15 +119,18 @@ type CheckDeps = {
     fetchOrder: (soNumber: string) => Promise<SalesOrderDetail | null>
     notify: (message: string) => void
     refreshLists: () => void // 잠금을 바꾼 같은 틱에 부름 — 다음 렌더에서 목록이 이미 받는 중이라 '못 받음' 띠가 깜빡이지 않게
+    refreshStock: () => void // 재고 화면(IV-01 목록, 숫자, 패널, 단건)을 다시 받게 함
     receivedAt: (soNumber: string) => number // 캐시에 있는 이 주문 상세를 받은 시각
 }
 
 // 결과 확인(CM-08) — 상세를 새로 받아, 바뀐 상태가 처리의 목표 상태면 완료, 아니면 되지 않음(그대로이거나 다른 사람이 먼저 다른 처리를 함).
 // 화면 밖에서 돌아 확인 중에 화면을 나가도 끝까지 가고, 결과 토스트는 어느 화면에 있든 띄움(그래서 문구에 요청번호를 넣음).
-// 결과가 나오면 목록과 숫자를 다시 받게 함 — 결과를 모르던 동안 받은 목록은 처리 전 상태일 수 있어서
-async function runCheck(soNumber: string, action: DetailAction, deps: CheckDeps) {
+// 결과가 나오면 목록과 숫자를 다시 받게 함 — 결과를 모르던 동안 받은 목록은 처리 전 상태일 수 있어서.
+// 재고를 바꾸는 처리(출고)가 반영됐으면 재고도 — 응답이 없던 사이 Sales와 Inventory가 늦게 반영하면, 그동안 재고 화면이 받은 값은
+// 처리 전 숫자라서(SO-03 설계 3-6)
+async function runCheck(soNumber: string, action: OrderAction, cause: LockCause, deps: CheckDeps) {
     if (snapshot.locks.get(soNumber)?.kind === 'checking') return // 이미 확인 중 — 다시 연 화면이 또 시작하지 않게
-    const lock: OrderLock = { kind: 'checking', action }
+    const lock: OrderLock = { kind: 'checking', action, cause }
     const started = generation
     setLock(soNumber, lock)
     // 이 확인이 건 잠금이 그대로일 때만 결과를 씀
@@ -102,25 +138,30 @@ async function runCheck(soNumber: string, action: DetailAction, deps: CheckDeps)
     try {
         const order = await deps.fetchOrder(soNumber)
         if (!current()) return
-        const done = order?.status === ACTION_TARGET_STATUS[action]
+        const done = order !== null && ACTION_DONE_STATUSES[action].includes(order.status)
+        // 422(이미 반영됨)인데 아직 처리 전 상태 — Sales가 아직 반영하지 않은 것. 다시 보내면 안 되는 답이라 잠금을 두고 [다시 확인],
+        // 토스트 없음(SO-03 설계 결정 ⑤). 화면 데이터는 그대로라 목록도 다시 받지 않음
+        if (!done && cause === 'applied' && order?.status === ACTION_FROM_STATUS[action]) {
+            setLock(soNumber, { kind: 'unconfirmed', action, cause })
+            return
+        }
         // 반영됐으면 이 확인이 상세를 받은 시각을 경계로 — 이 상세는 풀리고, 그 전에 받은 목록은 다시 받을 때까지 잠금(바로 아래
         // 무효화로 다시 받음). 확인을 시작한 시각으로 하지 않는 이유: 서버가 언제 반영했는지 몰라, 확인하는 동안 끝난 목록 조회가
-        // 반영 전 상태일 수 있어서. 되지 않았으면 서버가 바꾸지 않았으니 잠금 없음
+        // 반영 전 상태일 수 있어서. 되지 않았으면 서버가 바꾸지 않았으니 잠금 없음. 고정 출고일은 반영됐을 때만 풂 — 아직이면 다시 보낼 때
+        // 같은 날짜로만(명세 SO-03)
         setLock(soNumber, done ? { kind: 'stale', action, since: deps.receivedAt(soNumber) } : null)
+        if (done) setShipDate(soNumber, null)
         deps.refreshLists()
+        if (done && changesStock(action)) deps.refreshStock()
         if (!order) return
-        deps.notify(
-            done
-                ? actionDoneMessage(action, soNumber)
-                : `${soNumber} 발주 요청이 ${ACTION_LABEL[action]}되지 않았습니다. 지금 상태를 확인한 뒤 다시 시도해 주세요.`,
-        )
+        deps.notify(done ? actionDoneMessage(action, soNumber) : actionNotDoneMessage(action, soNumber))
     } catch (error) {
         if (!current()) return
         // 404는 '이 사용자에게 없는 주문'이라는 답이라 확인을 끝냄(상세는 찾을 수 없음으로 바뀜). 그 밖의 실패는 아직 모름
         if (error instanceof ApiError && error.status === 404) {
             setLock(soNumber, null)
             deps.refreshLists()
-        } else setLock(soNumber, { kind: 'unconfirmed', action })
+        } else setLock(soNumber, { kind: 'unconfirmed', action, cause })
     }
 }
 
@@ -129,7 +170,7 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
     const queryClient = useQueryClient()
     const fetchOrder = useFetchSalesOrder()
     const showToast = useToast()
-    const { locks, shortages } = useSyncExternalStore(subscribe, getSnapshot)
+    const { locks, shortages, shipDates } = useSyncExternalStore(subscribe, getSnapshot)
     const deps = useMemo<CheckDeps>(
         () => ({
             fetchOrder,
@@ -141,6 +182,11 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
                 void queryClient.invalidateQueries({ queryKey: salesOrderKeys.lists })
                 void queryClient.invalidateQueries({ queryKey: salesOrderKeys.summary })
             },
+            // 처음 여는 재고 화면의 조회는 데이터가 없어 무효화가 끊지 않고 이어받으므로 먼저 끊음(처리 훅의 alsoRefresh와 같은 이유)
+            refreshStock: () => {
+                void queryClient.cancelQueries({ queryKey: stockKeys.all })
+                void queryClient.invalidateQueries({ queryKey: stockKeys.all })
+            },
             receivedAt: (soNumber) => queryClient.getQueryState(salesOrderKeys.detail(soNumber))?.dataUpdatedAt ?? Date.now(),
         }),
         [fetchOrder, showToast, queryClient],
@@ -150,14 +196,15 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
     // 끝나기를 기다림(runCheck가 두 번 시작하지 않음). 목록은 확인 못 한 주문 모두
     useEffect(() => {
         for (const [soNumber, lock] of snapshot.locks) {
-            if (lock.kind === 'unconfirmed' && (only === undefined || only === soNumber)) void runCheck(soNumber, lock.action, deps)
+            if (lock.kind === 'unconfirmed' && (only === undefined || only === soNumber)) void runCheck(soNumber, lock.action, lock.cause, deps)
         }
     }, [only, deps])
 
     const lockOf = (soNumber: string): LockView | null => {
         const lock = locks.get(soNumber)
-        if (!lock || (lock.kind === 'stale' && view.dataUpdatedAt >= lock.since)) return null
-        return { kind: lock.kind, action: lock.action }
+        if (!lock) return null
+        if (lock.kind !== 'stale') return { kind: lock.kind, action: lock.action, cause: lock.cause }
+        return view.dataUpdatedAt >= lock.since ? null : { kind: 'stale', action: lock.action }
     }
 
     // 띠 — 확인 중과 확인 못 함은 늘. 처리했지만 못 받음은 보이는 데이터가 있고, 다시 받기가 실패했거나 멈췄을 때만 — 처음
@@ -180,14 +227,17 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
             return shortage && view.dataUpdatedAt < shortage.since ? shortage.rows : null
         },
 
-        start: (soNumber: string, action: DetailAction) => void runCheck(soNumber, action, deps),
+        // 결과를 모르는 실패(응답 없음, 503)나 422 이미 반영됨에서 부름
+        start: (soNumber: string, action: OrderAction, cause: LockCause = 'unknown') => void runCheck(soNumber, action, cause, deps),
 
         // 처리 성공에서 부름(처리 훅이 다시 받기를 기다린 뒤). 경계는 처리 훅이 준 refreshFrom — 응답 뒤 진행 중인 조회를 끊은 시각이라
         // 그 뒤에 받은 데이터는 처리 뒤 상태(SalesOrderActionOutcome 주석). 다시 받은 화면은 풀리고, 다시 받기가 실패했거나 멈춘 화면,
         // 그 전에 받아 둔 다른 화면(나간 화면, 같은 목록의 다른 페이지)은 다시 받을 때까지 잠금. 이 화면 쿼리 상태로 경계를 정하지 않는
         // 이유: 응답 전에 화면을 나가거나 페이지가 바뀌면 그 쿼리는 다시 받지 않아 틀린 경계가 됨(#62 리뷰). 보낸 시각을 쓰지 않는 이유:
         // 보내기 전에 시작해 보낸 뒤에 끝난 조회는 처리 전 상태를 담고 있어서(PR #65 리뷰 2차)
-        succeed: (soNumber: string, action: DetailAction, refreshFrom: number) => {
+        // 처리가 끝났으니 고정 출고일도 풂
+        succeed: (soNumber: string, action: OrderAction, refreshFrom: number) => {
+            setShipDate(soNumber, null)
             // 처리 뒤 다시 받은 상세가 404면 '이 사용자에게 없는 주문'이라는 답이라 잠그지 않음(상세는 찾을 수 없음으로 바뀜)
             const detail = queryClient.getQueryState(salesOrderKeys.detail(soNumber))
             if (detail?.error instanceof ApiError && detail.error.status === 404 && detail.errorUpdatedAt >= refreshFrom) {
@@ -209,9 +259,15 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
         // [다시 확인] — 확인 못 함이면 결과 확인을 다시, 처리했지만 못 받음이면 이 화면 데이터만 다시 받음. 처리 요청(POST)은 다시 보내지 않음
         retry: (soNumber: string) => {
             const lock = lockOf(soNumber)
-            if (lock?.kind === 'unconfirmed') void runCheck(soNumber, lock.action, deps)
+            if (lock?.kind === 'unconfirmed') void runCheck(soNumber, lock.action, lock.cause, deps)
             else if (lock?.kind === 'stale') void view.refetch()
         },
+
+        // 고정 출고일 — SO-03이 결과를 모르는 실패 뒤에 두고(fix), 서버의 확정 거절(400, 409 재고 부족) 뒤에 풂(release).
+        // 성공, 결과 확인 완료, 사용자가 바뀔 때는 여기서 풂. 모듈 Map이라 이 탭을 새로 고쳐도 풀림
+        fixedShipDateOf: (soNumber: string) => shipDates.get(soNumber) ?? null,
+        fixShipDate: (soNumber: string, date: string) => setShipDate(soNumber, date),
+        releaseShipDate: (soNumber: string) => setShipDate(soNumber, null),
     }
 }
 

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { differenceOf, quantityByUnit, totalAmountOf } from '../model/salesOrderDetail'
+import { UnitChip } from './detailParts'
 
 type Column = { key: string; header: string; width: string; render: (line: SalesOrderLine) => ReactNode }
 
@@ -20,7 +21,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
         { key: 'unit', header: '단위', width: 'w-20', render: (line) => <UnitChip unit={line.unit} /> },
         {
             key: 'quantity',
-            header: shipped ? '출고 수량' : '요청 수량', // 출고 수량 = 요청 수량 전량(D-02 · D-08)
+            header: shipped ? '출고 수량' : '요청 수량', // 출고 수량 = 요청 수량 전량(FR-SO-09, AC-20)
             width: 'w-28',
             render: (line) => <span className="text-body-strong text-text">{formatNumber(line.quantity)}</span>,
         },
@@ -137,10 +138,6 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
             </div>
         </section>
     )
-}
-
-function UnitChip({ unit }: { unit: string }) {
-    return <span className="inline-flex h-6 min-w-10 items-center justify-center rounded border border-divider px-2 text-label text-text-secondary">{unit}</span>
 }
 
 // 차이 — 음수는 빨강(화면 명세 '음수 차이 color/danger'), 0은 보조색. 빼기는 '−'(U+2212, 이동 이력과 같은 표기)

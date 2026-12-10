@@ -51,6 +51,7 @@ export {
     useSalesOrder,
     useSalesOrders,
     useSalesOrderSummary,
+    useShipSalesOrder,
 } from './salesOrders'
 export type {
     CreateSalesOrderBody,
@@ -69,5 +70,6 @@ export type {
     SalesOrderStatus,
     SalesOrderSummary,
     SalesOrderUrgency,
+    ShipSalesOrderBody,
     StockInsufficientDetails,
 } from './salesOrders'

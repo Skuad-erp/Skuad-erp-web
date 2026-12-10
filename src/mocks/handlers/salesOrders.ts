@@ -17,7 +17,7 @@ import {
     type StockInsufficientDetails,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { HQ_MANAGERS, type Role } from '@/shared/lib'
+import { HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, seoulNow, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
@@ -67,6 +67,7 @@ const accessDenied = () => fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없
 const notFound = () => fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
 const statusConflict = () => fail(409, 'SALES_ORDER_STATUS_CONFLICT', '이미 처리된 발주 요청입니다. 바뀐 상태를 확인해 주세요.')
 const isHqManager = (role: Role) => (HQ_MANAGERS as readonly Role[]).includes(role)
+const isHq = (role: Role) => (HQ as readonly Role[]).includes(role)
 const actionResult = (order: MockSalesOrder) => ok<SalesOrderActionResult>({ soNumber: order.soNumber, status: order.status })
 
 // 지연 — 도착 희망일이 오늘(서울)보다 앞선 진행 중 주문(화면 명세 SO-01). 희망일이 없는 시드는 빠짐
@@ -104,6 +105,12 @@ function personOf(employeeNumber: string | null): SalesOrderPerson | null {
 // 출고 창고 현재고 = 가용 재고(무예약 — D-18). 재고 행이 없으면 0
 const stockOf = (order: MockSalesOrder, sku: string) =>
     db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
+
+// 출고 창고 현재고가 요청 수량보다 적은 줄 — 승인과 출고가 같은 꼴로 409 details.items를 만듦(12/1 Sales 합의)
+const shortageItems = (order: MockSalesOrder): StockInsufficientDetails['items'] =>
+    order.lines
+        .filter((line) => stockOf(order, line.sku) < line.quantity)
+        .map((line) => ({ sku: line.sku, requestedQuantity: line.quantity, availableQuantity: stockOf(order, line.sku) }))
 
 function toDetail(order: MockSalesOrder): SalesOrderDetail {
     return {
@@ -336,9 +343,7 @@ export const salesOrdersHandlers = [
         const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
         if (!order) return notFound()
         if (order.status !== 'REQUESTED') return statusConflict()
-        const items = order.lines
-            .filter((line) => stockOf(order, line.sku) < line.quantity)
-            .map((line) => ({ sku: line.sku, requestedQuantity: line.quantity, availableQuantity: stockOf(order, line.sku) }))
+        const items = shortageItems(order)
         if (items.length > 0) {
             return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 승인할 수 없습니다.', { items } satisfies StockInsufficientDetails)
         }
@@ -386,6 +391,50 @@ export const salesOrdersHandlers = [
             return fail(403, 'AUTH_ACCESS_DENIED', '본인이 작성한 발주 요청만 취소할 수 있습니다.')
         }
         order.status = 'CANCELED'
+        return actionResult(order)
+    }),
+
+    // SO-API-07 본사 전량 출고 — 본사 역할 전체(ADMIN, HQ_MANAGER, HQ_STAFF — 승인과 달리 HQ_STAFF도) + 승인됨(FR-SO-09). 본문은 출고일 하나
+    // (가정 { shippedDate }, handoff 7장 신다솔 ⑦): 필수, 서울 기준 오늘 또는 지난 날짜, 하한 없음(명세에 없음 — ⑧).
+    // 출고 창고와 수령 지점이 활성인지 보고(FR-SO-09. 코드는 내부 IV-API-01의 400 WAREHOUSE_INACTIVE를 빌린 가정 — ⑩),
+    // 모든 줄의 출고 창고 현재고를 먼저 검사해 하나라도 모자라면 아무것도 바꾸지 않고 409(FR-IF-02 전체 거부).
+    // 통과하면 줄마다 출고 창고 재고를 빼고 version을 올리고(출고 전에 연 IV-02 조정이 409로 알게 — FR-AD-04) 이동 기록(출고, 음수)을 남김.
+    // 지점 재고는 도착 확인 때(AC-17). 이동 기록의 출처 SO 번호, 변동 후 수량은 IV-03을 만들 때 더함
+    http.post(`${SALES_ORDERS}/:soNumber/ship`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!isHq(user.role)) return accessDenied()
+
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const { shippedDate } = body
+        if (!isDate(shippedDate)) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { shippedDate: '출고일을 선택해 주세요.' })
+        if (shippedDate > seoulNow().slice(0, 10)) {
+            return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { shippedDate: '출고일은 오늘 또는 지난 날짜여야 합니다.' })
+        }
+
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return notFound()
+        if (order.status !== 'APPROVED') return statusConflict()
+        const inactive = [order.fromWarehouseCode, order.toWarehouseCode].find(
+            (code) => !db.warehouses.find((w) => w.warehouseCode === code)?.active,
+        )
+        if (inactive) return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고가 있어 출고할 수 없습니다.', { warehouseCode: inactive })
+        const items = shortageItems(order)
+        if (items.length > 0) {
+            return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 출고할 수 없습니다.', { items } satisfies StockInsufficientDetails)
+        }
+
+        const movedAt = seoulNow()
+        for (const line of order.lines) {
+            // 위 검사를 통과했으면 행이 있음 — 행이 없으면 현재고 0이라 수량 1 이상인 줄은 부족으로 걸림
+            const stock = db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === line.sku)!
+            stock.currentQuantity -= line.quantity
+            stock.version += 1
+            db.movements.push({ sku: line.sku, warehouseCode: order.fromWarehouseCode, type: 'OUTBOUND', quantity: -line.quantity, actorName: user.name, movedAt })
+        }
+        order.status = 'SHIPPED'
+        order.shippedDate = shippedDate
+        order.shippedBy = user.employeeNumber
         return actionResult(order)
     }),
 ]

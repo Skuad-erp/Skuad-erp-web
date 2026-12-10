@@ -1,12 +1,13 @@
 // 지점 발주(SO, Sales): 제출(SO-API-01, SO-05), 목록(SO-API-02), 위쪽 숫자(SO-API-03, SO-01/SO-04), 상세(SO-API-04, SO-02),
-// 승인/거절/취소(SO-API-05, 06, 09, SO-02). 출고와 도착은 그 화면을 만들 때 여기에 더함.
+// 승인/거절/취소(SO-API-05, 06, 09, SO-02), 출고(SO-API-07, SO-03). 도착은 그 화면을 만들 때 여기에 더함.
 // Sales 상세 API 명세가 아직 없어 요청 · 응답 · 파라미터 이름은 백엔드 요구사항(FR-SO-01~04 · D-09)의 항목에 이름만 붙인 가정
 // (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
 import { useCallback } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
 import type { Role, SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
+import { stockKeys } from './inventory'
 
 // 발주 상태 — 백엔드 요구사항 상태 값 그대로(도착 완료는 RECEIVED — D-07)
 export const SALES_ORDER_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED'] as const
@@ -106,7 +107,7 @@ export type SalesOrderLine = {
     itemName: string // 요청 때 부품명(스냅샷 — 부품 이름이 바뀌어도 주문에는 그때 이름)
     unit: string
     unitPrice: number // 요청 때 단가(원, 스냅샷 — COM-03)
-    quantity: number // 요청 수량 = 승인 · 출고 수량(전량, 읽기 전용 — D-02 · D-08 · AC-20)
+    quantity: number // 요청 수량 = 승인, 출고 수량(전량, 읽기 전용 — FR-SO-09, AC-20)
     availableQuantity: number // 출고 창고의 가용 재고(= 현재고, 무예약 — D-18). 별도 호출 없이 상세에서 받음(12/1 Sales 합의)
     receivedQuantity: number | null // 실제 도착량 — 도착 확인 뒤에만
 }
@@ -142,7 +143,15 @@ export type RejectSalesOrderBody = {
     memo: string | null // 비우면 null
 }
 
-// 승인, 거절, 취소 응답 — 명세는 '200, APPROVED'처럼 바뀐 상태까지만. 화면은 이 값을 쓰지 않고 상세를 다시 받아 그림
+// 출고(SO-API-07) 본문 — 출고일 하나(필수, 업무일 yyyy-MM-dd, 서울 기준 오늘 또는 지난 날짜 — FR-SO-09). 출고 창고와 수량은 보내지
+// 않음: 창고는 주문에 고정이고(FR-SO-08, AC-19) 수량은 요청 수량 전량(AC-20)이라 서버가 주문에서 읽음.
+// 상세 명세 대기 — 가정: 필드 이름은 상세 응답 shippedDate와 같게(거절 본문과 같은 방식, handoff 7장 신다솔 ⑦).
+// 화면 양식 칸 이름도 이것과 같아 서버 400 details 키를 그대로 칸에 붙임
+export type ShipSalesOrderBody = {
+    shippedDate: string
+}
+
+// 승인, 거절, 취소, 출고 응답 — 명세는 '200, APPROVED'처럼 바뀐 상태까지만. 화면은 이 값을 쓰지 않고 상세를 다시 받아 그림
 // (버튼은 다시 불러온 상태로만 — 12/2). 상세 명세 대기 — 가정: 필드 이름
 export type SalesOrderActionResult = {
     soNumber: string
@@ -171,13 +180,15 @@ export const salesOrdersApi = {
     // 주소의 번호를 그대로 경로에 넣으므로 인코딩('/' · '?'가 섞인 주소로 다른 API를 부르지 않게)
     detail: (soNumber: string, signal?: AbortSignal) =>
         http.get<SalesOrderDetail>(`/api/sales-orders/${encodeURIComponent(soNumber)}`, { signal }).then((res) => res.data),
-    // 승인과 취소는 본문 없음 — 승인은 요청 수량 전량(D-02), 취소는 사유 없음(FR-SO-11)
+    // 승인과 취소는 본문 없음 — 승인은 요청 수량 전량(FR-SO-06), 취소는 사유 없음(FR-SO-11)
     approve: (soNumber: string) =>
         http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/approve`).then((res) => res.data),
     reject: ({ soNumber, body }: { soNumber: string; body: RejectSalesOrderBody }) =>
         http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/reject`, body).then((res) => res.data),
     cancel: (soNumber: string) =>
         http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/cancel`).then((res) => res.data),
+    ship: ({ soNumber, body }: { soNumber: string; body: ShipSalesOrderBody }) =>
+        http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/ship`, body).then((res) => res.data),
 }
 
 // 발주 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 재고 목록과 같음)
@@ -213,11 +224,14 @@ async function fetchDetail(queryClient: QueryClient, soNumber: string, signal?: 
     }
 }
 
-export function useSalesOrder(soNumber: string) {
+// options: SO-03 출고 처리는 들어올 때 늘 새로 받음(refetchOnMount 'always') — 출고 판단에 쓰는 현재고가 30초 전 캐시가 아니라
+// 화면을 연 때 값이 되게(SO-03 설계 결정 ⑩). 같은 키라 캐시 값이 먼저 보이고 새 값으로 바뀜. 넘기지 않으면 기본값 그대로
+export function useSalesOrder(soNumber: string, options?: { refetchOnMount?: 'always' }) {
     const queryClient = useQueryClient()
     return useQuery<SalesOrderDetail | null>({
         queryKey: salesOrderKeys.detail(soNumber),
         queryFn: ({ signal }) => fetchDetail(queryClient, soNumber, signal),
+        ...options,
     })
 }
 
@@ -278,8 +292,10 @@ export function cancelSalesOrderRefetches(queryClient: QueryClient, soNumber?: s
 // 화면을 나가거나 목록 페이지가 바뀌어도 맞음(#62 리뷰 — 그 전에는 화면이 자기 쿼리 상태에서 경계를 읽어, 나간 화면이면 틀림)
 export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: number }
 
-// 승인, 거절, 취소 공통 — 다시 보내지 않음(queryClient 기본값). 재고 키는 그대로: 셋 다 재고를 바꾸지 않음
-// (승인은 예약이 없어 그대로 — D-18, 취소는 출고 전이라 그대로 — AC-16, 출고 때 본사 차감, 도착 때 지점 가산 — AC-17).
+// 승인, 거절, 취소, 출고 공통 — 다시 보내지 않음(queryClient 기본값). 발주 키 말고 더 다시 받을 키는 alsoRefresh로 받음:
+// 승인, 거절, 취소는 재고를 바꾸지 않아 없음(승인은 예약이 없어 그대로 — D-18, 취소는 출고 전이라 그대로 — AC-16),
+// 출고는 본사 재고를 빼서 재고 키 전체(IV-01 목록, 숫자, 패널 최근 이동, 단건 version — FR-SO-09, FR-MV-01, #68). 도착은 지점 가산(AC-17).
+// 더한 키도 발주 키와 똑같이 끊고(아래 끊기 이유와 같음) 무효화함
 // - 성공: 진행 중인 조회를 끊고(cancelSalesOrderRefetches, 그 시각이 refreshFrom) 발주 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림 — 그동안 확인 모달은 '처리 중…'으로 남고,
 //   닫힐 때는 바뀐 상태와 버튼이 이미 그려져 있음(낙관적 업데이트 없이 성공 토스트와 화면이 엇갈리지 않게).
 //   다시 받기가 실패해도 invalidateQueries는 오류를 삼켜 처리 성공으로 끝남 — 처리 요청이 실패로 바뀌면 서버가 처리한 요청을
@@ -287,17 +303,26 @@ export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: nu
 // - 실패: 무효화만 걸고 기다리지 않음 — 화면이 토스트를 바로 띄우고, 다시 받은 상태로 버튼을 다시 그림(12/2 '실패 = 토스트 + 재조회').
 //   훅 옵션이라 화면이 내려가도 불림 — 목록으로 돌아가면 30초 안이어도 새로 받음. 결과를 모르는 실패(응답 없음, 503)는
 //   화면의 CM-08 확인이 상세를 다시 받으며 이 요청을 대신함
-function useSalesOrderAction<V>(request: (variables: V) => Promise<SalesOrderActionResult>, soNumberOf: (variables: V) => string) {
+function useSalesOrderAction<V>(
+    request: (variables: V) => Promise<SalesOrderActionResult>,
+    soNumberOf: (variables: V) => string,
+    alsoRefresh: readonly QueryKey[] = [],
+) {
     const queryClient = useQueryClient()
+    const invalidateAll = () =>
+        Promise.all([salesOrderKeys.all, ...alsoRefresh].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
     return useMutation({
         // 끊기는 응답 바로 뒤 여기서(cancelQueries는 실패하지 않아 처리 성공이 실패로 바뀌지 않음), 무효화는 아래 onSuccess에서
         mutationFn: async (variables: V): Promise<SalesOrderActionOutcome> => {
             const result = await request(variables)
-            await cancelSalesOrderRefetches(queryClient, soNumberOf(variables))
+            await Promise.all([
+                cancelSalesOrderRefetches(queryClient, soNumberOf(variables)),
+                ...alsoRefresh.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+            ])
             return { ...result, refreshFrom: Date.now() }
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
-        onError: () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
+        onSuccess: () => invalidateAll(),
+        onError: () => void invalidateAll(),
     })
 }
 
@@ -307,3 +332,6 @@ export const useApproveSalesOrder = () => useSalesOrderAction(salesOrdersApi.app
 export const useRejectSalesOrder = () => useSalesOrderAction(salesOrdersApi.reject, ({ soNumber }) => soNumber)
 // 지점 취소(SO-API-09) — 승인됨에서만, 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건(FR-SO-11)
 export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.cancel, (soNumber) => soNumber)
+// 본사 전량 출고(SO-API-07) — 승인됨만, 출고 직전에 Inventory가 출고 창고 재고를 다시 봐서 한 품목이라도 모자라면 전체 거부
+// 409 STOCK_INSUFFICIENT + details.items(FR-IF-02, 승인과 같은 꼴). 출고일이 틀리면 400 VALIDATION_ERROR + details { shippedDate: 문구 }
+export const useShipSalesOrder = () => useSalesOrderAction(salesOrdersApi.ship, ({ soNumber }) => soNumber, [stockKeys.all])

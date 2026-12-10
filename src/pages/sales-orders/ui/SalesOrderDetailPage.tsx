@@ -3,13 +3,12 @@
 // 화면 상태 4가지: 불러오는 중 · 내용 · 찾을 수 없음(404 — 없는 번호와 다른 지점 주문을 똑같이) · 조회 실패(CM-10).
 // 처리 버튼(승인, 거절, 지점 취소)은 여기서 확인 모달을 거쳐 보내고(#59), 출고 처리와 도착 확인은 그 화면으로 이동
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { IconChevronLeft } from '@tabler/icons-react'
-import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail, type SalesOrderStatus } from '@/shared/api'
+import { useNavigate, useParams } from 'react-router'
+import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatNumber } from '@/shared/lib'
-import { Button, StateMessage, StatusDot } from '@/shared/ui'
-import { actionsFor, type DetailAction } from '../model/salesOrderActions'
+import { Button } from '@/shared/ui'
+import { actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
@@ -23,9 +22,9 @@ import {
     URGENCY_LABEL,
     type ShortageRow,
 } from '../model/salesOrderDetail'
-import { SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE } from '../model/salesOrderList'
 import { useOrderRecovery } from '../model/orderRecovery'
 import { useRunOrderAction } from '../model/useRunOrderAction'
+import { Card, DetailHeader, InfoCell, InfoGrid, InfoLine, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
 import { Notice } from './Notice'
 import { OrderActionDialogs } from './OrderActionDialogs'
 import { RecoveryNotice } from './RecoveryNotice'
@@ -83,43 +82,14 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     // 데이터 → 오류 → 로딩 순 — 다시 불러오기가 실패해도 보던 상세를 지우지 않음(목록 DataTable과 같은 기준)
     let body: ReactNode
     if (order.data) body = <DetailBody order={order.data} isHq={isHq} shortages={shortages} />
-    else if (order.error instanceof ApiError && order.error.status === 404) {
-        // 없는 번호 · 다른 지점 주문 — 있는지 숨김(공통 규칙 404). 문구는 웹이 정함(12/9 SO-02 결정 ④)
-        body = (
-            <StateMessage
-                title="발주 요청을 찾을 수 없습니다"
-                description="요청번호를 다시 확인해 주세요."
-                action={
-                    <Button variant="secondary" onClick={() => navigate('/sales-orders')} className="w-30">
-                        발주 목록
-                    </Button>
-                }
-            />
-        )
-    } else if (order.isError) {
-        // 조회 실패를 '없음'으로 보이지 않게(CM-10)
-        body = (
-            <StateMessage
-                tone="danger"
-                title="발주 요청을 불러오지 못했습니다"
-                description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
-                action={
-                    <Button variant="secondary" onClick={() => void order.refetch()} className="w-30">
-                        다시 시도
-                    </Button>
-                }
-            />
-        )
-    } else body = <LoadingBody />
+    // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
+    else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
+    else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
+    else body = <LoadingBody />
 
     // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 주문에 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
     // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
-    const actions = order.data
-        ? actionsFor(
-              { status: order.data.status, branchCode: order.data.branchCode, requesterEmployeeNumber: order.data.requestedBy.employeeNumber },
-              user,
-          )
-        : null
+    const actions = order.data ? actionsFor(actionTargetOf(order.data), user) : null
     const locked = recovery.lockOf(soNumber) !== null
 
     const openReject = () => {
@@ -132,7 +102,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
-            <DetailHeader soNumber={soNumber} status={order.data?.status}>
+            <DetailHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
                 {/* Figma SO-02 머리: [거절](흰 바탕, 빨간 글자) 다음 [승인](맨 오른쪽, 부족 품목이 있으면 회색 잠금) */}
                 {actions?.reject && (
                     <Button variant="danger-outline" locked={locked} onClick={openReject} className="w-24">
@@ -149,8 +119,9 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         발주 취소
                     </Button>
                 )}
+                {/* state: 출고 성공 뒤 SO-03이 뒤로 돌아오게(useReturnToDetail) */}
                 {actions?.ship && (
-                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/ship`)}>
+                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/ship`, { state: { from: 'detail' } })}>
                         출고 처리
                     </Button>
                 )}
@@ -188,57 +159,6 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
             )}
         </div>
     )
-}
-
-// 머리 — 위치(발주 요청 / 번호) · 뒤로 · 번호 · 상태(Figma SO-02). 번호는 주소에서 — 불러오는 중 · 오류에도 어느 주문인지 보이게
-function DetailHeader({ soNumber, status, children }: { soNumber: string; status?: SalesOrderStatus; children: ReactNode }) {
-    const navigate = useNavigate()
-    // 이 탭에서 앱이 쌓은 이전 기록이 있으면 뒤로(목록의 검색 · 기간 · 페이지 유지), 없으면 목록으로.
-    // location.key로는 못 가림 — 새 탭에서 SO-05 제출 뒤 replace로 들어와도 새 key가 생겨 '앱 안에서 옴'으로 보임(PR #63 리뷰).
-    // React Router가 history.state에 적는 순번 idx(push면 +1, replace면 그대로)를 봄. 내부 값이라 없으면 목록으로
-    const back = () => {
-        const idx = (window.history.state as { idx?: unknown } | null)?.idx
-        if (typeof idx === 'number' && idx > 0) navigate(-1)
-        else navigate('/sales-orders')
-    }
-
-    return (
-        <div className="flex flex-col gap-1">
-            <nav aria-label="위치" className="text-caption text-text-secondary">
-                <Link to="/sales-orders" className="hover:underline">
-                    발주 요청
-                </Link>
-                <span aria-hidden> / </span>
-                <span aria-current="page">{soNumber}</span>
-            </nav>
-            <div className="flex h-10 items-center gap-3">
-                <button
-                    type="button"
-                    onClick={back}
-                    aria-label="뒤로"
-                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-input bg-white text-text"
-                >
-                    <IconChevronLeft size={16} aria-hidden />
-                </button>
-                <h1 className="text-title text-text">{soNumber}</h1>
-                {status && <DetailStatus status={status} />}
-                <div className="ml-auto flex items-center gap-2">{children}</div>
-            </div>
-        </div>
-    )
-}
-
-// 상태 — 목록과 같은 점 + 글자. 취소됨만 회색 글자 · 입력칸 테두리색 점(화면 명세 SO-02 지점 취소됨 — 끝난 회색 상태)
-function DetailStatus({ status }: { status: SalesOrderStatus }) {
-    if (status === 'CANCELED') {
-        return (
-            <span className="inline-flex items-center gap-1.5 text-body whitespace-nowrap text-text-hint">
-                <span aria-hidden className="size-2 shrink-0 rounded-full bg-border-input" />
-                {SALES_ORDER_STATUS_LABEL[status]}
-            </span>
-        )
-    }
-    return <StatusDot tone={SALES_ORDER_STATUS_TONE[status]}>{SALES_ORDER_STATUS_LABEL[status]}</StatusDot>
 }
 
 function DetailBody({ order, isHq, shortages }: { order: SalesOrderDetail; isHq: boolean; shortages: readonly ShortageRow[] }) {
@@ -350,65 +270,4 @@ function shipmentHint(order: SalesOrderDetail, isHq: boolean) {
     }
     // 도착완료 — 도착 차이는 본사 재고로 돌아오지 않음(AC-17)
     return isHq ? '도착 차이는 본사 재고로 돌아오지 않아요' : '받은 수량만 지점 재고에 더해졌어요'
-}
-
-function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-    return (
-        <section aria-label={title} className="rounded-lg border border-divider bg-white">
-            <div className="flex h-13 items-center gap-4 border-b border-divider px-6">
-                <h2 className="text-body-strong text-text">{title}</h2>
-                {hint && <p className="ml-auto text-caption text-text-secondary">{hint}</p>}
-            </div>
-            {children}
-        </section>
-    )
-}
-
-// 4칸 격자 — 칸 사이 세로선 · 줄 사이 가로선(Figma). 줄 끝(4번째) 칸은 오른쪽 선 없음, 둘째 줄부터 위 선
-function InfoGrid({ children }: { children: ReactNode }) {
-    return (
-        <dl className="grid grid-cols-4 border-b border-divider [&>*]:border-divider [&>*:not(:nth-child(4n))]:border-r [&>*:nth-child(n+5)]:border-t">
-            {children}
-        </dl>
-    )
-}
-
-function InfoCell({ label, value, meta }: { label: string; value: ReactNode; meta?: string }) {
-    return (
-        <div className="flex min-w-0 flex-col gap-1.5 px-6 py-4">
-            <dt className="text-caption text-text-secondary">{label}</dt>
-            <dd className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-body-strong text-text">{value}</span>
-                {meta && <span className="truncate text-caption text-text-secondary">{meta}</span>}
-            </dd>
-        </div>
-    )
-}
-
-// 격자 아래 한 줄 칸(메모 · 차이 사유) — 이름이 왼쪽, 값이 옆(Figma)
-function InfoLine({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <dl className="flex items-baseline gap-4 px-6 py-3">
-            <dt className="w-14 shrink-0 text-caption text-text-secondary">{label}</dt>
-            <dd className="min-w-0 text-body text-text">{children}</dd>
-        </dl>
-    )
-}
-
-// 불러오는 중 — 카드 자리에 회색 줄(목록 CM-09와 같은 모양)
-function LoadingBody() {
-    return (
-        <>
-            <p role="status" className="sr-only">
-                불러오는 중
-            </p>
-            {[0, 1].map((i) => (
-                <div key={i} aria-hidden className="flex flex-col gap-3 rounded-lg border border-divider bg-white px-6 py-5">
-                    <div className="h-3 w-1/4 rounded-xs bg-divider" />
-                    <div className="h-3 w-full rounded-xs bg-divider" />
-                    <div className="h-3 w-7/8 rounded-xs bg-divider" />
-                </div>
-            ))}
-        </>
-    )
 }
