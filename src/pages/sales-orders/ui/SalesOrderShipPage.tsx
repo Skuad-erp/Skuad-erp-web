@@ -77,6 +77,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
         getValues,
         setValue,
         setError,
+        clearErrors,
         setFocus,
         formState: { errors },
     } = useForm<ShipForm>({ defaultValues: defaults, resolver: zodResolver(shipFormSchema) })
@@ -94,6 +95,14 @@ function ShipView({ soNumber }: { soNumber: string }) {
         setFocus('shippedDate')
         focusAfterClose.current = false
     }, [confirming, setFocus])
+
+    // 고정 출고일이 화면을 연 뒤에 생기면(응답 전에 나갔다 다시 연 화면에서 앞 요청이 503으로 끝남) 칸 값도 그 날짜로 — 칸이 읽기
+    // 전용이라 빈칸이나 다른 날짜로 남으면 검사에 걸려 다시 보낼 수 없음(PR #70 리뷰). 고정이 풀리면 값은 그대로 두고 다시 고르게 함
+    useEffect(() => {
+        if (fixedDate === null || getValues('shippedDate') === fixedDate) return
+        setValue('shippedDate', fixedDate)
+        clearErrors('shippedDate')
+    }, [fixedDate, getValues, setValue, clearErrors])
 
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
 
@@ -127,6 +136,12 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const send = () => {
         if (!confirming) return
         const { body, order: snapshot } = confirming
+        // 모달을 연 뒤에 이 주문이 잠겼거나(다른 화면에서 보낸 출고의 결과를 모름 등) 출고일이 고정됐으면 보내지 않고 닫음 — 잠금은
+        // [출고 확정]만 막아 이미 열린 모달까지 닿지 않음. 닫으면 뒤의 띠와 읽기 전용 칸이 이유를 알림(PR #70 리뷰)
+        if (recovery.lockOf(soNumber) !== null || (fixedDate !== null && body.shippedDate !== fixedDate)) {
+            setConfirming(null)
+            return
+        }
         const session = sessionGeneration()
         let fieldErrorShown = false
         setSent(snapshot)

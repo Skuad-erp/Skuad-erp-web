@@ -61,9 +61,11 @@ export const ACTION_FROM_STATUS: Record<OrderAction, SalesOrderStatus> = {
 }
 
 // 처리가 반영됐다고 보는 상태 — 결과 확인(CM-08)이 다시 받은 상태가 이 중 하나면 완료. 출고는 확인을 못 한 사이 지점이 도착 확인까지
-// 했을 수 있어(SO-06이 곧이어 하는 정상 흐름) 도착완료도 넣음. 그러지 않으면 '되지 않았습니다'로 잘못 끝남(SO-03 설계 3-6, #68)
+// 했을 수 있어(SO-06이 곧이어 하는 정상 흐름) 도착완료도 넣음. 그러지 않으면 '되지 않았습니다'로 잘못 끝남(SO-03 설계 3-6, #68).
+// 승인도 같은 이유로 승인 뒤에만 갈 수 있는 상태(출고됨, 도착완료, 지점 취소 — 취소는 승인됨에서만, FR-SO-11, AC-16)를 넣음(PR #70 리뷰).
+// 첫 값은 띠 문구의 '아직 ○○이 아닙니다'에 쓰여 처리 바로 뒤 상태를 맨 앞에 둠
 export const ACTION_DONE_STATUSES: Record<OrderAction, readonly SalesOrderStatus[]> = {
-    approve: ['APPROVED'],
+    approve: ['APPROVED', 'SHIPPED', 'RECEIVED', 'CANCELED'],
     reject: ['REJECTED'],
     cancel: ['CANCELED'],
     ship: ['SHIPPED', 'RECEIVED'],
