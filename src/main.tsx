@@ -18,8 +18,8 @@ async function enableMocking() {
 }
 
 enableMocking().then(() => {
-  // 앱 시작 재발급 — 시작만 하고 기다리지 않음. 끝날 때까지는 App이 FullPageLoading을 그림.
-  // MSW 다음에 불러야 재발급 요청을 목 서버가 받음. 렌더보다 먼저 불러야 저장된 로그인이 없을 때 로딩 화면 없이 바로 그림
+  // 앱 시작 로그인 확인(재발급) — 시작만 하고 기다리지 않음. 끝날 때까지는 App이 FullPageLoading을 그림.
+  // MSW 다음에 불러야 재발급 요청을 목 서버가 받음
   void bootstrap()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

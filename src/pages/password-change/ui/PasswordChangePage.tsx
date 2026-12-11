@@ -142,7 +142,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
     return (
         <div className="flex min-h-screen flex-col items-center justify-center py-8">
             <h1 className="text-title text-text">비밀번호 변경</h1>
-            {/* 변경 성공 시 서버가 모든 세션을 지움 — 같은 브라우저의 다른 탭은 저장소의 새 Refresh로 재발급해 그대로 */}
+            {/* 변경 성공 시 서버가 모든 세션을 지움 — 같은 브라우저의 다른 탭은 함께 쓰는 새 Refresh 쿠키로 재발급해 그대로 */}
             <p className="mt-2 text-body text-text-secondary">바꾸면 다른 기기에서는 다시 로그인해야 해요.</p>
             {card}
         </div>

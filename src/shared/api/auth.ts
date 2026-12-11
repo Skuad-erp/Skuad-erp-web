@@ -1,29 +1,32 @@
 // src/shared/api/auth.ts
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
-import { http, reissueTokens } from './http'
+import { ApiError, http, reissueTokens, WEB_AUTH } from './http'
 import { userKeys } from './users'
 
 // 칸 이름 = API 필드 이름 → 서버 details 키를 setError에 그대로 쓸 수 있음
 export type LoginBody = { employeeNumber: string; password: string }
 export type ChangePasswordBody = { currentPassword: string; newPassword: string; newPasswordConfirm: string }
 
-// 인증 결과 — AU-01 · 02 · 04 공통 (User/Auth 상세 명세)
+// 웹 인증 결과 — AU-05, 06, 08 공통(User/Auth 상세 명세). 앱 인증 결과에서 refreshToken만 빠진 모양 —
+// Refresh는 httpOnly 쿠키로 오고 화면은 볼 수 없음(만료 시각은 본문에 남음)
 export type AuthResult = {
     tokenType: string // 'Bearer'
     accessToken: string
-    accessTokenExpiresAt: string // ISO 날짜 · 시각
-    refreshToken: string
+    accessTokenExpiresAt: string // ISO 날짜, 시각
     refreshTokenExpiresAt: string
     user: AuthUser
 }
 
+// 웹 인증 주소(/api/auth/web/*). 앱 주소(/api/auth/app/*)는 모바일 몫이라 부르지 않음. 네 요청 모두 WEB_AUTH(X-Client, 쿠키)
 export const authApi = {
-    login: (body: LoginBody) => http.post<AuthResult>('/api/auth/login', body).then((res) => res.data),
-    // AU-03 — 본문 없음, 성공 data null. 지금 세션만 지움(같은 계정의 다른 PC · 브라우저 로그인은 그대로)
-    logout: () => http.post<null>('/api/auth/logout').then(() => undefined),
-    // AU-04 — PENDING · ACTIVE 모두. 성공하면 서버가 이 사용자의 모든 세션을 지우고 새 인증 결과를 줌
-    changePassword: (body: ChangePasswordBody) => http.patch<AuthResult>('/api/auth/password', body).then((res) => res.data),
+    // AU-05 — 성공하면 서버가 Refresh 쿠키를 심음
+    login: (body: LoginBody) => http.post<AuthResult>('/api/auth/web/login', body, WEB_AUTH).then((res) => res.data),
+    // AU-07 — 본문 없음, 성공 data null. 지금 세션만 지우고 쿠키도 지움(같은 계정의 다른 PC, 브라우저 로그인은 그대로)
+    logout: () => http.post<null>('/api/auth/web/logout', undefined, WEB_AUTH).then(() => undefined),
+    // AU-08 — PENDING, ACTIVE 모두. 성공하면 서버가 이 사용자의 모든 세션을 지우고 새 인증 결과와 새 쿠키를 줌
+    changePassword: (body: ChangePasswordBody) =>
+        http.patch<AuthResult>('/api/auth/web/password', body, WEB_AUTH).then((res) => res.data),
 }
 
 export function useLogin() {
@@ -40,8 +43,8 @@ export function useLogin() {
 // 비밀번호 변경이 진행 중인지 레이아웃이 알 수 있게 붙이는 이름(로그아웃의 LOGOUT_KEY와 같은 방식)
 const CHANGE_PASSWORD_KEY = ['auth', 'change-password'] as const
 
-// AU-02 비밀번호 변경 — 서버가 기존 세션을 모두 지우므로 응답의 새 토큰으로 바로 교체(안 하면 다음 요청이 401 → 재발급 401 → 로그인 화면).
-// PENDING이면 user가 ACTIVE로 바뀌어 가드가 강제 화면 밖으로 보냄. 이동 · 안내는 부르는 화면이 정함
+// AU-02 비밀번호 변경(AU-08) — 서버가 기존 세션을 모두 지우므로 응답의 새 토큰으로 바로 교체(안 하면 다음 요청이 401 → 재발급 401 → 로그인 화면).
+// PENDING이면 user가 ACTIVE로 바뀌어 가드가 강제 화면 밖으로 보냄. 이동, 안내는 부르는 화면이 정함
 export function useChangePassword() {
     const queryClient = useQueryClient()
     const setUser = useAuthStore((s) => s.setUser)
@@ -51,17 +54,11 @@ export function useChangePassword() {
         // 보낼 때의 세대 번호 — 응답이 왔을 때 읽으면 이미 바뀌었을 수 있어 요청 시작 때 기록
         onMutate: () => ({ generation: tokenStore.getGeneration() }),
         onSuccess: (result, _body, started) => {
-            // 기다리는 사이 이 탭의 세션이 끝났음(강제 모드 로그아웃 링크 · 만료 등) — 늦게 온 성공으로 로그인을
-            // 되살리거나 그 뒤 로그인한 사람을 덮어쓰지 않음(재발급 응답과 같은 기준, PR #11 리뷰)
+            // 기다리는 사이 이 탭의 세션이 끝났음(강제 모드 로그아웃 링크, 만료 등) — 늦게 온 성공으로 로그인을
+            // 되살리거나 그 뒤 로그인한 사람을 덮어쓰지 않음(재발급 응답과 같은 기준, PR #11 리뷰).
+            // 다른 탭의 로그아웃, 다른 사람 로그인은 여기서 보지 않음 — 서버가 응답과 함께 새 쿠키를 이미 심어서 화면이 응답을
+            // 버려도 쿠키는 바뀜. 다른 사람의 탭은 다음 재발급 때 사번이 달라 로그아웃(http.ts, 웹 인증 쿠키 설계 ⑥)
             if (started?.generation !== tokenStore.getGeneration()) return
-            // 기다리는 사이 다른 탭에서 로그아웃했거나(저장소 비어 있음) 다른 사람이 로그인함(주인 다름) — 이 탭의 세대 번호는
-            // 그대로라 위에서 못 거름. 저장하면 그 사람의 로그인을 덮어써 새 탭이 이 사람으로 열림 → 재발급과 같은 규칙으로
-            // 응답을 버리고 이 탭도 함께 로그아웃(문구 없음, 다른 사람의 Refresh는 endSession이 남김 — PR #11 리뷰 3차)
-            const { user, endSession } = useAuthStore.getState()
-            if (!user || !tokenStore.heldBy(user.employeeNumber)) {
-                if (user) endSession({ reason: 'logout' })
-                return
-            }
             tokenStore.replaceSession(result) // 로그인과 같은 순서 — 먼저 토큰. 세대도 올려 이전 세션의 늦은 응답을 버림
             setUser(result.user)
             // MY-01 '마지막 변경'이 새 날짜로 — 낙관적으로 고치지 않고 서버 값으로 다시 받음
@@ -73,7 +70,7 @@ export function useChangePassword() {
 // 로그아웃이 진행 중인지 AppLayout도 알 수 있게 붙이는 이름
 const LOGOUT_KEY = ['auth', 'logout'] as const
 
-// AU-03 로그아웃 — 서버가 성공한 뒤에만 토큰 · 사용자를 지움 → RequireAuth가 /login으로(안내 · 원래 주소 없음).
+// AU-03 로그아웃(AU-07) — 서버가 성공한 뒤에만 토큰과 사용자를 지움 → RequireAuth가 /login으로(안내, 원래 주소 없음).
 // Access가 만료됐으면 http 인터셉터가 재발급 한 번 뒤 다시 보냄. 실패 안내(토스트)는 부르는 화면이 정함
 export function useLogout() {
     const queryClient = useQueryClient()
@@ -107,16 +104,23 @@ export function useIsChangingPassword() {
     return useIsMutating({ mutationKey: CHANGE_PASSWORD_KEY }) > 0
 }
 
-// 앱 시작 재발급 — 저장된 Refresh로 로그인을 되살린다(설계 4장 1번).
-// main.tsx가 한 번 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면 재발급이 두 번 나감.
-// Web Locks가 없는 http://IP 접속이면 같은 Refresh로 겹쳐 두 번째가 401 → 방금 로그인이 풀림)
+// 응답이 없거나(연결 실패, 시간 초과) 5xx — 서버가 쿠키를 봤는지 알 수 없어 로그인 여부를 정할 수 없음
+const isUnreachable = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500)
+
+// 앱 시작 로그인 확인 — Refresh 쿠키로 로그인을 되살린다(설계 4장 1번, 웹 인증 쿠키 설계 ④).
+// main.tsx가 한 번 부르고, 확인 실패 화면의 [다시 시도]가 다시 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면
+// 재발급이 두 번 나감. Web Locks가 없는 http://IP 접속이면 같은 쿠키로 겹쳐 두 번째가 401 → 그 응답이 쿠키를 지워 방금 로그인이 풀림)
 export async function bootstrap(): Promise<void> {
+    tokenStore.removeLegacyRefresh()
+    const { setBoot } = useAuthStore.getState()
     try {
-        // 저장된 로그인이 없으면 요청 없이 끝냄 → RequireAuth가 /login으로
-        if (tokenStore.getRefresh()) await reissueTokens()
-    } catch {
-        // 실패 처리는 reissueTokens가 이미 함 — 401 만료 · 403 정지는 endSession, 응답 없음 · 5xx는 Refresh를 지우지 않음(로그아웃 아님)
-    } finally {
-        useAuthStore.getState().finishBoot() // 성공이든 실패든 로딩을 끝내고 라우터를 그림
+        // 늘 부름 — httpOnly라 쿠키가 있는지 화면이 모름(명세 '앱 시작과 새로고침 시 AU-06을 한 번 호출')
+        await reissueTokens()
+        setBoot('done')
+    } catch (error) {
+        // 401(한 번 더 보내도 401): user가 없어 문구 없이 로그인 화면. 403 정지: reissueTokens의 endSession이 로그인 화면에 서버 문구.
+        // 응답 없음, 5xx: 로그인 상태를 확정하지 않고 다시 시도를 안내(명세) — 로그인 화면으로 보내면 쿠키가 살아 있어도 다시 로그인하게 됨.
+        // 그 밖의 4xx는 요청 형식 문제라 다시 해도 같아서 로그인 화면으로
+        setBoot(isUnreachable(error) ? 'failed' : 'done')
     }
 }

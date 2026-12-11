@@ -6,7 +6,7 @@ interface ViteTypeOptions {
 }
 
 interface ImportMetaEnv {
-    readonly VITE_API_BASE_URL: string
+    readonly VITE_API_BASE_URL?: string // Gateway 주소, 비우면 같은 출처(상대 주소) — 없어도 됨
     readonly VITE_USE_MOCK?: string // 'true'면 개발용 가짜 서버(MSW)를 켬 — 없어도 됨
     readonly VITE_MOCK_OFF?: string // 목을 켠 채 실제 서버로 보낼 도메인(쉼표로 구분), 없어도 됨
 }
