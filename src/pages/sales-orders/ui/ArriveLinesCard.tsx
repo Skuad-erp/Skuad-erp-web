@@ -15,9 +15,10 @@ type ArriveLinesCardProps = {
     control: Control<ArriveFormValues>
     differences: readonly (number | null)[] // 줄 차이(도착 − 출고), 셀 수 없으면 null — 상세 줄 순서
     differenceCount: number
+    fixed: boolean // 결과를 모른 도착의 수량으로 고정 — 읽기 전용(SO-06 설계 결정 ⑤)
 }
 
-export function ArriveLinesCard({ order, control, differences, differenceCount }: ArriveLinesCardProps) {
+export function ArriveLinesCard({ order, control, differences, differenceCount, fixed }: ArriveLinesCardProps) {
     return (
         <Card
             title="도착 품목 확인"
@@ -58,7 +59,14 @@ export function ArriveLinesCard({ order, control, differences, differenceCount }
                 </thead>
                 <tbody>
                     {order.lines.map((line, index) => (
-                        <ArriveLineRow key={line.lineNo} line={line} index={index} control={control} difference={differences[index] ?? null} />
+                        <ArriveLineRow
+                            key={line.lineNo}
+                            line={line}
+                            index={index}
+                            control={control}
+                            difference={differences[index] ?? null}
+                            fixed={fixed}
+                        />
                     ))}
                 </tbody>
             </table>
@@ -71,11 +79,12 @@ type ArriveLineRowProps = {
     index: number // 양식 줄 번호 = 상세 줄 번호(arriveForm 주석)
     control: Control<ArriveFormValues>
     difference: number | null
+    fixed: boolean
 }
 
 // 차이가 있는 줄은 도착 수량 칸 테두리를 주황으로 강조하고 상태 칸에 "차이 발생"(명세 SO-06, Figma 18:811). 차이 없는 줄의 상태는 빈칸
 // (SO-06 설계 결정 ④). 칸에 오류가 있으면 빨간 테두리와 칸 아래 문구가 먼저(차이 강조보다 고칠 일이 먼저라서)
-function ArriveLineRow({ line, index, control, difference }: ArriveLineRowProps) {
+function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRowProps) {
     const differs = difference !== null && difference !== 0
     return (
         <tr className="h-14 border-b border-divider last:border-b-0">
@@ -102,10 +111,11 @@ function ArriveLineRow({ line, index, control, difference }: ArriveLineRowProps)
                                 onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
                                 inputMode="numeric"
                                 maxLength={15}
+                                readOnly={fixed}
                                 aria-label={`${line.itemName} 도착 수량`}
                                 aria-invalid={fieldState.invalid || undefined}
                                 aria-describedby={fieldState.error ? `${field.name}-error` : undefined}
-                                className={`h-10 w-full rounded-md border bg-white px-3.5 text-right text-body text-text outline-none ${
+                                className={`h-10 w-full rounded-md border px-3.5 text-right text-body text-text outline-none ${fixed ? 'bg-surface-readonly' : 'bg-white'} ${
                                     fieldState.invalid ? 'border-danger' : differs ? 'border-warning' : 'border-border-input focus:border-primary'
                                 }`}
                             />
