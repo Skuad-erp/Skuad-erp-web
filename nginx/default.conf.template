@@ -1,0 +1,62 @@
+# 웹 nginx 설정 틀(#83). 컨테이너가 시작할 때 ${API_UPSTREAM}을 환경 변수 값으로 채워 /etc/nginx/conf.d/default.conf가 됨.
+# 정의된 환경 변수 이름만 바뀌어서 $uri, $host 같은 nginx 변수는 그대로 남음
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # 응답 헤더와 오류 화면에 nginx 버전을 싣지 않음
+    server_tokens off;
+    # nginx가 스스로 하는 이동(예: /api → /api/)의 Location을 상대 주소로: 절대 주소면 컨테이너 안쪽 포트(8080)가 들어가
+    # 바깥 포트(80, 18180 등)와 달라짐
+    absolute_redirect off;
+
+    # 보안 헤더(모든 응답, always는 4xx와 5xx에도). 아래 location에서는 add_header를 쓰지 않음:
+    # location에 add_header가 하나라도 있으면 여기 것을 물려받지 않아서, 캐시는 add_header 대신 expires로 정함
+    # - nosniff: 응답 형식을 브라우저가 추측하지 않게
+    # - DENY: 다른 사이트가 이 화면을 iframe에 넣지 못하게(클릭 가로채기)
+    # - Referrer-Policy: 다른 사이트로 갈 때 주소 경로를 넘기지 않음
+    # CSP는 화면의 인라인 스타일을 점검한 뒤 다듬기 이슈에서(지금 넣으면 화면이 깨질 수 있어서)
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # 번들과 CSS를 압축해 보냄(글꼴 woff2는 이미 압축돼 있어 뺌)
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # API는 Gateway로(같은 출처 /api, 웹 인증 쿠키 설계 ①). proxy_pass에 경로가 없어 /api/... 주소를 그대로 넘김
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        # 브라우저가 보낸 Host를 그대로(포트 포함): 브라우저는 같은 출처여도 POST에 Origin을 붙이는데, Host가 Gateway 주소로
+        # 바뀌면 Gateway가 Origin과 달라 교차 출처 요청으로 보고 CORS 허용 목록으로 판단함
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 파일 이름에 내용 해시가 붙은 번들과 글꼴: 내용이 바뀌면 이름이 바뀌어 1년 캐시해도 됨. 없는 파일은 index.html이 아니라 404
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # 화면 진입점: 배포 뒤 새 번들 이름을 바로 받도록 캐시하지 않음(no-cache는 매번 서버에 확인)
+    location = /index.html {
+        expires -1;
+    }
+
+    # 컨테이너 상태 확인(Compose healthcheck, ECS 대상 그룹). 기록을 남기지 않음
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # 그 밖의 주소는 화면 라우트: 파일이 없으면 index.html을 주고 React Router가 주소를 읽음(새로고침, 주소 직접 입력)
+    location / {
+        try_files $uri /index.html;
+    }
+}
