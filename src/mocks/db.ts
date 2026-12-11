@@ -1,4 +1,4 @@
-// 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
+// 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션과 Refresh 쿠키 통만 localStorage(아래 이유)
 import type { MovementType, SalesOrderDifferenceReason, SalesOrderRejectReason, Tenancy } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { env } from '@/shared/config'
@@ -267,7 +267,7 @@ export const db = {
     salesOrders, // 6건 — 요청 2 · 승인 3 · 도착 완료 1(SO-2026-0001~0006, 승인 3건은 D-11), 새 요청은 SO-2026-0007부터
 }
 
-// ── 로그인 세션(AU-01 · 02 · 03) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
+// ── 로그인 세션(웹 인증 AU-05~08) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──
 type MockSession = { employeeNumber: string; refreshToken: string; expiresAt: number }
 
 // 사용자 목록과 달리 localStorage에 둔다 — MSW 핸들러는 페이지 안에서 돌아 새로고침하면 메모리가 비는데,
@@ -284,6 +284,20 @@ function readSessions(): Record<string, MockSession> {
 
 function writeSessions(all: Record<string, MockSession>) {
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(all))
+}
+
+// 웹 Refresh 쿠키 흉내(웹 인증 쿠키 설계 ⑦). 실제로는 서버가 httpOnly 쿠키로 심고 브라우저가 웹 인증 요청에 붙이지만,
+// 목은 페이지 안에서 돌아 httpOnly 쿠키를 만들 수 없음(document.cookie로 만들면 자바스크립트가 읽을 수 있고, 같은 이름 쿠키가
+// 실제 서버로 가는 요청에도 실림). 그래서 localStorage 키 하나를 쿠키 통으로 — 모든 탭이 같이 써서 실제 쿠키처럼 브라우저에 하나.
+// 목 auth 핸들러만 읽고 씀. 화면 코드는 이 키를 모름(실제 쿠키를 못 읽는 것과 같게)
+const REFRESH_COOKIE_KEY = 'skuad.mock.refreshCookie'
+
+export const refreshCookie = {
+    get: () => localStorage.getItem(REFRESH_COOKIE_KEY),
+    // 로그인, 재발급, 비밀번호 변경 성공(Set-Cookie)
+    set: (refreshToken: string) => localStorage.setItem(REFRESH_COOKIE_KEY, refreshToken),
+    // 로그아웃, 재발급 401과 403(Max-Age=0)
+    clear: () => localStorage.removeItem(REFRESH_COOKIE_KEY),
 }
 
 // Access 토큰 → sid. 메모리에만 — 새로고침하면 화면도 Access를 잃고(메모리 보관) 재발급으로 새로 받음
@@ -304,7 +318,7 @@ export const sessions = {
         delete all[sid]
         writeSessions(all)
     },
-    // 비밀번호 변경(AU-04): 이 사용자의 모든 세션 — 다른 기기 · 브라우저도 다음 재발급이 401
+    // 비밀번호 변경(AU-08): 이 사용자의 모든 세션 — 다른 기기, 브라우저도 다음 재발급이 401
     removeAllOf(employeeNumber: string) {
         const all = readSessions()
         for (const [sid, s] of Object.entries(all)) if (s.employeeNumber === employeeNumber) delete all[sid]

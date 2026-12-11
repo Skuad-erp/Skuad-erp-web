@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { type AxiosRequestConfig } from 'axios'
 import { env } from '@/shared/config'
 import { tokenStore, useAuthStore } from '@/shared/auth'
 import type { AuthResult } from './auth' // 타입만 — 실행 때는 auth.ts를 불러오지 않아 순환 import가 아님
@@ -62,7 +62,7 @@ export const http = axios.create({
     // 503으로 먼저 알려 줄 여유를 두고 10초. 확인 대기(handoff 7장)
     timeout: 10_000,
     headers: { Accept: 'application/json' },
-    withCredentials: false, // 기본값이지만 명시 — 쿠키 인증 안 씀(Gateway CORS credentials false)
+    withCredentials: false, // 기본값이지만 명시 — 쿠키를 싣는 건 웹 인증 네 요청뿐(아래 WEB_AUTH)
     // 배열 파라미터는 같은 이름을 되풀이(warehouseCodes=A&warehouseCodes=B). axios 기본은 warehouseCodes[]=A라
     // Spring의 List<...> 파라미터가 받지 못함(Procurement 목록 요청 statuses 확인, 12/7)
     paramsSerializer: { indexes: null },
@@ -83,69 +83,69 @@ declare module 'axios' {
     }
 }
 
-// 로그인 · 재발급은 Access 없이 부르는 공개 API — 401이 와도 자동 재발급하지 않음(명세)
-const PUBLIC_AUTH = ['/api/auth/login', '/api/auth/refresh']
+// 웹 인증 네 요청(로그인, 재발급, 로그아웃, 비밀번호 변경 — AU-05~08)에만 붙이는 설정(웹 인증 쿠키 설계 ②).
+// X-Client: web이 없으면 서버가 400 REQUEST_INVALID_FORMAT. withCredentials는 Refresh 쿠키를 주고받게 함 — 같은 출처면
+// 없어도 실리지만, 배포가 교차 출처가 될 수 있어 명세대로 붙임. 인스턴스 기본값에 넣지 않는 이유: 모든 API가 쿠키 포함
+// 요청이 되어 CORS 조건이 넓어지고 명세에 없는 헤더가 모든 요청에 붙음. axios가 설정을 합쳐 새 객체를 만들어 이 값은 안 바뀜
+export const WEB_AUTH: AxiosRequestConfig = { headers: { 'X-Client': 'web' }, withCredentials: true }
+
+// 로그인, 재발급은 Access 없이 부르는 공개 API — 401이 와도 자동 재발급하지 않음(명세)
+const PUBLIC_AUTH = ['/api/auth/web/login', '/api/auth/web/refresh']
 
 // 세션이 이미 끝나 재발급할 수 없을 때 원래 요청을 실패시키는 오류(화면 이동은 RequireAuth가 함)
 const sessionGone = () =>
     new ApiError(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
 
-// 토큰 재발급(AU-02). 인터셉터가 부르므로 auth.ts가 아니라 여기 둠(auth.ts는 이미 http.ts를 import — 순환 방지).
-// 앱 시작 재발급(auth.ts의 bootstrap)도 이 함수를 씀 — 같은 세그먼트 안에서만 쓰니 index.ts로는 내보내지 않음
+const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
+
+// 토큰 재발급(AU-06). 본문 없음 — Refresh 쿠키는 브라우저가 붙임. 인터셉터가 부르므로 auth.ts가 아니라 여기 둠
+// (auth.ts는 이미 http.ts를 import — 순환 방지). 앱 시작 재발급(auth.ts의 bootstrap)도 이 함수를 씀 — 같은 세그먼트
+// 안에서만 쓰니 index.ts로는 내보내지 않음
 export async function reissueTokens(): Promise<void> {
-    // retried: 보내는 사이 다른 탭이 저장소 Refresh를 바꿔서(응답이 401이든 성공이든) 새 Refresh로 한 번 더 보낸 것인지
-    const run = async (retried = false): Promise<void> => {
+    const run = async (): Promise<void> => {
         const generation = tokenStore.getGeneration()
-        // 잠금을 기다리는 사이 다른 탭이 바꿨을 수 있어 잠금 안에서 읽음
-        const refreshToken = tokenStore.getRefresh()
-        const { user, endSession } = useAuthStore.getState()
-        // ① 저장소가 비었음 = 이 탭이나 다른 탭에서 로그아웃
-        // ② 주인이 이 탭의 사용자와 다름 = 다른 탭에서 로그아웃한 뒤 다른 사람이 로그인 — 그 사람의 Refresh로
-        //    재발급하면 이 탭이 그 사람으로 바뀌고 원래 요청도 그 사람 이름으로 다시 나감(앱 시작 때는 user가 없어 안 봄)
-        // → 이 탭이 아직 로그인 중이면 함께 로그아웃(문구 없음). 다른 사람의 Refresh는 endSession이 남김
-        if (!refreshToken || (user && !tokenStore.heldBy(user.employeeNumber))) {
-            if (user) endSession({ reason: 'logout' })
-            throw sessionGone()
-        }
-        // 요청만 try로 감쌈 — 아래 검사에서 던지는 sessionGone(401)이 catch의 만료 처리에 걸리면 저장소의 새 Refresh까지 지워서
+        const send = () => http.post<AuthResult>('/api/auth/web/refresh', undefined, WEB_AUTH).then((res) => res.data)
         let result: AuthResult
         try {
-            result = (await http.post<AuthResult>('/api/auth/refresh', { refreshToken })).data
-        } catch (error) {
-            // 보내는 사이 다른 탭이 저장소 Refresh를 바꿈(비밀번호 변경 · 로그인 — 재발급 잠금 밖에서 씀). 이 401은 서버가 이미 지운
-            // 이전 Refresh 때문이라, 여기서 세션을 끝내면 새 Refresh까지 지워 그 탭도 로그아웃됨 → 새 Refresh로 한 번만 다시
-            // (주인 사번 검사도 다시 거침 — 다른 사람으로 바뀌었으면 위에서 함께 로그아웃, PR #11 리뷰 3차)
-            if (
-                !retried &&
-                error instanceof ApiError &&
-                error.status === 401 &&
-                generation === tokenStore.getGeneration() &&
-                tokenStore.getRefresh() !== refreshToken
-            ) {
-                return run(true)
+            try {
+                result = await send()
+            } catch (error) {
+                // 401이면 한 번 더(명세 — 다른 탭이 먼저 쿠키를 교체했을 수 있음. 그 탭의 로그인, 비밀번호 변경은 이 잠금 밖).
+                // 그사이 이 탭의 세션이 끝났으면 다시 보내지 않음
+                if (!isUnauthorized(error) || generation !== tokenStore.getGeneration()) throw error
+                result = await send()
             }
+        } catch (error) {
             // 그사이 세션이 이미 끝났으면(로그아웃 등) 그 이유를 덮어쓰지 않음
             if (generation === tokenStore.getGeneration() && error instanceof ApiError) {
-                if (error.status === 401) endSession({ reason: 'expired', message: error.message })
-                else if (error.code === 'AUTH_ACCOUNT_SUSPENDED') endSession({ reason: 'suspended', message: error.message })
+                const { user, endSession } = useAuthStore.getState()
+                // 두 번째 401 — 쿠키는 서버가 이미 지움. 로그인 중이었을 때만 만료 문구. 앱 시작(user 없음)이면 처음 온 사람과
+                // 만료된 사람을 구분할 수 없어 문구 없이 로그인 화면(웹 인증 쿠키 설계 ④)
+                if (error.status === 401) {
+                    if (user) endSession({ reason: 'expired', message: error.message })
+                } else if (error.code === 'AUTH_ACCOUNT_SUSPENDED') {
+                    endSession({ reason: 'suspended', message: error.message })
+                }
             }
-            throw error // 응답 없음 · 5xx는 로그인 유지 — 원래 요청만 실패(CM-10 · CM-08)
+            throw error // 응답 없음, 5xx는 로그인 유지 — 원래 요청만 실패(CM-10, CM-08)
         }
         // 그사이 이 탭에서 로그아웃함 — 늦게 온 응답으로 로그인을 되살리지 않음(AU-03)
         if (generation !== tokenStore.getGeneration()) throw sessionGone()
-        // 보내는 사이 다른 탭이 저장소 Refresh를 바꿈 — 성공이어도 쓰지 않음. 서버가 이 재발급을 먼저, 다른 탭의 비밀번호 변경을 뒤에
-        // 처리했으면 이 응답의 Refresh는 이미 지워진 세션 것이라, 저장하면 새 Refresh를 무효인 값으로 덮음(PR #11 리뷰 4차).
-        // 401과 같은 규칙 — 새 Refresh로 한 번만 다시. 다시 보낸 뒤에도 또 바뀌었으면 원래 요청만 실패(로그아웃 안 함, 끝없이 돌지 않게)
-        if (tokenStore.getRefresh() !== refreshToken) {
-            if (!retried) return run(true)
+        const { user, endSession, setUser } = useAuthStore.getState()
+        // 쿠키는 브라우저에 하나라 다른 탭에서 마지막에 로그인한 사람 것 — 그 사람의 토큰을 받으면 이 탭이 그 사람으로 바뀌고
+        // 원래 요청도 그 사람 이름으로 다시 나감 → 응답을 버리고 이 탭은 로그아웃(문구 없음, 명세). 서버 로그아웃은 부르지 않음
+        // (쿠키는 이제 그 사람 것). 앱 시작(user 없음)이면 견줄 사람이 없어 그대로 복원
+        if (user && user.employeeNumber !== result.user.employeeNumber) {
+            endSession({ reason: 'logout' })
             throw sessionGone()
         }
         tokenStore.save(result)
-        useAuthStore.getState().setUser(result.user) // 권한 · 상태가 바뀌었을 수 있어 user도 새 값으로
+        setUser(result.user) // 권한, 상태가 바뀌었을 수 있어 user도 새 값으로
     }
-    // 탭 사이에서도 한 번에 하나(Refresh는 한 번만 쓸 수 있음). Web Locks가 없는 http://IP 접속이면 잠금 없이
-    // run을 그대로 넘기면 잠금 객체가 첫 인자(retried)로 들어가서 감쌈
-    await (navigator.locks ? navigator.locks.request('skuad-token-reissue', () => run()) : run())
+    // 탭 사이에서도 한 번에 하나. 쿠키는 공유라 두 탭이 같은 쿠키로 겹쳐 재발급하면 서버는 하나만 성공시키고 나머지는 401인데,
+    // 그 401 응답이 쿠키를 지움 — 늦게 도착하면 방금 받은 새 쿠키를 지워 모든 탭이 로그아웃됨(웹 인증 쿠키 설계 ⑤).
+    // Web Locks가 없는 http://IP 접속이면 잠금 없이(이 경쟁이 남음)
+    await (navigator.locks ? navigator.locks.request('skuad-token-reissue', run) : run())
 }
 
 // 동시에 난 401들이 함께 기다리는 재발급 하나

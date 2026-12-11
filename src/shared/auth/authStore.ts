@@ -26,11 +26,11 @@ type AuthState = {
     booting: boolean // 앱 시작 재발급 중 — true인 동안 App이 로딩 화면을 보여 준다
     sessionEnd: SessionEnd | null // 로그인 중이면 null
     setUser: (user: AuthUser) => void // 로그인 · 재발급 · 비밀번호 변경 성공
-    endSession: (end: SessionEnd) => void // 로그아웃 성공 · 재발급 401 · 정지 403
+    endSession: (end: SessionEnd) => void // 로그아웃 성공, 재발급 401, 정지 403, 재발급 응답이 다른 사람
     finishBoot: () => void
 }
 
-export const useAuthStore = create<AuthState>()((set, get) => ({
+export const useAuthStore = create<AuthState>()((set) => ({
     user: null,
     booting: true,
     sessionEnd: null,
@@ -38,9 +38,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     setUser: (user) => set({ user, sessionEnd: null }),
     // 토큰과 사용자를 한 번에 비운다 — 따로 부르면 하나를 빠뜨릴 수 있어서.
     // 토큰을 먼저 지움: user가 비는 순간 구독자(가드 · 캐시 비우기)가 움직이는데, 그때 토큰이 남아 있으면 안 됨.
-    // 이 탭의 사번을 넘겨, 공유 저장소의 Refresh가 다른 사람 것이면 tokenStore가 그것은 남긴다
+    // Refresh 쿠키는 화면이 지울 수 없어 서버 몫(로그아웃 성공, 재발급 401과 403에서 서버가 지움)
     endSession: (end) => {
-        tokenStore.clear(get().user?.employeeNumber ?? null)
+        tokenStore.clear()
         set({ user: null, sessionEnd: end })
     },
     finishBoot: () => set({ booting: false }),
