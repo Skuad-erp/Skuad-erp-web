@@ -464,8 +464,10 @@ export const salesOrdersHandlers = [
 
     // SO-API-08 지점 도착 확인 — 자기 지점의 지점 역할(지점장, 직원 모두, 작성자 조건 없음) + 출고됨, 주문당 한 번(FR-SO-10).
     // 본문은 가정 { receivedDate, arrivalDifferenceReasonCode, arrivalDifferenceNote, lines: [{ lineNo, receivedQuantity }] }(handoff 7장 신다솔 ⑱).
-    // 순서: 주문(범위 밖 404, 출고됨이 아니면 409 — 이미 도착완료면 여기서 막혀 두 번 더해지지 않음, FR-SO-12) → 본문 칸을 한꺼번에
-    // 검사해 400 details → 받는 창고가 활성인지(FR-IF-02, 출고와 같은 400 WAREHOUSE_INACTIVE 가정) → 반영.
+    // 순서: 본문 읽기 → 주문(범위 밖 404, 출고됨이 아니면 409 — 이미 도착완료면 여기서 막혀 두 번 더해지지 않음, FR-SO-12) → 본문 칸을
+    // 한꺼번에 검사해 400 details → 받는 창고가 활성인지(FR-IF-02, 출고와 같은 400 WAREHOUSE_INACTIVE 가정) → 반영.
+    // 본문을 맨 먼저 읽는 이유: 상태 검사와 반영 사이에 await가 없어야, 겹쳐 온 두 요청이 둘 다 출고됨을 보고 재고를 두 번 더하지 않음
+    // (출고, 거절 목과 같은 순서, PR #76 리뷰).
     // 반영: 0보다 큰 줄만 지점 재고에 더하고 version을 올리고 이동 기록(입고, 양수)을 남김. 0인 줄은 재고와 이력을 건너뛰고, 전부 0이면
     // 재고 변화 없이 도착완료(FR-IF-02, AC-18). 지점에 그 부품 행이 없으면 새로 만듦(적용 안전재고는 부품 기본값 — AC-10).
     // 같은 본문 재전송에 처음 결과를 돌려주는 것(COM-06)은 흉내 내지 않음(출고 목과 같음, 재전송은 409)
@@ -474,11 +476,11 @@ export const salesOrdersHandlers = [
         if (!user) return error
         if (!isBranch(user.role)) return accessDenied()
 
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
         const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
         if (!order) return notFound()
         if (order.status !== 'SHIPPED') return statusConflict()
 
-        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
         const { receivedDate, lines } = body
         const reason = body.arrivalDifferenceReasonCode ?? null
         const note = body.arrivalDifferenceNote ?? null
