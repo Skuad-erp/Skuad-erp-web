@@ -22,7 +22,7 @@ type SelectProps<V extends string> = {
 
 export function Select<V extends string>({ label, icon: LeadingIcon, value, options, onChange, className = '' }: SelectProps<V>) {
     const [open, setOpen] = useState(false)
-    const [active, setActive] = useState(0) // 키보드 · 마우스로 가리키는 줄
+    const [pointed, setActive] = useState(0) // 키보드, 마우스로 가리킨 줄(읽을 때는 아래 active)
     const rootRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
     const listRef = useRef<HTMLUListElement>(null)
@@ -34,6 +34,9 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
     const rows: readonly { value: V | undefined; label: string; tone?: StatusTone }[] = [{ value: undefined, label: '전체' }, ...options]
     const hasTones = options.some((o) => o.tone)
     const selectedIndex = Math.max(0, rows.findIndex((row) => row.value === value))
+    // 가리키는 줄은 늘 지금 후보 안으로: 펼친 사이 후보가 줄면(선택지를 받기 전 임시 후보 → 받은 목록) 가리키던 줄이 없어져
+    // Enter가 없는 줄을 고르다 예외가 남(PR #82 리뷰). effect로 상태를 고치지 않고 읽을 때 맞춤('전체' 줄이 있어 rows는 1줄 이상)
+    const active = Math.min(pointed, rows.length - 1)
     const rowId = (index: number) => `${listId}-${index}`
 
     // 펼치면 커서를 목록으로 — 위아래 · Enter · Esc를 목록이 받음(aria-activedescendant로 가리키는 줄을 읽어 줌)
@@ -57,8 +60,8 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
 
     const onListKeyDown = (e: KeyboardEvent) => {
         const last = rows.length - 1
-        if (e.key === 'ArrowDown') setActive((i) => Math.min(i + 1, last))
-        else if (e.key === 'ArrowUp') setActive((i) => Math.max(i - 1, 0))
+        if (e.key === 'ArrowDown') setActive(Math.min(active + 1, last))
+        else if (e.key === 'ArrowUp') setActive(Math.max(active - 1, 0))
         else if (e.key === 'Home') setActive(0)
         else if (e.key === 'End') setActive(last)
         else if (e.key === 'Enter' || e.key === ' ') choose(active)

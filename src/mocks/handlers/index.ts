@@ -2,9 +2,11 @@ import { env } from '@/shared/config'
 import { authHandlers } from './auth'
 import { inventoryHandlers } from './inventory'
 import { itemsHandlers } from './items'
+import { purchaseOrdersHandlers } from './purchaseOrders'
 import { salesOrdersHandlers } from './salesOrders'
 import { tenanciesHandlers } from './tenancies'
 import { usersHandlers } from './users'
+import { vendorsHandlers } from './vendors'
 import { warehousesHandlers } from './warehouses'
 
 // 도메인별 핸들러. 이름은 .env.local의 VITE_MOCK_OFF에 쓰는 이름이다.
@@ -20,6 +22,9 @@ const byDomain = {
     items: itemsHandlers,
     inventory: inventoryHandlers,
     salesOrders: salesOrdersHandlers,
+    // 공급사 선택지와 구매 주문은 같은 Procurement 서비스지만 주소가 달라 따로 끔(auth, users와 같은 방식)
+    vendors: vendorsHandlers,
+    purchaseOrders: purchaseOrdersHandlers,
 }
 
 // 오타가 있으면 그 도메인이 조용히 목으로 남아, 실제 서버에 붙은 줄 알고 목 응답을 보게 됨 → 앱 시작 때 멈춤(env.ts의 required와 같은 방식)
