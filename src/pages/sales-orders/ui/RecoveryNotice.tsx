@@ -3,11 +3,11 @@
 // - 확인 못 함: 잠금을 두고 [다시 확인] — 확인 전에 같은 요청을 다시 보내지 않게
 // - 처리했지만 못 받음(PR #65 리뷰 1차): 성공 토스트는 이미 떴고 화면은 옛 상태. [다시 확인]은 화면 데이터만 다시 받음, 받는 동안은 잠금
 //   (disabled가 아니라 locked — 커서가 버튼에 남음)
-// - 422 이미 반영됨(출고): 확인 중과 확인 못 함의 문구가 다름 — 응답은 받았고, 다시 보내면 안 되는 답이라(SO-03 설계 3-6, #68)
+// - 422 이미 반영됨(출고, 도착): 확인 중과 확인 못 함의 문구가 다름 — 응답은 받았고, 다시 보내면 안 되는 답이라(SO-03 설계 3-6, #68).
+//   이 두 문장은 처리 이름을 넣지 않음: 이름 뒤에 '라고', '가'를 붙이면 '도착 확인'처럼 받침이 있는 이름에서 조사가 틀려서(SO-06 설계 결정 ⑩)
 import { Button } from '@/shared/ui'
 import type { LockView } from '../model/orderRecovery'
-import { ACTION_DONE_STATUSES, ACTION_LABEL } from '../model/salesOrderActions'
-import { SALES_ORDER_STATUS_LABEL } from '../model/salesOrderList'
+import { ACTION_LABEL } from '../model/salesOrderActions'
 import { Notice } from './Notice'
 
 type RecoveryNoticeProps = {
@@ -34,19 +34,18 @@ export function RecoveryNotice({ lock, soNumber, retrying, onRetry }: RecoveryNo
             <Notice tone="warning" title={`${prefix}처리 결과를 확인하고 있습니다`}>
                 <p>
                     {lock.cause === 'applied'
-                        ? `서버가 이미 처리된 ${label}라고 답해 발주 상태를 다시 불러오고 있습니다.`
+                        ? '서버가 같은 요청이 이미 처리됐다고 답해 발주 상태를 다시 불러오고 있습니다.'
                         : `${label} 요청의 응답을 받지 못해 발주 상태를 다시 불러오고 있습니다.`}{' '}
                     확인될 때까지 {lockText}
                 </p>
             </Notice>
         )
     } else if (lock.kind === 'unconfirmed') {
-        const doneLabel = SALES_ORDER_STATUS_LABEL[ACTION_DONE_STATUSES[lock.action][0]]
         notice = (
             <Notice tone="warning" title={`${prefix}처리 결과를 확인하지 못했습니다`}>
                 <p>
                     {lock.cause === 'applied'
-                        ? `서버는 같은 ${label}가 이미 처리됐다고 답했지만 발주 상태가 아직 ${doneLabel}이 아닙니다. 잠시 뒤 [다시 확인]을 눌러 주세요.`
+                        ? '서버는 같은 요청이 이미 처리됐다고 답했지만 발주 상태에는 아직 반영되지 않았습니다. 잠시 뒤 [다시 확인]을 눌러 주세요.'
                         : `${label} 요청이 반영됐는지 아직 모릅니다. 연결 상태를 확인한 뒤 [다시 확인]을 눌러 주세요.`}{' '}
                     확인될 때까지 {lockText}
                 </p>

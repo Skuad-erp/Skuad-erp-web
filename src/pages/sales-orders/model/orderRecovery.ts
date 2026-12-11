@@ -5,12 +5,22 @@
 // - 결과 확인 중(CM-08): 처리 요청이 응답 없이 끝나거나 503 → 상세를 다시 받아 바뀐 상태로 결과를 정함. 확인도 실패하면 '확인 못 함'
 // - 처리했지만 못 받음: 결과는 아는데 화면 데이터가 처리 전 것 → 그 화면이 새 데이터를 받을 때까지 잠금(PR #65 리뷰 1차)
 // - 재고 부족 대체 줄: 승인 409 뒤 다시 받기도 실패 → 서버가 준 부족 목록으로 띠와 [승인] 잠금(12/9 설계 결정 1)
-// - 고정 출고일: 출고 결과를 모르면(응답 없음, 503) 보낸 출고일 — 다시 보낼 때 같은 날짜로만(명세 SO-03, SO-03 설계 결정 ②, #68)
+// - 고정 본문: 출고, 도착 결과를 모르면(응답 없음, 503) 보낸 본문 — 다시 보낼 때 같은 내용으로만(명세 SO-03 '같은 출고일로만',
+//   SO-06 '같은 수량과 도착일로만', SO-03 설계 결정 ②, SO-06 설계 결정 ⑤, #68, #75)
 // 보관: 모듈의 Map + useSyncExternalStore, 사용자가 바뀌면(로그아웃 포함) 비움. 다른 안: Zustand 스토어 하나 더 — 전역 클라이언트
 // 상태는 로그인 정보만(12/2 결정) / 쿼리 캐시에 넣기 — 서버 데이터가 아니고, 무효화와 자동 정리(gcTime)에 얽힘
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError, cancelSalesOrderRefetches, salesOrderKeys, stockKeys, useFetchSalesOrder, type SalesOrderDetail } from '@/shared/api'
+import {
+    ApiError,
+    cancelSalesOrderRefetches,
+    salesOrderKeys,
+    stockKeys,
+    useFetchSalesOrder,
+    type ArriveSalesOrderBody,
+    type SalesOrderDetail,
+    type ShipSalesOrderBody,
+} from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { useToast } from '@/shared/ui'
 import {
@@ -43,6 +53,10 @@ type OrderLock =
 
 type Shortage = { rows: ShortageRow[]; since: number } // since 뒤에 상세를 받으면 버림(띠는 받은 상세로 그리는 게 먼저)
 
+// 결과를 모른 처리의 본문 — action으로 어느 처리의 본문인지 가림(합집합 타입이라 action을 보면 body 모양이 좁혀짐).
+// 한 주문은 한 번에 처리 하나라(출고 결과를 알아야 도착을 함) 주문마다 하나만 둠
+export type FixedBody = { action: 'ship'; body: ShipSalesOrderBody } | { action: 'arrive'; body: ArriveSalesOrderBody }
+
 // 화면이 보는 잠금 — 그 화면 데이터로 걸러 낸 것
 export type LockView =
     | { kind: 'checking' | 'unconfirmed'; action: OrderAction; cause: LockCause }
@@ -59,10 +73,10 @@ export type RecoveryView = {
 type Snapshot = {
     locks: ReadonlyMap<string, OrderLock>
     shortages: ReadonlyMap<string, Shortage>
-    shipDates: ReadonlyMap<string, string> // 주문별 고정 출고일(yyyy-MM-dd)
+    fixedBodies: ReadonlyMap<string, FixedBody> // 주문별 고정 본문
 }
 
-const EMPTY: Snapshot = { locks: new Map(), shortages: new Map(), shipDates: new Map() }
+const EMPTY: Snapshot = { locks: new Map(), shortages: new Map(), fixedBodies: new Map() }
 
 // 바꿀 때마다 새 객체 — useSyncExternalStore는 같은 객체면 다시 그리지 않음
 let snapshot: Snapshot = EMPTY
@@ -95,12 +109,12 @@ function setShortage(soNumber: string, shortage: Shortage) {
 }
 
 // null이면 풂. 없는 것을 풀 때는 다시 그리지 않음(처리 성공마다 부름)
-function setShipDate(soNumber: string, date: string | null) {
-    if (date === null && !snapshot.shipDates.has(soNumber)) return
-    const shipDates = new Map(snapshot.shipDates)
-    if (date) shipDates.set(soNumber, date)
-    else shipDates.delete(soNumber)
-    update({ ...snapshot, shipDates })
+function setFixedBody(soNumber: string, fixed: FixedBody | null) {
+    if (fixed === null && !snapshot.fixedBodies.has(soNumber)) return
+    const fixedBodies = new Map(snapshot.fixedBodies)
+    if (fixed) fixedBodies.set(soNumber, fixed)
+    else fixedBodies.delete(soNumber)
+    update({ ...snapshot, fixedBodies })
 }
 
 // 로그인 사용자가 바뀌면(로그아웃, 다시 로그인 포함) 비움. 로그아웃한 동안 늦게 쓰인 기록이 다음 사용자에게 넘어가지 않게
@@ -147,10 +161,10 @@ async function runCheck(soNumber: string, action: OrderAction, cause: LockCause,
         }
         // 반영됐으면 이 확인이 상세를 받은 시각을 경계로 — 이 상세는 풀리고, 그 전에 받은 목록은 다시 받을 때까지 잠금(바로 아래
         // 무효화로 다시 받음). 확인을 시작한 시각으로 하지 않는 이유: 서버가 언제 반영했는지 몰라, 확인하는 동안 끝난 목록 조회가
-        // 반영 전 상태일 수 있어서. 되지 않았으면 서버가 바꾸지 않았으니 잠금 없음. 고정 출고일은 반영됐을 때만 풂 — 아직이면 다시 보낼 때
-        // 같은 날짜로만(명세 SO-03)
+        // 반영 전 상태일 수 있어서. 되지 않았으면 서버가 바꾸지 않았으니 잠금 없음. 고정 본문은 반영됐을 때만 풂 — 아직이면 다시 보낼 때
+        // 같은 내용으로만(명세 SO-03, SO-06)
         setLock(soNumber, done ? { kind: 'stale', action, since: deps.receivedAt(soNumber) } : null)
-        if (done) setShipDate(soNumber, null)
+        if (done) setFixedBody(soNumber, null)
         deps.refreshLists()
         if (done && changesStock(action)) deps.refreshStock()
         if (!order) return
@@ -170,7 +184,7 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
     const queryClient = useQueryClient()
     const fetchOrder = useFetchSalesOrder()
     const showToast = useToast()
-    const { locks, shortages, shipDates } = useSyncExternalStore(subscribe, getSnapshot)
+    const { locks, shortages, fixedBodies } = useSyncExternalStore(subscribe, getSnapshot)
     const deps = useMemo<CheckDeps>(
         () => ({
             fetchOrder,
@@ -235,9 +249,9 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
         // 그 전에 받아 둔 다른 화면(나간 화면, 같은 목록의 다른 페이지)은 다시 받을 때까지 잠금. 이 화면 쿼리 상태로 경계를 정하지 않는
         // 이유: 응답 전에 화면을 나가거나 페이지가 바뀌면 그 쿼리는 다시 받지 않아 틀린 경계가 됨(#62 리뷰). 보낸 시각을 쓰지 않는 이유:
         // 보내기 전에 시작해 보낸 뒤에 끝난 조회는 처리 전 상태를 담고 있어서(PR #65 리뷰 2차)
-        // 처리가 끝났으니 고정 출고일도 풂
+        // 처리가 끝났으니 고정 본문도 풂
         succeed: (soNumber: string, action: OrderAction, refreshFrom: number) => {
-            setShipDate(soNumber, null)
+            setFixedBody(soNumber, null)
             // 처리 뒤 다시 받은 상세가 404면 '이 사용자에게 없는 주문'이라는 답이라 잠그지 않음(상세는 찾을 수 없음으로 바뀜)
             const detail = queryClient.getQueryState(salesOrderKeys.detail(soNumber))
             if (detail?.error instanceof ApiError && detail.error.status === 404 && detail.errorUpdatedAt >= refreshFrom) {
@@ -263,11 +277,12 @@ export function useOrderRecovery(view: RecoveryView, only?: string) {
             else if (lock?.kind === 'stale') void view.refetch()
         },
 
-        // 고정 출고일 — SO-03이 결과를 모르는 실패 뒤에 두고(fix), 서버의 확정 거절(400, 409 재고 부족) 뒤에 풂(release).
-        // 성공, 결과 확인 완료, 사용자가 바뀔 때는 여기서 풂. 모듈 Map이라 이 탭을 새로 고쳐도 풀림
-        fixedShipDateOf: (soNumber: string) => shipDates.get(soNumber) ?? null,
-        fixShipDate: (soNumber: string, date: string) => setShipDate(soNumber, date),
-        releaseShipDate: (soNumber: string) => setShipDate(soNumber, null),
+        // 고정 본문 — SO-03, SO-06이 결과를 모르는 실패 뒤에 두고(fixBody), 서버의 확정 거절(400, 409) 뒤에 풂(releaseBody).
+        // 성공, 결과 확인 완료, 사용자가 바뀔 때는 여기서 풂. 모듈 Map이라 이 탭을 새로 고쳐도 풀림.
+        // 화면은 action을 보고 자기 처리의 본문만 씀(SO-03은 'ship'일 때 출고일)
+        fixedBodyOf: (soNumber: string) => fixedBodies.get(soNumber) ?? null,
+        fixBody: (soNumber: string, fixed: FixedBody) => setFixedBody(soNumber, fixed),
+        releaseBody: (soNumber: string) => setFixedBody(soNumber, null),
     }
 }
 
