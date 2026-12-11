@@ -145,7 +145,8 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
 }
 
 // 차이 — 음수는 빨강(화면 명세 '음수 차이 color/danger'), 0은 보조색. 빼기는 '−'(U+2212, 이동 이력과 같은 표기)
-function DifferenceText({ value }: { value: number }) {
+// SO-06 도착 품목 표도 같은 표기로 씀(입력에 따라 바뀌는 차이)
+export function DifferenceText({ value }: { value: number }) {
     if (value === 0) return <span className="text-text-secondary">0</span>
     return <span className={`text-body-strong ${value < 0 ? 'text-danger' : 'text-text'}`}>{value > 0 ? '+' : '−'}{formatNumber(Math.abs(value))}</span>
 }
