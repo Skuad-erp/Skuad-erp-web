@@ -140,8 +140,8 @@ type CheckDeps = {
 // 결과 확인(CM-08) — 상세를 새로 받아, 바뀐 상태가 처리의 목표 상태면 완료, 아니면 되지 않음(그대로이거나 다른 사람이 먼저 다른 처리를 함).
 // 화면 밖에서 돌아 확인 중에 화면을 나가도 끝까지 가고, 결과 토스트는 어느 화면에 있든 띄움(그래서 문구에 요청번호를 넣음).
 // 결과가 나오면 목록과 숫자를 다시 받게 함 — 결과를 모르던 동안 받은 목록은 처리 전 상태일 수 있어서.
-// 재고를 바꾸는 처리(출고)가 반영됐으면 재고도 — 응답이 없던 사이 Sales와 Inventory가 늦게 반영하면, 그동안 재고 화면이 받은 값은
-// 처리 전 숫자라서(SO-03 설계 3-6)
+// 재고를 바꾸는 처리(출고, 도착)가 반영됐으면 재고도 — 응답이 없던 사이 Sales와 Inventory가 늦게 반영하면, 그동안 재고 화면이 받은 값은
+// 처리 전 숫자라서(SO-03 설계 3-6, SO-06은 같은 이유로 지점 재고)
 async function runCheck(soNumber: string, action: OrderAction, cause: LockCause, deps: CheckDeps) {
     if (snapshot.locks.get(soNumber)?.kind === 'checking') return // 이미 확인 중 — 다시 연 화면이 또 시작하지 않게
     const lock: OrderLock = { kind: 'checking', action, cause }
