@@ -17,8 +17,8 @@ import {
     type ShipSalesOrderBody,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { seoulToday } from '@/shared/lib'
-import { Button, ConfirmModal, StateMessage, useToast } from '@/shared/ui'
+import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
+import { Button, Card, ConfirmModal, DetailLoading, InfoCell, InfoGrid, Notice, StateMessage, useToast } from '@/shared/ui'
 import { isAlreadyApplied, sessionGeneration, useOrderRecovery } from '../model/orderRecovery'
 import { actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import {
@@ -32,10 +32,8 @@ import {
 } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL } from '../model/salesOrderList'
 import { shipFormDefaults, shipFormSchema, toShipBody, type ShipForm } from '../model/shipForm'
-import { useGoBack, useReturnToDetail } from '../model/useGoBack'
 import { failureOf } from '../model/useRunOrderAction'
-import { Card, DetailHeader, InfoCell, InfoGrid, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
-import { Notice } from './Notice'
+import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
 import { RecoveryNotice } from './RecoveryNotice'
 import { ShipLinesCard } from './ShipLinesCard'
 import { ShortageTable } from './ShortageTable'
@@ -66,7 +64,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const ship = useShipSalesOrder()
     const showToast = useToast()
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     const branchName = useTenancyName(order.data?.toWarehouseCode ?? '')
     // 결과를 모른 출고의 날짜 — 고정 본문이 출고 것일 때만(도착 본문은 출고됨 뒤에만 생겨 이 화면에 오지 않음)
     const fixed = recovery.fixedBodyOf(soNumber)
@@ -222,12 +220,12 @@ function ShipView({ soNumber }: { soNumber: string }) {
     // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
     else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
     else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
-    else body = <LoadingBody />
+    else body = <DetailLoading />
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
             {/* 뒤로는 온 곳으로, 기록이 없으면 상세로(SO-03 설계 결정 ⑪ — Figma 레이어 이름 'SO-02로'와 다름) */}
-            <DetailHeader soNumber={soNumber} status={drawn?.status} page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
+            <OrderHeader soNumber={soNumber} status={drawn?.status} page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
             {recovery.notices.map(({ soNumber: key, lock }) => (
                 <RecoveryNotice key={key} lock={lock} retrying={order.isFetching} onRetry={() => recovery.retry(key)} />
             ))}
@@ -339,7 +337,7 @@ function ShipDateCard({ field, error, fixed }: ShipDateCardProps) {
 
 // 승인됨이 아닌 주문 — 출고가 끝났으면 결과는 상세에서, 그 밖(요청됨, 거절됨, 취소됨)은 지금 상태와 출고할 수 있는 상태를 알림
 function NotShippable({ soNumber, status }: { soNumber: string; status: SalesOrderStatus }) {
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     const shipped = status === 'SHIPPED' || status === 'RECEIVED'
     return (
         <StateMessage

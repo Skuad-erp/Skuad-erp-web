@@ -5,8 +5,8 @@
 // 승인됨일 때만 이 카드를 그림)
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
+import { Card, UnitChip } from '@/shared/ui'
 import { fromWarehouseLabel } from '../model/salesOrderDetail'
-import { Card, UnitChip } from './detailParts'
 
 // 음수 앞은 '−'(U+2212, SO-02 차이 열과 같은 표기)
 const signed = (value: number) => (value < 0 ? `−${formatNumber(-value)}` : formatNumber(value))

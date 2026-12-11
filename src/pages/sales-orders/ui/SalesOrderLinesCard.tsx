@@ -4,8 +4,8 @@
 import type { ReactNode } from 'react'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
+import { UnitChip } from '@/shared/ui'
 import { differenceOf, fromWarehouseLabel, quantityByUnit } from '../model/salesOrderDetail'
-import { UnitChip } from './detailParts'
 
 type Column = { key: string; header: string; width: string; render: (line: SalesOrderLine) => ReactNode }
 

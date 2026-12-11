@@ -5,10 +5,9 @@
 //   (disabled가 아니라 locked — 커서가 버튼에 남음)
 // - 422 이미 반영됨(출고, 도착): 확인 중과 확인 못 함의 문구가 다름 — 응답은 받았고, 다시 보내면 안 되는 답이라(SO-03 설계 3-6, #68).
 //   이 두 문장은 처리 이름을 넣지 않음: 이름 뒤에 '라고', '가'를 붙이면 '도착 확인'처럼 받침이 있는 이름에서 조사가 틀려서(SO-06 설계 결정 ⑩)
-import { Button } from '@/shared/ui'
+import { Button, Notice } from '@/shared/ui'
 import type { LockView } from '../model/orderRecovery'
 import { ACTION_LABEL } from '../model/salesOrderActions'
-import { Notice } from './Notice'
 
 type RecoveryNoticeProps = {
     lock: LockView

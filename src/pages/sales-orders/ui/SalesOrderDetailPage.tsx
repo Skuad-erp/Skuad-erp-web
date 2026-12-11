@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router'
 import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatDateTime, formatNumber } from '@/shared/lib'
-import { Button } from '@/shared/ui'
+import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice } from '@/shared/ui'
 import { actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
@@ -24,8 +24,7 @@ import {
 } from '../model/salesOrderDetail'
 import { useOrderRecovery } from '../model/orderRecovery'
 import { useRunOrderAction } from '../model/useRunOrderAction'
-import { Card, DetailHeader, InfoCell, InfoGrid, InfoLine, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
-import { Notice } from './Notice'
+import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
 import { OrderActionDialogs } from './OrderActionDialogs'
 import { RecoveryNotice } from './RecoveryNotice'
 import { SalesOrderLinesCard } from './SalesOrderLinesCard'
@@ -85,7 +84,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
     else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
     else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
-    else body = <LoadingBody />
+    else body = <DetailLoading />
 
     // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 주문에 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
     // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
@@ -102,7 +101,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
-            <DetailHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
+            <OrderHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
                 {/* Figma SO-02 머리: [거절](흰 바탕, 빨간 글자) 다음 [승인](맨 오른쪽, 부족 품목이 있으면 회색 잠금) */}
                 {actions?.reject && (
                     <Button variant="danger-outline" locked={locked} onClick={openReject} className="w-24">
@@ -137,7 +136,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         발주 요청 등록
                     </Button>
                 )}
-            </DetailHeader>
+            </OrderHeader>
             {recovery.notices.map(({ soNumber: key, lock }) => (
                 <RecoveryNotice key={key} lock={lock} retrying={order.isFetching} onRetry={() => recovery.retry(key)} />
             ))}
