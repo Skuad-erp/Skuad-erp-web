@@ -7,13 +7,12 @@ import { useId, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
+import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import { ApiError, SALES_ORDER_REJECT_REASONS, useRejectSalesOrder } from '@/shared/api'
 import { Button, Modal, useToast } from '@/shared/ui'
 import { REJECT_MEMO_MAX, rejectFormDefaults, rejectFormSchema, toRejectBody, type RejectForm } from '../model/rejectForm'
 import { actionDoneMessage } from '../model/salesOrderActions'
 import { orderSummaryLine, REJECT_REASON_LABEL, type OrderSummary } from '../model/salesOrderDetail'
-import { sessionGeneration } from '../model/orderRecovery'
-import { failureOf } from '../model/useRunOrderAction'
 
 type RejectModalProps = {
     open: boolean

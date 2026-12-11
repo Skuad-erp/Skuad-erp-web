@@ -9,6 +9,7 @@ import { useParams } from 'react-router'
 import { useForm, useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
+import { failureOf, isAlreadyApplied, RecoveryNotice, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
     SALES_ORDER_DIFFERENCE_REASONS,
@@ -20,8 +21,8 @@ import {
     type SalesOrderStatus,
 } from '@/shared/api'
 import { useAuthStore, type AuthUser } from '@/shared/auth'
-import { seoulToday } from '@/shared/lib'
-import { Button, ConfirmModal, StateMessage, useToast } from '@/shared/ui'
+import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
+import { Button, Card, ConfirmModal, DetailLoading, InfoCell, InfoGrid, StateMessage, useToast } from '@/shared/ui'
 import {
     ARRIVE_NOTE_MAX,
     arriveConfirmResult,
@@ -35,15 +36,12 @@ import {
     type ArriveFieldName,
     type ArriveFormValues,
 } from '../model/arriveForm'
-import { isAlreadyApplied, sessionGeneration, useOrderRecovery, type OrderRecovery } from '../model/orderRecovery'
-import { actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
+import { useOrderRecovery, type SalesOrderRecovery } from '../model/orderRecovery'
+import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import { DIFFERENCE_REASON_LABEL, formatDateWithWeekday, fromWarehouseLabel, orderSummaryLine, summaryOf } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL } from '../model/salesOrderList'
-import { useGoBack, useReturnToDetail } from '../model/useGoBack'
-import { failureOf } from '../model/useRunOrderAction'
 import { ArriveLinesCard } from './ArriveLinesCard'
-import { Card, DetailHeader, InfoCell, InfoGrid, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
-import { RecoveryNotice } from './RecoveryNotice'
+import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
 
 // 주소의 번호를 key로 본문을 새로 만듦 — 방문 기록으로 다른 주문의 도착 화면으로 바로 옮겨도 앞 주문의 입력이 남지 않게(SO-02, SO-03과 같음)
 export function SalesOrderArrivePage() {
@@ -90,15 +88,22 @@ function ArriveView({ soNumber }: { soNumber: string }) {
     // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
     else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
     else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
-    else body = <LoadingBody />
+    else body = <DetailLoading />
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
             {/* 제목 글자는 명세 화면 이름과 위치 줄대로 "도착 확인"(Figma 제목 "도착 입고 확인"과 다름, SO-06 설계 결정 ⑨).
                 뒤로는 온 곳으로, 기록이 없으면 상세로(SO-03과 같음) */}
-            <DetailHeader soNumber={soNumber} status={drawn?.status} page="도착 확인" backTo={`/sales-orders/${soNumber}`} />
-            {recovery.notices.map(({ soNumber: key, lock }) => (
-                <RecoveryNotice key={key} lock={lock} retrying={order.isFetching} onRetry={() => recovery.retry(key)} />
+            <OrderHeader soNumber={soNumber} status={drawn?.status} page="도착 확인" backTo={`/sales-orders/${soNumber}`} />
+            {recovery.notices.map(({ orderNumber: key, lock }) => (
+                <RecoveryNotice
+                    key={key}
+                    lock={lock}
+                    actionLabel={ACTION_LABEL[lock.action]}
+                    subject="발주"
+                    retrying={order.isFetching}
+                    onRetry={() => recovery.retry(key)}
+                />
             ))}
             {body}
         </div>
@@ -111,7 +116,7 @@ type Confirming = { body: ArriveSalesOrderBody; order: SalesOrderDetail }
 type ArriveFormProps = {
     order: SalesOrderDetail // 출고됨
     user: AuthUser
-    recovery: OrderRecovery
+    recovery: SalesOrderRecovery
     arrive: ArriveMutation
     onSend: (snapshot: SalesOrderDetail) => void // 보낸 순간의 상세를 바깥에 남김
 }
@@ -123,7 +128,7 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
     const { soNumber } = order
     const showToast = useToast()
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     // 결과를 모른 도착의 본문 — 고정 본문이 도착 것일 때만(출고 본문은 출고됨이 되기 전 것이라 이 화면에 오지 않음)
     const fixed = recovery.fixedBodyOf(soNumber)
     const fixedBody = fixed?.action === 'arrive' ? fixed.body : null
@@ -460,7 +465,7 @@ function ArriveInfoCard({ register, control, errors, shippedDate, branchLabel, u
 
 // 출고됨이 아닌 주문 — 도착 확인이 끝났으면 결과는 상세에서, 그 밖(요청됨, 승인됨, 거절됨, 취소됨)은 지금 상태와 도착 확인할 수 있는 상태를 알림
 function NotArrivable({ soNumber, status }: { soNumber: string; status: SalesOrderStatus }) {
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     const received = status === 'RECEIVED'
     return (
         <StateMessage

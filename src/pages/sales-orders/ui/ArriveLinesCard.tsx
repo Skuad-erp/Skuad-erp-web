@@ -5,9 +5,8 @@
 import { Controller, type Control } from 'react-hook-form'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import { StatusDot } from '@/shared/ui'
+import { Card, StatusDot, UnitChip } from '@/shared/ui'
 import type { ArriveFormValues } from '../model/arriveForm'
-import { Card, UnitChip } from './detailParts'
 import { DifferenceText } from './SalesOrderLinesCard'
 
 type ArriveLinesCardProps = {

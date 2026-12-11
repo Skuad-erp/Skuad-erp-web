@@ -4,11 +4,12 @@
 // 처리 버튼(승인, 거절, 지점 취소)은 여기서 확인 모달을 거쳐 보내고(#59), 출고 처리와 도착 확인은 그 화면으로 이동
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatDateTime, formatNumber } from '@/shared/lib'
-import { Button } from '@/shared/ui'
-import { actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
+import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice } from '@/shared/ui'
+import { ACTION_LABEL, actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
@@ -24,10 +25,8 @@ import {
 } from '../model/salesOrderDetail'
 import { useOrderRecovery } from '../model/orderRecovery'
 import { useRunOrderAction } from '../model/useRunOrderAction'
-import { Card, DetailHeader, InfoCell, InfoGrid, InfoLine, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
-import { Notice } from './Notice'
+import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
 import { OrderActionDialogs } from './OrderActionDialogs'
-import { RecoveryNotice } from './RecoveryNotice'
 import { SalesOrderLinesCard } from './SalesOrderLinesCard'
 import { ShortageTable } from './ShortageTable'
 
@@ -64,7 +63,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const { run, pending } = useRunOrderAction(recovery, {
         close: () => setDialog(null),
         onRefused: (error) => {
-            if (error.code === 'STOCK_INSUFFICIENT' && order.data) recovery.stockConflict(soNumber, shortageRowsFromDetails(error.details, order.data.lines))
+            if (error.code === 'STOCK_INSUFFICIENT' && order.data) recovery.holdConflict(soNumber, shortageRowsFromDetails(error.details, order.data.lines))
             return undefined
         },
     })
@@ -75,7 +74,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     // 부족 줄 — 본사가 승인을 판단할 때만(요청됨). 승인됨의 부족은 SO-03 출고 화면이 다룸
     const lineShortages = order.data && isHq && order.data.status === 'REQUESTED' ? shortageRowsOf(order.data.lines) : []
     // 승인 409 뒤 상세를 다시 받지 못했을 때만 쓰는 부족 줄(12/9 설계 결정 1). 상세를 새로 받으면 그 상세로 그림
-    const fallbackRows = recovery.shortageOf(soNumber)
+    const fallbackRows = recovery.conflictOf(soNumber)
     const fallbackShortages = fallbackRows && order.data?.status === 'REQUESTED' ? fallbackRows : []
     const shortages = lineShortages.length > 0 ? lineShortages : fallbackShortages
 
@@ -85,7 +84,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
     else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
     else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
-    else body = <LoadingBody />
+    else body = <DetailLoading />
 
     // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 주문에 보낸 요청의 결과를 모를 때(CM-08), 처리는 됐는데
     // 바뀐 상태를 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, PR #65 리뷰 1차), 재고 부족 승인뿐
@@ -102,7 +101,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
-            <DetailHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
+            <OrderHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
                 {/* Figma SO-02 머리: [거절](흰 바탕, 빨간 글자) 다음 [승인](맨 오른쪽, 부족 품목이 있으면 회색 잠금) */}
                 {actions?.reject && (
                     <Button variant="danger-outline" locked={locked} onClick={openReject} className="w-24">
@@ -137,9 +136,16 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         발주 요청 등록
                     </Button>
                 )}
-            </DetailHeader>
-            {recovery.notices.map(({ soNumber: key, lock }) => (
-                <RecoveryNotice key={key} lock={lock} retrying={order.isFetching} onRetry={() => recovery.retry(key)} />
+            </OrderHeader>
+            {recovery.notices.map(({ orderNumber: key, lock }) => (
+                <RecoveryNotice
+                    key={key}
+                    lock={lock}
+                    actionLabel={ACTION_LABEL[lock.action]}
+                    subject="발주"
+                    retrying={order.isFetching}
+                    onRetry={() => recovery.retry(key)}
+                />
             ))}
             {body}
 

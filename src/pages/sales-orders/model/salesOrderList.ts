@@ -3,10 +3,9 @@ import {
     SALES_ORDER_DEFAULT_DAYS,
     SALES_ORDER_MAX_DAYS,
     SALES_ORDER_STATUSES,
-    type SalesOrderListParams,
     type SalesOrderStatus,
 } from '@/shared/api'
-import { addDays, isValidDate, seoulToday, type ListConfig } from '@/shared/lib'
+import type { ListConfig, PeriodRule } from '@/shared/lib'
 import type { SelectOption, StatusTone } from '@/shared/ui'
 
 // 상태 이름 — 화면 명세 SO-01 · 02 · 04(RECEIVED = '도착완료', 백엔드 요구사항 12/9 재정리도 같음, 반려는 '거절' — 11/27)
@@ -80,22 +79,5 @@ export function statusesOf(values: readonly string[] | undefined): SalesOrderSta
     return known && known.length > 0 ? known : undefined
 }
 
-// 기간 — 칸에 보일 날짜와 요청에 넣을 값. 주소에 없으면 서버 기본(최근 90일, 오늘 포함)이라 요청에서 빼고 칸에는 그 날짜를 보임.
-// 하나만 있으면 빠진 쪽은 서버처럼 채움(종료일 없음 = 오늘, 시작일 없음 = 종료일 − 89, 목 서버 가정과 같음 — handoff 7장 ⑤).
-// 날짜가 아니거나 거꾸로 · 365일 초과면 기본 기간으로 — 손으로 고친 주소로 400이 나지 않게(칸은 min · max로 이런 값을 못 고름)
-export type Period = { from: string; to: string; query: Pick<SalesOrderListParams, 'startDate' | 'endDate'> }
-
-export function periodOf(startDate: string | undefined, endDate: string | undefined): Period {
-    const today = seoulToday()
-    const fromValue = startDate && isValidDate(startDate) ? startDate : undefined
-    const toValue = endDate && isValidDate(endDate) ? endDate : undefined
-    const to = toValue ?? today
-    const from = fromValue ?? defaultFrom(to)
-    if (from > to || to > addDays(from, SALES_ORDER_MAX_DAYS - 1)) {
-        return { from: defaultFrom(today), to: today, query: {} }
-    }
-    return { from, to, query: { startDate: fromValue, endDate: toValue } }
-}
-
-// 종료일 기준 기본 시작일(그날 포함 90일)
-export const defaultFrom = (to: string) => addDays(to, -(SALES_ORDER_DEFAULT_DAYS - 1))
+// 기간 규칙 — 요청일 기준 기본 최근 90일, 최대 365일(서버와 같음). 계산과 기간 칸은 구매 목록(PO-01)도 같이 써서 shared로 옮김(#79)
+export const SALES_ORDER_PERIOD: PeriodRule = { defaultDays: SALES_ORDER_DEFAULT_DAYS, maxDays: SALES_ORDER_MAX_DAYS }

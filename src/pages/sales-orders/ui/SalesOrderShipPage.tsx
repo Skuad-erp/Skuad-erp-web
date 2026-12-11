@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { useParams } from 'react-router'
 import { useForm, type FieldError, type UseFormRegisterReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { failureOf, isAlreadyApplied, RecoveryNotice, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
     useSalesOrder,
@@ -17,10 +18,10 @@ import {
     type ShipSalesOrderBody,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { seoulToday } from '@/shared/lib'
-import { Button, ConfirmModal, StateMessage, useToast } from '@/shared/ui'
-import { isAlreadyApplied, sessionGeneration, useOrderRecovery } from '../model/orderRecovery'
-import { actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
+import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
+import { Button, Card, ConfirmModal, DetailLoading, InfoCell, InfoGrid, Notice, StateMessage, useToast } from '@/shared/ui'
+import { useOrderRecovery } from '../model/orderRecovery'
+import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import {
     formatDateWithWeekday,
     fromWarehouseLabel,
@@ -32,11 +33,7 @@ import {
 } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL } from '../model/salesOrderList'
 import { shipFormDefaults, shipFormSchema, toShipBody, type ShipForm } from '../model/shipForm'
-import { useGoBack, useReturnToDetail } from '../model/useGoBack'
-import { failureOf } from '../model/useRunOrderAction'
-import { Card, DetailHeader, InfoCell, InfoGrid, LoadingBody, OrderLoadFailed, OrderNotFound } from './detailParts'
-import { Notice } from './Notice'
-import { RecoveryNotice } from './RecoveryNotice'
+import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
 import { ShipLinesCard } from './ShipLinesCard'
 import { ShortageTable } from './ShortageTable'
 
@@ -66,7 +63,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const ship = useShipSalesOrder()
     const showToast = useToast()
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     const branchName = useTenancyName(order.data?.toWarehouseCode ?? '')
     // 결과를 모른 출고의 날짜 — 고정 본문이 출고 것일 때만(도착 본문은 출고됨 뒤에만 생겨 이 화면에 오지 않음)
     const fixed = recovery.fixedBodyOf(soNumber)
@@ -116,7 +113,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     // 부족 줄 — 들어올 때 이미 부족하거나 출고 409 뒤 다시 받은 상세로. 다시 받기도 실패했을 때만 서버가 준 부족 목록(SO-03 설계 결정 ④).
     // 승인됨 상세로만 셈 — 출고 뒤 상세의 현재고는 이미 줄어든 값이라 다시 빼면 틀림
     const lineShortages = drawn && shippable ? shortageRowsOf(drawn.lines) : []
-    const shortages = lineShortages.length > 0 ? lineShortages : shippable ? (recovery.shortageOf(soNumber) ?? []) : []
+    const shortages = lineShortages.length > 0 ? lineShortages : shippable ? (recovery.conflictOf(soNumber) ?? []) : []
 
     // [출고 확정] 잠금 — 이 주문의 결과를 모르거나 바뀐 상태를 아직 못 받음(같은 주문 전체, CM 공통), 부족 품목이 있음,
     // 이 화면이 보낸 출고가 성공해 상세로 옮기는 중. 버튼은 다시 불러온 상태 + 권한으로만 그림(12/2)
@@ -191,7 +188,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
                     if (refused.code === 'VALIDATION_ERROR' || refused.code === 'STOCK_INSUFFICIENT') recovery.releaseBody(soNumber)
                     if (refused.code === 'VALIDATION_ERROR' && fieldErrorShown) return
                     // 재고 부족 — 다시 받은 상세로 띠를 그리고, 그것도 실패하면 서버가 준 부족 목록으로(SO-02 승인과 같음)
-                    if (refused.code === 'STOCK_INSUFFICIENT') recovery.stockConflict(soNumber, shortageRowsFromDetails(refused.details, snapshot.lines))
+                    if (refused.code === 'STOCK_INSUFFICIENT') recovery.holdConflict(soNumber, shortageRowsFromDetails(refused.details, snapshot.lines))
                     // 그 밖(상태 충돌, 수령 지점 비활성, 권한 등)도 서버 문구 토스트. 재조회는 처리 훅이 걸어 둠(12/2)
                     showToast({ message: refused.message })
                 },
@@ -222,14 +219,21 @@ function ShipView({ soNumber }: { soNumber: string }) {
     // 없는 번호, 다른 지점 주문 — 있는지 숨김(공통 규칙 404)
     else if (order.error instanceof ApiError && order.error.status === 404) body = <OrderNotFound />
     else if (order.isError) body = <OrderLoadFailed onRetry={() => void order.refetch()} />
-    else body = <LoadingBody />
+    else body = <DetailLoading />
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
             {/* 뒤로는 온 곳으로, 기록이 없으면 상세로(SO-03 설계 결정 ⑪ — Figma 레이어 이름 'SO-02로'와 다름) */}
-            <DetailHeader soNumber={soNumber} status={drawn?.status} page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
-            {recovery.notices.map(({ soNumber: key, lock }) => (
-                <RecoveryNotice key={key} lock={lock} retrying={order.isFetching} onRetry={() => recovery.retry(key)} />
+            <OrderHeader soNumber={soNumber} status={drawn?.status} page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
+            {recovery.notices.map(({ orderNumber: key, lock }) => (
+                <RecoveryNotice
+                    key={key}
+                    lock={lock}
+                    actionLabel={ACTION_LABEL[lock.action]}
+                    subject="발주"
+                    retrying={order.isFetching}
+                    onRetry={() => recovery.retry(key)}
+                />
             ))}
             {body}
 
@@ -339,7 +343,7 @@ function ShipDateCard({ field, error, fixed }: ShipDateCardProps) {
 
 // 승인됨이 아닌 주문 — 출고가 끝났으면 결과는 상세에서, 그 밖(요청됨, 거절됨, 취소됨)은 지금 상태와 출고할 수 있는 상태를 알림
 function NotShippable({ soNumber, status }: { soNumber: string; status: SalesOrderStatus }) {
-    const returnToDetail = useReturnToDetail(soNumber)
+    const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
     const shipped = status === 'SHIPPED' || status === 'RECEIVED'
     return (
         <StateMessage
