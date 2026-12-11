@@ -4,6 +4,7 @@ import {
     PURCHASE_ORDER_MAX_DAYS,
     PURCHASE_ORDER_SORT_FIELDS,
     PURCHASE_ORDER_STATUSES,
+    type PurchaseOrderActionResult,
     type PurchaseOrderDetail,
     type PurchaseOrderRow,
     type PurchaseOrderSortField,
@@ -11,13 +12,14 @@ import {
     type PurchaseOrderSummary,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { addDays, HQ, isValidDate, seoulToday, type Role } from '@/shared/lib'
-import { currentUser, db, type MockPurchaseOrder } from '../db'
+import { addDays, HQ, HQ_MANAGERS, isValidDate, seoulToday, type Role } from '@/shared/lib'
+import { currentUser, db, seoulDateTime, type MockPurchaseOrder } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
 const PAGE_SIZES = ['10', '20', '50'] // 서버 PurchaseOrderListRequest와 같음
 const DEFAULT_STATUSES: readonly PurchaseOrderStatus[] = ['DRAFT', 'CONFIRMED', 'RECEIVED'] // 상태를 안 보내면 취소 제외(서버와 같음)
+const MAX_EXPECTED_DAYS = 365 // 도착 예정일은 오늘부터 1년 안(FR-PO-06). '1년'을 365일로 본 건 목 가정
 
 // 보호 API 공통 앞부분(Gateway 흉내): 로그인, 비밀번호 변경 필요, 본사 역할만(구매는 HQ 세 역할, 설계 2장 라우트 표).
 // 백엔드 main 컨트롤러에는 역할 검사가 없어, 지점 사용자를 어디서 막는지(Gateway인지 서비스인지)는 상세 명세 대기. 목은 403
@@ -78,6 +80,38 @@ function compare(a: PurchaseOrderRow, b: PurchaseOrderRow, field: PurchaseOrderS
 const missing = (row: PurchaseOrderRow, field: PurchaseOrderSortField) => field !== 'totalAmount' && row[field] === null
 
 const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+
+// 처리 요청(확정, 취소) 공통. 서버에 아직 없어 오류 코드와 문구는 목 가정(설계 7장 ⑤). 화면은 코드로 나누지 않고
+// 서버 문구 토스트 + 재조회만 해서(12/2) 이름이 달라도 화면은 그대로
+const notFound = () => fail(404, 'PO_NOT_FOUND', '구매 주문을 찾을 수 없습니다.')
+const statusConflict = () => fail(409, 'PO_STATUS_CONFLICT', '이미 처리된 구매 주문입니다. 바뀐 상태를 확인해 주세요.')
+const actionResult = (order: MockPurchaseOrder) => ok<PurchaseOrderActionResult>({ poNumber: order.poNumber, status: order.status })
+
+// 확정 조건(FR-PO-06, 화면 명세 PO-02 오류 처리): 품목 1줄 이상, 도착 예정일이 오늘부터 1년 안, 모든 품목이 활성.
+// 어긋나면 400 + 칸별 details(키는 작성 요청과 같은 이름). 맨 위 문구에도 이유를 넣음: PO-03과 목록은 칸이 없어 토스트에
+// message만 보여서. 서버도 이렇게 주는지는 확인 대기(handoff 7장 신다솔)
+function confirmProblem(order: MockPurchaseOrder, today: string) {
+    if (order.lines.length === 0) return { message: '품목이 없어 확정할 수 없습니다.', details: { lines: '품목을 1개 이상 추가해 주세요.' } }
+    const expected = order.expectedArrivalDate
+    if (expected === null) {
+        return {
+            message: '도착 예정일이 없어 확정할 수 없습니다. 주문을 수정해 예정일을 넣어 주세요.',
+            details: { expectedArrivalDate: '확정하려면 도착 예정일을 입력해 주세요.' },
+        }
+    }
+    if (expected < today || expected > addDays(today, MAX_EXPECTED_DAYS)) {
+        return {
+            message: '도착 예정일이 오늘부터 1년 안이 아니라 확정할 수 없습니다. 주문을 수정해 예정일을 다시 골라 주세요.',
+            details: { expectedArrivalDate: '도착 예정일은 오늘부터 1년 안이어야 합니다.' },
+        }
+    }
+    const inactive: Record<string, string> = {}
+    order.lines.forEach((line, i) => {
+        if (!db.items.find((item) => item.sku === line.sku)?.active) inactive[`lines[${i}].sku`] = '활성 부품만 주문할 수 있습니다.'
+    })
+    if (Object.keys(inactive).length > 0) return { message: '비활성 부품이 있어 확정할 수 없습니다. 주문을 수정해 빼 주세요.', details: inactive }
+    return null
+}
 
 export const purchaseOrdersHandlers = [
     // 위쪽 숫자: 등록일 최근 기간(종료일 90일 전부터 오늘까지, 서버와 같음), 검색과 필터 무관(D-09, AC-13).
@@ -173,7 +207,37 @@ export const purchaseOrdersHandlers = [
         const { user, error } = guard(request)
         if (!user) return error
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
-        if (!order) return fail(404, 'PO_NOT_FOUND', '구매 주문을 찾을 수 없습니다.')
+        if (!order) return notFound()
         return ok(toDetail(order))
+    }),
+
+    // 확정: 본사 세 역할, 임시저장만(아니면 409). 조건이 맞으면 확정한 사람, 날짜, 시각을 기록(상세 confirmedBy, confirmedDate, confirmedAt)
+    http.post(`${PURCHASE_ORDERS}/:poNumber/confirm`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
+        if (!order) return notFound()
+        if (order.status !== 'DRAFT') return statusConflict()
+        const today = seoulToday()
+        const problem = confirmProblem(order, today)
+        if (problem) return fail(400, 'VALIDATION_ERROR', problem.message, problem.details)
+        order.status = 'CONFIRMED'
+        order.confirmedBy = user.employeeNumber
+        order.confirmedDate = today
+        order.confirmedAt = seoulDateTime()
+        return actionResult(order)
+    }),
+
+    // 취소: ADMIN, HQ_MANAGER만(HQ_STAFF는 403, AC-03), 임시저장이나 확정에서(아니면 409). 사유 없음, 재고 변화 없음(FR-PO-09).
+    // 취소한 사람과 시각은 서버 상세에 칸이 없어 기록하지 않음(설계 2장)
+    http.post(`${PURCHASE_ORDERS}/:poNumber/cancel`, ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!(HQ_MANAGERS as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '구매 주문을 취소할 권한이 없습니다.')
+        const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
+        if (!order) return notFound()
+        if (order.status !== 'DRAFT' && order.status !== 'CONFIRMED') return statusConflict()
+        order.status = 'CANCELED'
+        return actionResult(order)
     }),
 ]

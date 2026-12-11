@@ -1,8 +1,9 @@
-// 구매 주문(PO, Procurement): 목록(PO-API-02, PO-01), 위쪽 숫자(PO-01), 상세(PO-API-03, PO-03).
+// 구매 주문(PO, Procurement): 목록(PO-API-02, PO-01), 위쪽 숫자(PO-01), 상세(PO-API-03, PO-03), 확정과 취소(PO-03, PO-01 행 메뉴).
 // 이름과 모양은 Procurement 레포 main(d9a9c29, 12/11)의 DTO 그대로 씀(발주 #73과 같은 방식): Network 탭 응답과 화면 코드가
-// 같은 이름이고, 400 details 키를 그대로 칸에 붙임. 확정, 취소, 입고는 서버에 아직 없어 그 처리를 만드는 커밋에서 더함
+// 같은 이름이고, 400 details 키를 그대로 칸에 붙임. 확정과 취소는 서버에 아직 없어 주소와 본문(없음)은 가정, 입고는 그 커밋에서 더함
 // (설계 docs/designs/po-purchase-orders.md 2장)
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
@@ -98,6 +99,12 @@ export type PurchaseOrderDetail = {
     lines: PurchaseOrderLine[]
 }
 
+// 확정, 취소 성공 응답: 서버에 아직 없어 가정(발주 처리 응답과 같은 꼴, 설계 7장 ⑤). 화면은 쓰지 않고 상세와 목록을 다시 받음
+export type PurchaseOrderActionResult = {
+    poNumber: string
+    status: PurchaseOrderStatus
+}
+
 // 쿼리 키: [도메인, 종류, 조건]. 확정, 취소, 입고가 구매 주문 전체(목록, 숫자, 상세)를 무효화하므로 all을 둠
 export const purchaseOrderKeys = {
     all: ['purchaseOrders'] as const,
@@ -114,6 +121,11 @@ export const purchaseOrdersApi = {
     // 주소의 번호를 그대로 경로에 넣으므로 인코딩('/', '?'가 섞인 주소로 다른 API를 부르지 않게, 발주 상세와 같음)
     detail: (poNumber: string, signal?: AbortSignal) =>
         http.get<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, { signal }).then((res) => res.data),
+    // 본문 없음(취소는 사유 없음, FR-PO-09)
+    confirm: (poNumber: string) =>
+        http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
+    cancel: (poNumber: string) =>
+        http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/cancel`).then((res) => res.data),
 }
 
 // 구매 주문 목록: 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 발주 목록과 같음)
@@ -153,3 +165,62 @@ export function usePurchaseOrder(poNumber: string) {
         queryFn: ({ signal }) => fetchDetail(queryClient, poNumber, signal),
     })
 }
+
+// 처리 결과 확인(CM-08)용: 그 주문 상세를 서버에서 새로 받아 돌려줌(404면 null). 화면의 조회를 이어받지 않고, abort 신호 없이 받고,
+// 이 확인이 시작한 뒤에 받은 상세가 아니면 실패로 던짐. 이유는 발주 useFetchSalesOrder와 같음(화면이 내려가며 취소된 조회가
+// 처리 전 옛 상세를 돌려주는 것을 막음, #62)
+export function useFetchPurchaseOrder() {
+    const queryClient = useQueryClient()
+    return useCallback(
+        async (poNumber: string) => {
+            const queryKey = purchaseOrderKeys.detail(poNumber)
+            await queryClient.cancelQueries({ queryKey, exact: true })
+            const startedAt = Date.now()
+            const data = await queryClient.fetchQuery<PurchaseOrderDetail | null>({
+                queryKey,
+                queryFn: () => fetchDetail(queryClient, poNumber),
+                staleTime: 0,
+            })
+            if ((queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) < startedAt) throw new Error('구매 주문 상세를 새로 받지 못했습니다')
+            return data
+        },
+        [queryClient],
+    )
+}
+
+// 처리나 결과 확인 뒤 다시 받기 전에 진행 중인 목록, 숫자, 그 주문 상세 조회를 끊음. 처리 전에 시작한 조회가 처리 뒤에 끝나
+// 처리 전 상태를 '새로 받은 것'으로 보지 않게(발주 cancelSalesOrderRefetches와 같은 이유). 다른 주문 상세는 그 주문의 결과 확인이
+// 받는 중일 수 있어 끊지 않음
+export function cancelPurchaseOrderRefetches(queryClient: QueryClient, poNumber?: string) {
+    return Promise.all([
+        queryClient.cancelQueries({ queryKey: purchaseOrderKeys.lists }),
+        queryClient.cancelQueries({ queryKey: purchaseOrderKeys.summary }),
+        poNumber ? queryClient.cancelQueries({ queryKey: purchaseOrderKeys.detail(poNumber), exact: true }) : undefined,
+    ])
+}
+
+// 처리 결과 + 다시 받기 경계(refreshFrom = 응답 뒤 진행 중인 조회를 끊은 시각, 발주 SalesOrderActionOutcome과 같음)
+export type PurchaseOrderActionOutcome = PurchaseOrderActionResult & { refreshFrom: number }
+
+// 확정, 취소 공통(발주 useSalesOrderAction과 같은 흐름): 다시 보내지 않음(queryClient 기본값).
+// 성공이면 끊고 구매 주문 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림(확인 모달은 그동안 '처리 중…', 닫힐 때 바뀐 상태가 그려져 있음).
+// 실패면 무효화만 걸고 기다리지 않음(토스트를 바로 띄우고 다시 받은 상태로 버튼을 그림, 12/2).
+// 둘 다 재고를 바꾸지 않아 구매 주문 키만(입고는 재고 키도 함께, 입고 커밋에서). 대시보드 키는 그 화면을 만들 때 더함
+function usePurchaseOrderAction(request: (poNumber: string) => Promise<PurchaseOrderActionResult>) {
+    const queryClient = useQueryClient()
+    const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
+    return useMutation({
+        mutationFn: async (poNumber: string): Promise<PurchaseOrderActionOutcome> => {
+            const result = await request(poNumber)
+            await cancelPurchaseOrderRefetches(queryClient, poNumber)
+            return { ...result, refreshFrom: Date.now() }
+        },
+        onSuccess: () => invalidateAll(),
+        onError: () => void invalidateAll(),
+    })
+}
+
+// 확정(PO-API-05 가정): 임시저장만. 확정하려면 품목 1줄 이상, 도착 예정일(오늘부터 1년 안), 모든 품목이 활성(FR-PO-06, PO-02 오류 처리)
+export const useConfirmPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.confirm)
+// 취소(PO-API-06 가정): 임시저장이나 확정에서, ADMIN과 HQ_MANAGER만(HQ_STAFF는 403, AC-03). 사유 없음, 재고 변화 없음(FR-PO-09)
+export const useCancelPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.cancel)

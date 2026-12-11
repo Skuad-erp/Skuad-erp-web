@@ -81,12 +81,18 @@ export {
     PURCHASE_ORDER_MAX_DAYS,
     PURCHASE_ORDER_SORT_FIELDS,
     PURCHASE_ORDER_STATUSES,
+    cancelPurchaseOrderRefetches,
     purchaseOrderKeys,
+    useCancelPurchaseOrder,
+    useConfirmPurchaseOrder,
+    useFetchPurchaseOrder,
     usePurchaseOrder,
     usePurchaseOrders,
     usePurchaseOrderSummary,
 } from './purchaseOrders'
 export type {
+    PurchaseOrderActionOutcome,
+    PurchaseOrderActionResult,
     PurchaseOrderDetail,
     PurchaseOrderLine,
     PurchaseOrderListParams,

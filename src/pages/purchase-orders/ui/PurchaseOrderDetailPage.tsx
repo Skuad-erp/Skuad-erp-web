@@ -1,23 +1,46 @@
-// PO-03 구매 주문 상세(본사 세 역할): 머리(번호, 상태) + 주문 정보 카드 + 주문 품목 카드. SO-02 상세와 같은 틀(설계 3-2).
-// 화면 상태 4가지: 불러오는 중, 내용, 찾을 수 없음(404), 조회 실패(CM-10).
-// 상태별 버튼(수정, 확정, 취소, 입고 처리)과 처리 결과 띠는 처리 커밋에서 더함(설계 6장 2번 이슈 ④, ⑤)
-import type { ReactNode } from 'react'
-import { useParams } from 'react-router'
+// PO-03 구매 주문 상세(본사 세 역할): 머리(번호, 상태, 상태별 버튼) + 처리 결과 띠 + 주문 정보 카드 + 주문 품목 카드.
+// SO-02 상세와 같은 틀(설계 3-2). 화면 상태 4가지: 불러오는 중, 내용, 찾을 수 없음(404), 조회 실패(CM-10).
+// 확정과 취소는 확인 모달을 거쳐 보내고(SO-02 승인, 취소와 같은 흐름), 수정은 PO-02 수정 모드로 이동. 입고 처리는 입고 커밋에서 더함
+import { useState, type ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, usePurchaseOrder, useWarehouseOptions, type PurchaseOrderDetail } from '@/shared/api'
+import { useAuthStore } from '@/shared/auth'
 import { formatDateTime, formatNumber, seoulToday } from '@/shared/lib'
-import { Card, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip } from '@/shared/ui'
+import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip } from '@/shared/ui'
+import { usePurchaseOrderRecovery } from '../model/orderRecovery'
+import { ACTION_LABEL, actionsFor, type PurchaseOrderAction } from '../model/purchaseOrderActions'
 import { delayedDaysOf } from '../model/purchaseOrderDetail'
+import { useRunPurchaseOrderAction } from '../model/useRunPurchaseOrderAction'
 import { PurchaseOrderHeader, PurchaseOrderLoadFailed, PurchaseOrderNotFound } from './detailParts'
+import { PurchaseOrderActionDialogs } from './PurchaseOrderActionDialogs'
 
 // 주소의 번호를 key로 본문을 새로 만듦: 방문 기록으로 상세에서 다른 상세로 바로 옮기면 React가 컴포넌트를 그대로 두어
-// 앞 주문의 화면 상태가 다음 주문에 남음(SO-02와 같은 이유, PR #65 리뷰). 처리 커밋에서 모달 상태가 생기면 필요해서 지금 둠
+// 앞 주문의 화면 상태(열린 모달)가 다음 주문에 남음(SO-02와 같은 이유, PR #65 리뷰). 결과 확인과 잠금은 화면을 다시 만들어도
+// 이어지게 주문별 복구 상태(model/orderRecovery)에 둠
 export function PurchaseOrderDetailPage() {
     const { poNumber = '' } = useParams()
     return <PurchaseOrderDetailView key={poNumber} poNumber={poNumber} />
 }
 
 function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
+    const user = useAuthStore((s) => s.user)
     const order = usePurchaseOrder(poNumber)
+    const navigate = useNavigate()
+    // 이 주문만: 잠금은 이 상세를 받은 시각으로 판단(목록에서 처리했어도 이 상세를 새로 받기 전까지는 잠금, SO-02와 같음)
+    const recovery = usePurchaseOrderRecovery(
+        {
+            dataUpdatedAt: order.dataUpdatedAt,
+            isError: order.isError,
+            isFetching: order.isFetching,
+            refetch: order.refetch,
+        },
+        poNumber,
+    )
+    const [dialog, setDialog] = useState<PurchaseOrderAction | null>(null)
+    const { run, pending } = useRunPurchaseOrderAction(recovery, () => setDialog(null))
+
+    if (!user) return null // RequireAuth 안쪽이라 오지 않음
 
     // 데이터 → 오류 → 로딩 순: 다시 불러오기가 실패해도 보던 상세를 지우지 않음(SO-02, 목록 DataTable과 같은 기준).
     // 404면 shared/api가 캐시를 null로 비워 여기서 '찾을 수 없음'
@@ -27,10 +50,55 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
     else if (order.isError) body = <PurchaseOrderLoadFailed onRetry={() => void order.refetch()} />
     else body = <DetailLoading />
 
+    // 버튼은 다시 불러온 상태 + 권한으로만(12/2). 잠금은 이 주문에 보낸 요청의 결과를 모를 때(CM-08)와, 처리는 됐는데 바뀐 상태를
+    // 아직 못 받았을 때(화면의 버튼이 옛 상태 기준이라, SO-02와 같음)
+    const actions = order.data ? actionsFor(order.data.status, user) : null
+    const locked = recovery.lockOf(poNumber) !== null
+
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
-            <PurchaseOrderHeader poNumber={poNumber} status={order.data?.status} backTo="/purchase-orders" />
+            <PurchaseOrderHeader poNumber={poNumber} status={order.data?.status} backTo="/purchase-orders">
+                {/* 순서는 SO-02처럼 되돌릴 수 없는 처리(빨간 글자)가 왼쪽, 주 처리가 맨 오른쪽(설계 3-2: 취소, 수정, 확정).
+                    글자는 '주문 취소': 모달의 닫기 버튼과 PO-02의 [취소](나가기)와 헷갈리지 않게(SO-02 '발주 취소'와 같은 이유) */}
+                {actions?.cancel && (
+                    <Button variant="danger-outline" locked={locked} onClick={() => setDialog('cancel')}>
+                        주문 취소
+                    </Button>
+                )}
+                {/* PO-02 수정 모드(설계 3-4). 화면은 PO-02 이슈에서 만듦 */}
+                {actions?.edit && (
+                    <Button variant="secondary" locked={locked} onClick={() => navigate(`/purchase-orders/${poNumber}/edit`)} className="w-24">
+                        수정
+                    </Button>
+                )}
+                {actions?.confirm && (
+                    <Button locked={locked} onClick={() => setDialog('confirm')} className="w-24">
+                        확정
+                    </Button>
+                )}
+            </PurchaseOrderHeader>
+            {recovery.notices.map(({ orderNumber: key, lock }) => (
+                <RecoveryNotice
+                    key={key}
+                    lock={lock}
+                    actionLabel={ACTION_LABEL[lock.action]}
+                    subject="구매 주문"
+                    retrying={order.isFetching}
+                    onRetry={() => recovery.retry(key)}
+                />
+            ))}
             {body}
+
+            {/* 모달은 상세가 있으면 늘 그려 둠(PurchaseOrderActionDialogs 머리 주석) */}
+            {order.data && (
+                <PurchaseOrderActionDialogs
+                    dialog={dialog}
+                    order={{ ...order.data, lineCount: order.data.lines.length }}
+                    pending={pending}
+                    onConfirm={(action) => run(action, poNumber)}
+                    onClose={() => setDialog(null)}
+                />
+            )}
         </div>
     )
 }

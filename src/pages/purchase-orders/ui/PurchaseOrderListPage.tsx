@@ -1,5 +1,6 @@
 // PO-01 구매 주문 목록(본사 세 역할): 위쪽 숫자 4개 + 필터 줄(검색, 상태, 공급사, 등록일 기간) + 구매 표 + 행 메뉴(⋮).
-// SO-01 본사 목록과 같은 틀(설계 docs/designs/po-purchase-orders.md 3-1). 행 메뉴의 확정, 취소, 입고 처리는 다음 커밋에서 더함
+// SO-01 본사 목록과 같은 틀(설계 docs/designs/po-purchase-orders.md 3-1). 행 메뉴의 처리(확정, 취소)와 결과 확인(CM-08)은
+// usePurchaseOrderRowActions, 입고 처리는 입고 커밋에서 더함
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import {
     type PurchaseOrderSortField,
     type PurchaseOrderStatus,
 } from '@/shared/api'
+import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     Button,
@@ -37,9 +39,11 @@ import {
     PURCHASE_ORDER_STATUS_TONE,
     statusesOf,
 } from '../model/purchaseOrderList'
+import { usePurchaseOrderRowActions } from './usePurchaseOrderRowActions'
 
 export function PurchaseOrderListPage() {
     const navigate = useNavigate()
+    const user = useAuthStore((s) => s.user)
     const list = useListParams(PURCHASE_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, PURCHASE_ORDER_PERIOD)
@@ -91,10 +95,15 @@ export function PurchaseOrderListPage() {
             : list.resetFilters({ filters: { delayed: 'true', statuses: ['CONFIRMED'] }, sort: DELAYED_SORT })
     const kpi = summary.data
 
-    // 행 메뉴: 지금은 '상세'만. 상태별 확정, 취소, 입고 처리는 처리 커밋에서(설계 6장 2번 이슈 ④, ⑤)
-    const menuItems = (row: PurchaseOrderRow): RowMenuItem[] => [
-        { label: '상세', onSelect: () => navigate(`/purchase-orders/${row.poNumber}`) },
-    ]
+    const rowActions = usePurchaseOrderRowActions({
+        view: {
+            dataUpdatedAt: orders.dataUpdatedAt,
+            isError: orders.isError,
+            isFetching: orders.isFetching,
+            refetch: orders.refetch,
+        },
+        user,
+    })
     const goCreate = () => navigate('/purchase-orders/new')
 
     return (
@@ -172,9 +181,11 @@ export function PurchaseOrderListPage() {
                 <PeriodFilter label="등록일" rule={PURCHASE_ORDER_PERIOD} period={period} onChange={list.setFilters} />
             </div>
 
+            {rowActions.notices}
             <DataTable
                 label="구매 주문 목록"
-                columns={makeColumns(menuItems)}
+                // 렌더마다 만듦: 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음, SO-01과 같음)
+                columns={makeColumns(rowActions.menuItems)}
                 rowKey={(row) => row.poNumber}
                 data={orders.data}
                 isError={orders.isError}
@@ -189,6 +200,7 @@ export function PurchaseOrderListPage() {
                 emptyHint="최근 90일 동안 등록한 구매 주문이 없습니다. 이전 주문은 기간을 넓혀 찾을 수 있습니다."
                 noResultHint="검색어를 바꾸거나 상태, 공급사, 기간 필터를 해제해 보세요."
             />
+            {rowActions.dialogs}
         </div>
     )
 }
