@@ -3,7 +3,7 @@ import { env } from '@/shared/config'
 import { currentUser, db, seoulNow, sessions, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
-// axios가 baseURL(Gateway)을 붙여 보내므로 같은 절대 주소로 맞춘다(상대 경로면 5173으로 해석됨)
+// axios와 같은 앞부분(env.apiBaseUrl)을 붙인다 — 비었으면 /api/...(화면과 같은 출처), 값이 있으면 그 절대 주소
 const AUTH = `${env.apiBaseUrl}/api/auth`
 
 const SESSION_MS = 12 * 60 * 60_000 // 세션 12시간 — 로그인 때 정하고 재발급해도 늘지 않음(AU-02)
