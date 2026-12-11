@@ -1,12 +1,14 @@
 import { http } from 'msw/http'
 import {
     SALES_ORDER_DEFAULT_DAYS,
+    SALES_ORDER_DIFFERENCE_REASONS,
     SALES_ORDER_MAX_DAYS,
     SALES_ORDER_REJECT_REASONS,
     SALES_ORDER_STATUSES,
     type CreateSalesOrderResult,
     type SalesOrderActionResult,
     type SalesOrderDetail,
+    type SalesOrderDifferenceReason,
     type SalesOrderRejectReason,
     type SalesOrderRow,
     type SalesOrderSortField,
@@ -15,13 +17,13 @@ import {
     type StockInsufficientDetails,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
+import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, seoulDateTime, seoulNow, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const SALES_ORDERS = `${env.apiBaseUrl}/api/sales-orders`
 const MAX_LINES = 100 // FR-SO-02 품목 1~100줄
-const MAX_MEMO = 500 // FR-SO-02 메모 최대 500자
+const MAX_MEMO = 500 // FR-SO-02 메모 최대 500자(거절 메모 FR-SO-07, 도착 차이 메모 FR-SO-10도 500자)
 const MAX_DESIRED_DAYS = 60 // FR-SO-02 도착 희망일은 오늘부터 60일 뒤까지
 const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기(설계 8장 Pagination)
 const DEFAULT_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED'] // 기본은 거절 · 취소 제외
@@ -66,6 +68,9 @@ const notFound = () => fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾�
 const statusConflict = () => fail(409, 'SALES_ORDER_STATUS_CONFLICT', '이미 처리된 발주 요청입니다. 바뀐 상태를 확인해 주세요.')
 const isHqManager = (role: Role) => (HQ_MANAGERS as readonly Role[]).includes(role)
 const isHq = (role: Role) => (HQ as readonly Role[]).includes(role)
+const isBranch = (role: Role) => (BRANCH as readonly Role[]).includes(role)
+const isDifferenceReason = (value: unknown): value is SalesOrderDifferenceReason =>
+    (SALES_ORDER_DIFFERENCE_REASONS as readonly unknown[]).includes(value)
 const actionResult = (order: MockSalesOrder) => ok<SalesOrderActionResult>({ soNumber: order.soNumber, status: order.status })
 
 // 지연 — 도착 희망일이 오늘(서울)보다 앞선 진행 중 주문(화면 명세 SO-01). 희망일이 없는 시드는 빠짐
@@ -454,6 +459,94 @@ export const salesOrdersHandlers = [
         order.shippedDate = shippedDate
         order.shippedBy = user.employeeNumber
         order.shippedAt = seoulDateTime()
+        return actionResult(order)
+    }),
+
+    // SO-API-08 지점 도착 확인 — 자기 지점의 지점 역할(지점장, 직원 모두, 작성자 조건 없음) + 출고됨, 주문당 한 번(FR-SO-10).
+    // 본문은 가정 { receivedDate, arrivalDifferenceReasonCode, arrivalDifferenceNote, lines: [{ lineNo, receivedQuantity }] }(handoff 7장 신다솔 ⑱).
+    // 순서: 주문(범위 밖 404, 출고됨이 아니면 409 — 이미 도착완료면 여기서 막혀 두 번 더해지지 않음, FR-SO-12) → 본문 칸을 한꺼번에
+    // 검사해 400 details → 받는 창고가 활성인지(FR-IF-02, 출고와 같은 400 WAREHOUSE_INACTIVE 가정) → 반영.
+    // 반영: 0보다 큰 줄만 지점 재고에 더하고 version을 올리고 이동 기록(입고, 양수)을 남김. 0인 줄은 재고와 이력을 건너뛰고, 전부 0이면
+    // 재고 변화 없이 도착완료(FR-IF-02, AC-18). 지점에 그 부품 행이 없으면 새로 만듦(적용 안전재고는 부품 기본값 — AC-10).
+    // 같은 본문 재전송에 처음 결과를 돌려주는 것(COM-06)은 흉내 내지 않음(출고 목과 같음, 재전송은 409)
+    http.post(`${SALES_ORDERS}/:soNumber/arrive`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!isBranch(user.role)) return accessDenied()
+
+        const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
+        if (!order) return notFound()
+        if (order.status !== 'SHIPPED') return statusConflict()
+
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const { receivedDate, lines } = body
+        const reason = body.arrivalDifferenceReasonCode ?? null
+        const note = body.arrivalDifferenceNote ?? null
+        const details: Record<string, string> = {}
+
+        // 도착일 — 필수, 실제 출고일부터 서울 기준 오늘까지(문자열 비교: yyyy-MM-dd는 사전순 = 날짜순)
+        const date = isDate(receivedDate) ? receivedDate : null
+        if (date === null) details.receivedDate = '도착일을 선택해 주세요.'
+        else if ((order.shippedDate !== null && date < order.shippedDate) || date > seoulNow().slice(0, 10)) {
+            details.receivedDate = '도착일은 출고일부터 오늘까지여야 합니다.'
+        }
+
+        // 줄 — 주문의 모든 줄을 한 번씩, 도착량은 0 이상 출고량 이하의 정수(AC-17)
+        const received = new Map<number, number>()
+        if (!Array.isArray(lines) || lines.length !== order.lines.length) details.lines = '모든 품목의 도착 수량을 보내 주세요.'
+        else {
+            const seen = new Set<number>()
+            lines.forEach((line: { lineNo?: unknown; receivedQuantity?: unknown }, i) => {
+                const target = order.lines.find((l) => l.lineNo === line?.lineNo)
+                if (!target || seen.has(target.lineNo)) {
+                    details[`lines[${i}].lineNo`] = '주문에 없는 품목이거나 같은 품목이 두 번 있습니다.'
+                    return
+                }
+                seen.add(target.lineNo)
+                const quantity = line.receivedQuantity
+                if (Number.isSafeInteger(quantity) && (quantity as number) >= 0 && (quantity as number) <= target.orderedQuantity) {
+                    received.set(target.lineNo, quantity as number)
+                } else details[`lines[${i}].receivedQuantity`] = `0부터 출고 수량(${target.orderedQuantity})까지의 정수로 입력해 주세요.`
+            })
+        }
+
+        // 사유와 메모 — 차이가 있는 줄이 하나라도 있으면 사유 필수, 기타면 메모 필수, 메모 500자 이하(FR-SO-10, AC-17).
+        // 차이가 없으면 보낸 사유와 메모는 저장하지 않음(목 가정 — 서버가 거부할지 무시할지는 신다솔 ⑲)
+        const hasDifference = order.lines.some((l) => received.has(l.lineNo) && received.get(l.lineNo) !== l.orderedQuantity)
+        if (reason !== null && !isDifferenceReason(reason)) details.arrivalDifferenceReasonCode = '차이 사유를 다시 골라 주세요.'
+        else if (hasDifference && reason === null) details.arrivalDifferenceReasonCode = '차이가 있어 사유를 골라 주세요.'
+        if (note !== null && !(typeof note === 'string' && note.length <= MAX_MEMO)) {
+            details.arrivalDifferenceNote = `${MAX_MEMO}자 이하로 입력해 주세요.`
+        } else if (hasDifference && reason === 'OTHER' && (note === null || note.trim() === '')) {
+            details.arrivalDifferenceNote = '기타를 고르면 메모를 적어 주세요.'
+        }
+
+        if (Object.keys(details).length > 0 || date === null) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+
+        if (!db.warehouses.find((w) => w.warehouseCode === order.toWarehouseCode)?.active) {
+            return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고가 있어 도착 확인할 수 없습니다.', { warehouseCode: order.toWarehouseCode })
+        }
+
+        const movedAt = seoulNow()
+        for (const line of order.lines) {
+            const quantity = received.get(line.lineNo) ?? 0 // 위 검사를 통과했으면 모든 줄이 있음
+            line.receivedQuantity = quantity
+            if (quantity === 0) continue
+            let stock = db.stocks.find((s) => s.warehouseCode === order.toWarehouseCode && s.sku === line.sku)
+            if (!stock) {
+                stock = { sku: line.sku, warehouseCode: order.toWarehouseCode, currentQuantity: 0, safetyStock: null, location: null, lastAdjustedAt: null, version: 0 }
+                db.stocks.push(stock)
+            }
+            stock.currentQuantity += quantity
+            stock.version += 1
+            db.movements.push({ sku: line.sku, warehouseCode: order.toWarehouseCode, type: 'INBOUND', quantity, actorName: user.name, movedAt })
+        }
+        order.status = 'RECEIVED'
+        order.receivedDate = date
+        order.receivedBy = user.employeeNumber
+        order.receivedAt = seoulDateTime()
+        order.arrivalDifferenceReasonCode = hasDifference && isDifferenceReason(reason) ? reason : null
+        order.arrivalDifferenceNote = hasDifference && typeof note === 'string' && note.trim() !== '' ? note : null
         return actionResult(order)
     }),
 ]

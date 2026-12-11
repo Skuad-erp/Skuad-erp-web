@@ -44,6 +44,7 @@ export {
     SALES_ORDER_STATUSES,
     salesOrderKeys,
     useApproveSalesOrder,
+    useArriveSalesOrder,
     useCancelSalesOrder,
     useCreateSalesOrder,
     useFetchSalesOrder,
@@ -54,6 +55,7 @@ export {
     useShipSalesOrder,
 } from './salesOrders'
 export type {
+    ArriveSalesOrderBody,
     CreateSalesOrderBody,
     CreateSalesOrderResult,
     RejectSalesOrderBody,
