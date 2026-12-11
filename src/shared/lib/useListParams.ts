@@ -159,24 +159,27 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
     const [resetVersion, setResetVersion] = useState(0)
 
     // CM-03 [필터 초기화] · 필터 줄 [초기화] — 검색 · 필터만 지우고 정렬 · 페이지당은 둠.
-    // sort: true면 정렬도 기본으로(IV-01 [안전재고 대비순]이 켜져 있을 때).
+    // sort: true면 정렬도 기본으로(IV-01 [안전재고 대비순]이 켜져 있을 때). 정렬 값을 주면 그 정렬로(PO-01 지연 상자가
+    // 확정 상태와 예정일 오름차순을 같이 넣음, 기본 정렬과 같으면 주소에서 뺌 — setSort와 같은 규칙).
     // filters: 지운 뒤 넣을 값 — 숫자 상자(SO-04 승인 대기 등)가 '그 조건만'으로 바꿀 때. 검색어 · 기간이 남으면 상자 숫자와
     // 목록 건수가 달라져서(목록 표 공통 6 '옮겨 간 목록에서 같은 숫자가 나올 때만'). 같은 이유로 주소 변경 한 번에. 화면에서 resetFilters() 뒤에 setSort(null)을
     // 이어 부르지 않고 한 번에 고치는 이유: 같은 클릭 안의 두 번째 setSearchParams(prev => …)는 첫 번째 결과를 모르는
     // prev를 받아 한쪽 변경이 사라질 수 있음
     const resetFilters = useCallback(
-        (options?: { sort?: boolean; filters?: FilterValues<F> }) => {
+        (options?: { sort?: boolean | { sort: S; direction: SortDirection }; filters?: FilterValues<F> }) => {
             const patch: Patch = { page: undefined }
             for (const name of Object.keys(spec)) patch[name] = undefined
             Object.assign(patch, options?.filters)
             if (options?.sort) {
-                patch.sort = undefined
-                patch.direction = undefined
+                const next = options.sort === true ? null : options.sort
+                const isDefault = !next || (next.sort === defaultSort.sort && next.direction === defaultSort.direction)
+                patch.sort = isDefault ? undefined : next.sort
+                patch.direction = isDefault ? undefined : next.direction
             }
             update(patch)
             setResetVersion((v) => v + 1)
         },
-        [update, spec],
+        [update, spec, defaultSort],
     )
 
     return { params, hasFilters, sizes, setPage, setSize, setFilter, setFilters, toggleSort, setSort, resetFilters, resetVersion }
