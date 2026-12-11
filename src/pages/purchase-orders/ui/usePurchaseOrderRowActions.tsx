@@ -2,6 +2,8 @@
 // (발주 useOrderRowActions와 같은 꼴). 상세(PO-03)와 같은 규칙(actionsFor), 같은 모달과 문구, 같은 복구 상태
 // - 메뉴: 상세 / 일반 / 구분선 / 위험(화면 명세 목록 표 공통 7). 결과를 모르거나 처리 전 데이터인 줄은 '상세'만
 //   (회색으로 잠근 항목을 두지 않음, 같은 공통 7)
+// - 입고 처리: 상세(PO-03)로 가며 history state { receive: true }를 넘기고, 상세가 받은 상태를 보고 입고 모달을 한 번 엶(설계 5장 ⑦).
+//   목록에서 바로 모달을 열지 않는 이유: 목록 줄에는 품목이 없어 상세를 또 받아야 하고, 입고 뒤 바뀐 주문을 상세에서 바로 확인함
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { RecoveryNotice, type RecoveryView } from '@/features/order-recovery'
@@ -9,7 +11,7 @@ import type { PurchaseOrderRow } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import type { RowMenuItem } from '@/shared/ui'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
-import { ACTION_LABEL, actionsFor, ROW_ACTION_LABEL, rowActionsOf, type PurchaseOrderAction } from '../model/purchaseOrderActions'
+import { ACTION_LABEL, actionsFor, ROW_ACTION_LABEL, rowActionsOf, type DialogAction, type RowAction } from '../model/purchaseOrderActions'
 import { useRunPurchaseOrderAction } from '../model/useRunPurchaseOrderAction'
 import { PurchaseOrderActionDialogs } from './PurchaseOrderActionDialogs'
 
@@ -25,12 +27,16 @@ export function usePurchaseOrderRowActions({ view, user }: Options): {
 } {
     const navigate = useNavigate()
     const recovery = usePurchaseOrderRecovery(view)
-    const [dialog, setDialog] = useState<PurchaseOrderAction | null>(null)
+    const [dialog, setDialog] = useState<DialogAction | null>(null)
     // 모달을 연 줄: 닫은 뒤에도 남겨 둠(닫히는 모달이 DOM에서 빠지지 않게)
     const [target, setTarget] = useState<PurchaseOrderRow | null>(null)
     const { run, pending } = useRunPurchaseOrderAction(recovery, () => setDialog(null))
 
-    const select = (action: PurchaseOrderAction, row: PurchaseOrderRow) => {
+    const select = (action: RowAction, row: PurchaseOrderRow) => {
+        if (action === 'receive') {
+            navigate(`/purchase-orders/${row.poNumber}`, { state: { receive: true } })
+            return
+        }
         setTarget(row)
         setDialog(action)
     }

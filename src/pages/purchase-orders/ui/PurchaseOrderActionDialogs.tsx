@@ -5,16 +5,16 @@
 // - 문구는 명세에 없어 웹이 정함. 말투는 발주 모달과 같게
 import { formatNumber } from '@/shared/lib'
 import { ConfirmModal } from '@/shared/ui'
-import type { PurchaseOrderAction } from '../model/purchaseOrderActions'
+import type { DialogAction, PurchaseOrderAction } from '../model/purchaseOrderActions'
 
 // 대상 줄에 쓰는 값: 목록 줄과 상세가 모두 가진 것만
 export type DialogOrder = { poNumber: string; vendorName: string; lineCount: number; totalAmount: number }
 
 type PurchaseOrderActionDialogsProps = {
-    dialog: PurchaseOrderAction | null // 열린 모달, 없으면 null
+    dialog: PurchaseOrderAction | null // 열린 모달, 없으면 null. 입고는 입고 모달(ReceiveModal)이라 여기서는 둘 다 닫힘
     order: DialogOrder
-    pending: Record<PurchaseOrderAction, boolean>
-    onConfirm: (action: PurchaseOrderAction) => void
+    pending: Record<DialogAction, boolean>
+    onConfirm: (action: DialogAction) => void
     onClose: () => void
 }
 

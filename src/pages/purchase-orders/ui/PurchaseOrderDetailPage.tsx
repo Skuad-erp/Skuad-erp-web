@@ -1,19 +1,20 @@
 // PO-03 구매 주문 상세(본사 세 역할): 머리(번호, 상태, 상태별 버튼) + 처리 결과 띠 + 주문 정보 카드 + 주문 품목 카드.
 // SO-02 상세와 같은 틀(설계 3-2). 화면 상태 4가지: 불러오는 중, 내용, 찾을 수 없음(404), 조회 실패(CM-10).
-// 확정과 취소는 확인 모달을 거쳐 보내고(SO-02 승인, 취소와 같은 흐름), 수정은 PO-02 수정 모드로 이동. 입고 처리는 입고 커밋에서 더함
-import { useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+// 확정과 취소는 확인 모달을 거쳐 보내고(SO-02 승인, 취소와 같은 흐름), 입고는 입고 모달(ReceiveModal), 수정은 PO-02 수정 모드로 이동
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { RecoveryNotice } from '@/features/order-recovery'
-import { ApiError, usePurchaseOrder, useWarehouseOptions, type PurchaseOrderDetail } from '@/shared/api'
+import { ApiError, usePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatDateTime, formatNumber, seoulToday } from '@/shared/lib'
 import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip } from '@/shared/ui'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionsFor, type PurchaseOrderAction } from '../model/purchaseOrderActions'
-import { delayedDaysOf } from '../model/purchaseOrderDetail'
+import { delayedDaysOf, useWarehouseName } from '../model/purchaseOrderDetail'
 import { useRunPurchaseOrderAction } from '../model/useRunPurchaseOrderAction'
 import { PurchaseOrderHeader, PurchaseOrderLoadFailed, PurchaseOrderNotFound } from './detailParts'
 import { PurchaseOrderActionDialogs } from './PurchaseOrderActionDialogs'
+import { ReceiveModal } from './ReceiveModal'
 
 // 주소의 번호를 key로 본문을 새로 만듦: 방문 기록으로 상세에서 다른 상세로 바로 옮기면 React가 컴포넌트를 그대로 두어
 // 앞 주문의 화면 상태(열린 모달)가 다음 주문에 남음(SO-02와 같은 이유, PR #65 리뷰). 결과 확인과 잠금은 화면을 다시 만들어도
@@ -38,9 +39,31 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
         poNumber,
     )
     const [dialog, setDialog] = useState<PurchaseOrderAction | null>(null)
+    // 입고 모달을 열 때마다 바꾸는 key: 새 양식으로 시작(지난번 입력 버림, 그때의 고정 입고일을 읽음)
+    const [receiveKey, setReceiveKey] = useState(0)
     const { run, pending } = useRunPurchaseOrderAction(recovery, () => setDialog(null))
 
+    // 목록 행 메뉴 '입고 처리'로 왔는지(history state { receive: true }, 설계 5장 ⑦). 처음 그릴 때 한 번 읽어 두고 기록의 state는 바로 지움:
+    // 새로고침이나 뒤로, 앞으로 가기로 이 기록에 다시 와도 모달이 또 열리지 않게. 다른 안: 주소 쿼리 ?receive=1(새로고침, 주소 공유 때 또 열림)
+    const location = useLocation()
+    const [receiveRequested, setReceiveRequested] = useState(() => isReceiveRequest(location.state))
+    useEffect(() => {
+        if (isReceiveRequest(location.state)) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
+    }, [location, navigate])
+
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
+
+    const openReceive = () => {
+        setReceiveKey((key) => key + 1)
+        setDialog('receive')
+    }
+
+    // 상세를 받은 첫 그리기에서 한 번만 판단: 입고할 수 있고(확정, 권한) 잠금이 없으면 모달을 엶. 아니면(그사이 입고됨, 결과 확인 중) 버림.
+    // effect가 아니라 그리는 중에 상태를 고침(React 문서 '이전 렌더의 정보 저장하기'): effect에서 고치면 한 번 닫힌 채 그린 뒤 다시 그려서
+    if (receiveRequested && order.data) {
+        setReceiveRequested(false)
+        if (actionsFor(order.data.status, user).receive && recovery.lockOf(poNumber) === null) openReceive()
+    }
 
     // 데이터 → 오류 → 로딩 순: 다시 불러오기가 실패해도 보던 상세를 지우지 않음(SO-02, 목록 DataTable과 같은 기준).
     // 404면 shared/api가 캐시를 null로 비워 여기서 '찾을 수 없음'
@@ -76,6 +99,11 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
                         확정
                     </Button>
                 )}
+                {actions?.receive && (
+                    <Button locked={locked} onClick={openReceive}>
+                        입고 처리
+                    </Button>
+                )}
             </PurchaseOrderHeader>
             {recovery.notices.map(({ orderNumber: key, lock }) => (
                 <RecoveryNotice
@@ -91,17 +119,29 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
 
             {/* 모달은 상세가 있으면 늘 그려 둠(PurchaseOrderActionDialogs 머리 주석) */}
             {order.data && (
-                <PurchaseOrderActionDialogs
-                    dialog={dialog}
-                    order={{ ...order.data, lineCount: order.data.lines.length }}
-                    pending={pending}
-                    onConfirm={(action) => run(action, poNumber)}
-                    onClose={() => setDialog(null)}
-                />
+                <>
+                    <PurchaseOrderActionDialogs
+                        dialog={dialog}
+                        order={{ ...order.data, lineCount: order.data.lines.length }}
+                        pending={pending}
+                        onConfirm={(action) => run(action, poNumber)}
+                        onClose={() => setDialog(null)}
+                    />
+                    <ReceiveModal
+                        key={receiveKey}
+                        open={dialog === 'receive'}
+                        order={order.data}
+                        recovery={recovery}
+                        onClose={() => setDialog(null)}
+                    />
+                </>
             )}
         </div>
     )
 }
+
+// 목록 행 메뉴가 넘긴 '입고 모달 열기' 요청인지(history state는 아무 값이나 올 수 있어 모양을 확인)
+const isReceiveRequest = (state: unknown) => (state as { receive?: unknown } | null)?.receive === true
 
 function DetailBody({ order }: { order: PurchaseOrderDetail }) {
     return (
@@ -115,9 +155,7 @@ function DetailBody({ order }: { order: PurchaseOrderDetail }) {
 // '주문 정보' 카드: 4칸 x 2줄 + 메모(설계 3-2, SO-02 요청 정보와 같은 꼴). 작성, 확정, 입고 담당자와 일시도 여기에(처리 이력 카드 없음, 명세 PO-03).
 // 담당자는 사번만(상세에 이름 칸이 없음, 설계 2장)
 function OrderInfoCard({ order }: { order: PurchaseOrderDetail }) {
-    // 납품 창고 이름: 상세에 코드만 와서 창고 선택지(활성)에서 찾음. 못 찾으면(비활성 창고, 받기 전이나 실패) 코드만(설계 5장 ⑨)
-    const warehouses = useWarehouseOptions()
-    const warehouseName = warehouses.data?.find((w) => w.warehouseCode === order.targetWarehouseCode)?.name
+    const warehouseName = useWarehouseName(order.targetWarehouseCode) // 못 찾으면 코드만(설계 5장 ⑨)
     const delayedDays = delayedDaysOf(order, seoulToday())
     return (
         <Card title="주문 정보">

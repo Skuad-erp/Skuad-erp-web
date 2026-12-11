@@ -13,7 +13,7 @@ import {
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { addDays, HQ, HQ_MANAGERS, isValidDate, seoulToday, type Role } from '@/shared/lib'
-import { currentUser, db, seoulDateTime, type MockPurchaseOrder } from '../db'
+import { currentUser, db, seoulDateTime, seoulNow, type MockPurchaseOrder } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
@@ -81,7 +81,7 @@ const missing = (row: PurchaseOrderRow, field: PurchaseOrderSortField) => field 
 
 const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
-// 처리 요청(확정, 취소) 공통. 서버에 아직 없어 오류 코드와 문구는 목 가정(설계 7장 ⑤). 화면은 코드로 나누지 않고
+// 처리 요청(확정, 취소, 입고) 공통. 서버에 아직 없어 오류 코드와 문구는 목 가정(설계 7장 ⑤). 화면은 코드로 나누지 않고
 // 서버 문구 토스트 + 재조회만 해서(12/2) 이름이 달라도 화면은 그대로
 const notFound = () => fail(404, 'PO_NOT_FOUND', '구매 주문을 찾을 수 없습니다.')
 const statusConflict = () => fail(409, 'PO_STATUS_CONFLICT', '이미 처리된 구매 주문입니다. 바뀐 상태를 확인해 주세요.')
@@ -238,6 +238,77 @@ export const purchaseOrdersHandlers = [
         if (!order) return notFound()
         if (order.status !== 'DRAFT' && order.status !== 'CONFIRMED') return statusConflict()
         order.status = 'CANCELED'
+        return actionResult(order)
+    }),
+
+    // 입고: 본사 세 역할, 확정만(아니면 409, 이미 입고 완료면 여기서 막혀 두 번 더해지지 않음, AC-05). 본문은 가정
+    // { receivedDate, lines: [{ lineNo, receivedQuantity }] }(설계 2장): 입고일은 서울 기준 오늘 또는 지난 날(아래 한계 없음, 7장 ④),
+    // 모든 줄을 한 번씩 주문 수량 그대로(전량만, 하나라도 다르면 전체 거절, D-02, AC-14).
+    // 통과하면 줄마다 납품 창고 재고를 더하고(행이 없으면 0으로 만들어 더함, AC-04 서울 창고 릴레이), version을 올리고, 이동 기록(입고)을 남김
+    // (출처 PO 번호는 발주 출고처럼 IV-03을 만들 때 더함).
+    // 순서는 발주 도착 목과 같음: 본문을 맨 먼저 읽어, 상태 검사와 반영 사이에 await가 없게(겹쳐 온 두 요청이 둘 다 확정을 보고 두 번 더하지 않게).
+    // 같은 처리 재전송의 422(STOCK_CHANGE_KEY_MISMATCH)는 흉내 내지 않음(발주 출고 목과 같음, 재전송은 409)
+    http.post(`${PURCHASE_ORDERS}/:poNumber/receive`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
+        if (!order) return notFound()
+        if (order.status !== 'CONFIRMED') return statusConflict()
+
+        const today = seoulToday()
+        const { receivedDate, lines } = body
+        const details: Record<string, string> = {}
+        if (typeof receivedDate !== 'string' || !isValidDate(receivedDate)) details.receivedDate = '입고일을 선택해 주세요.'
+        else if (receivedDate > today) details.receivedDate = '입고일은 오늘 또는 지난 날짜여야 합니다.'
+        let partial = false
+        if (!Array.isArray(lines) || lines.length !== order.lines.length) {
+            details.lines = '모든 품목의 입고 수량을 보내 주세요.'
+            partial = true
+        } else {
+            const seen = new Set<number>()
+            lines.forEach((line: { lineNo?: unknown; receivedQuantity?: unknown }, i) => {
+                const target = order.lines.find((l) => l.lineNo === line?.lineNo)
+                if (!target || seen.has(target.lineNo)) {
+                    details[`lines[${i}].lineNo`] = '주문에 없는 품목이거나 같은 품목이 두 번 있습니다.'
+                    return
+                }
+                seen.add(target.lineNo)
+                if (line.receivedQuantity !== target.orderedQuantity) {
+                    details[`lines[${i}].receivedQuantity`] = `주문 수량(${target.orderedQuantity}) 전부만 입고할 수 있습니다.`
+                    partial = true
+                }
+            })
+        }
+        if (Object.keys(details).length > 0) {
+            // 맨 위 문구: 수량 문제면 이유를 넣음(입고 모달은 수량 칸이 없어 토스트로 보여서, 확정 거부와 같은 판단)
+            const message = partial ? '주문 수량 전부만 입고할 수 있습니다. 일부만 들어왔다면 공급사와 확인해 주세요.' : '요청 값이 올바르지 않습니다.'
+            return fail(400, 'VALIDATION_ERROR', message, details)
+        }
+
+        const movedAt = seoulNow()
+        for (const line of order.lines) {
+            let stock = db.stocks.find((s) => s.warehouseCode === order.targetWarehouseCode && s.sku === line.sku)
+            if (!stock) {
+                stock = { sku: line.sku, warehouseCode: order.targetWarehouseCode, currentQuantity: 0, safetyStock: null, location: null, lastAdjustedAt: null, version: 0 }
+                db.stocks.push(stock)
+            }
+            stock.currentQuantity += line.orderedQuantity
+            stock.version += 1
+            line.receivedQuantity = line.orderedQuantity
+            db.movements.push({
+                sku: line.sku,
+                warehouseCode: order.targetWarehouseCode,
+                type: 'INBOUND',
+                quantity: line.orderedQuantity,
+                actorName: user.name,
+                movedAt,
+            })
+        }
+        order.status = 'RECEIVED'
+        order.receivedBy = user.employeeNumber
+        order.receivedDate = receivedDate as string
+        order.receivedAt = seoulDateTime()
         return actionResult(order)
     }),
 ]

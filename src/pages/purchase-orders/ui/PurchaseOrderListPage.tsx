@@ -1,6 +1,6 @@
 // PO-01 구매 주문 목록(본사 세 역할): 위쪽 숫자 4개 + 필터 줄(검색, 상태, 공급사, 등록일 기간) + 구매 표 + 행 메뉴(⋮).
-// SO-01 본사 목록과 같은 틀(설계 docs/designs/po-purchase-orders.md 3-1). 행 메뉴의 처리(확정, 취소)와 결과 확인(CM-08)은
-// usePurchaseOrderRowActions, 입고 처리는 입고 커밋에서 더함
+// SO-01 본사 목록과 같은 틀(설계 docs/designs/po-purchase-orders.md 3-1). 행 메뉴의 처리(확정, 취소, 입고 처리)와 결과 확인(CM-08)은
+// usePurchaseOrderRowActions
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'

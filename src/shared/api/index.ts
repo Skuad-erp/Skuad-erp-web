@@ -87,6 +87,7 @@ export {
     useConfirmPurchaseOrder,
     useFetchPurchaseOrder,
     usePurchaseOrder,
+    useReceivePurchaseOrder,
     usePurchaseOrders,
     usePurchaseOrderSummary,
 } from './purchaseOrders'
@@ -100,4 +101,5 @@ export type {
     PurchaseOrderSortField,
     PurchaseOrderStatus,
     PurchaseOrderSummary,
+    ReceivePurchaseOrderBody,
 } from './purchaseOrders'
