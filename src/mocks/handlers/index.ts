@@ -11,7 +11,9 @@ import { warehousesHandlers } from './warehouses'
 // 거기 적은 도메인은 빼서, 그 요청이 VITE_API_BASE_URL의 실제 서버로 가게 한다(onUnhandledFrame: 'bypass').
 // 코드에서 줄을 지우는 대신 .env.local(커밋 안 됨)로 끄는 이유: 끈 상태를 실수로 커밋하면 팀 모두의 목이 꺼짐
 const byDomain = {
-    auth: authHandlers, // auth와 users는 같은 User/Auth 서비스라 같이 끈다(내 정보 GET /api/users/me가 users 쪽)
+    // auth(로그인, 재발급)와 users(내 정보, 사용자 관리)는 같은 User/Auth 서비스지만 API가 따로 열려서 따로 끈다.
+    // users가 아직 목이어도 auth만 끄면 된다: 목이 실제 Access 토큰의 사번으로 사용자를 찾음(db.ts currentUser)
+    auth: authHandlers,
     users: usersHandlers,
     tenancies: tenanciesHandlers,
     warehouses: warehousesHandlers,
