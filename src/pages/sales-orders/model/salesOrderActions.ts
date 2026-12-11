@@ -5,11 +5,14 @@ import type { SalesOrderDetail, SalesOrderStatus } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 
-// 판단에 필요한 값만 — 상세(SalesOrderDetail)와 목록 줄이 서로 모양이 달라도 같은 함수를 쓰게
+// 판단에 필요한 값만 — 상세(SalesOrderDetail)와 목록 줄이 서로 모양이 달라도 같은 함수를 쓰게.
+// 목록 줄에는 지점과 작성자가 아직 없을 수 있음(확인 대기, 신다솔 ⑫). 모르면 그 값이 필요한 처리를 그리지 않음:
+// 지점을 모르면 지점 처리(취소, 도착 확인) 없음, 작성자를 모르면 지점 직원의 취소 없음(지점장은 지점 전체라 그대로).
+// 막는 건 서버라 덜 그리는 쪽이 안전하고, 상세(SO-02)에는 두 값이 늘 있어 거기서 처리할 수 있음
 export type ActionTarget = {
     status: SalesOrderStatus
-    branchCode: string // 요청 지점(= 수령 창고 코드)
-    requesterEmployeeNumber: string // 작성자 사번 — 지점 직원은 본인 작성 건만 취소(FR-SO-11)
+    branchCode?: string // 요청 지점(= 수령 창고 코드)
+    requesterEmployeeNumber?: string // 작성자 사번 — 지점 직원은 본인 작성 건만 취소(FR-SO-11)
 }
 
 export type SalesOrderActions = {
@@ -33,7 +36,8 @@ const has = (roles: readonly Role[], role: Role) => roles.includes(role)
 export function actionsFor(target: ActionTarget, user: Pick<AuthUser, 'role' | 'tenancyCode' | 'employeeNumber'>): SalesOrderActions {
     const { status } = target
     const canDecide = has(HQ_MANAGERS, user.role) && status === 'REQUESTED'
-    // 지점 역할이 자기 지점 주문을 볼 때만 — 다른 지점 주문은 서버가 404라 오지 않지만, 규칙은 그대로 적어 둠
+    // 지점 역할이 자기 지점 주문을 볼 때만 — 다른 지점 주문은 서버가 404라 오지 않지만, 규칙은 그대로 적어 둠.
+    // 값이 없으면(undefined) 로그인 사용자 값과 같지 않아 false
     const ownBranch = has(BRANCH, user.role) && user.tenancyCode === target.branchCode
     const isWriter = user.employeeNumber === target.requesterEmployeeNumber
     return {

@@ -71,9 +71,13 @@ export const summaryOf = (order: SalesOrderDetail): OrderSummary => ({
 })
 
 // 처리 모달의 대상 줄(승인, 취소 확인 모달과 거절 모달 안내 첫 줄이 같이 씀) — 예: 'SO-2026-0004 (서울 강남지점) 1개 품목, 총 ₩255,000'.
-// 가운뎃점 대신 괄호와 쉼표(12/10 박성현 결정). 금액 안에 쉼표가 있어 항목을 쉼표로만 나누면 헷갈려서 지점은 괄호로 묶음
-export const orderSummaryLine = (order: OrderSummary, branchLabel: string) =>
-    `${order.soNumber} (${branchLabel}) ${order.lineCount}개 품목, 총 ₩${formatNumber(order.totalAmount)}`
+// 가운뎃점 대신 괄호와 쉼표(12/10 박성현 결정). 금액 안에 쉼표가 있어 항목을 쉼표로만 나누면 헷갈려서 지점은 괄호로 묶음.
+// 목록 줄에 지점이나 금액이 없으면(확인 대기, 신다솔 ⑫) 그 부분만 뺌: 'SO-2026-0004 1개 품목'
+export const orderSummaryLine = (order: OrderSummary, branchLabel: string | undefined) => {
+    const branch = branchLabel ? ` (${branchLabel})` : ''
+    const amount = order.totalAmount === undefined ? '' : `, 총 ₩${formatNumber(order.totalAmount)}`
+    return `${order.soNumber}${branch} ${order.lineCount}개 품목${amount}`
+}
 
 // 409 STOCK_INSUFFICIENT의 details.items를 부족 표 줄로. 부품명은 details에 없어 주문 품목에서 찾음(없으면 SKU).
 // 승인(SO-02), 출고(SO-03) 409 뒤 상세를 다시 받지 못했을 때만 씀(12/9 SO-02 설계 결정 1, SO-03 설계 결정 ④: 띠는 다시 받은 상세로 그리는 게 먼저)

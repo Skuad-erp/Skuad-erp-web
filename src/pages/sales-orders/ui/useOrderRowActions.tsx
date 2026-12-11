@@ -19,10 +19,12 @@ import { RecoveryNotice } from './RecoveryNotice'
 type Options = {
     view: RecoveryView // 지금 보이는 목록 조회 — 잠금은 이 목록을 받은 시각으로 판단
     user: AuthUser | null
-    branchLabelOf: (row: SalesOrderRow) => string // 모달 대상 줄의 지점 — 이름을 못 받으면 코드
+    // 줄의 요청 지점. 코드는 처리 권한 판단(actionsFor), 이름은 모달 대상 줄. 목록 줄에 지점이 없을 수 있어(확인 대기, 신다솔 ⑫)
+    // 목록이 정함: SO-04는 서버가 자기 지점 주문만 줘서 늘 자기 지점, SO-01은 줄 값(없으면 둘 다 undefined)
+    branchOf: (row: SalesOrderRow) => { code: string | undefined; label: string | undefined }
 }
 
-export function useOrderRowActions({ view, user, branchLabelOf }: Options): {
+export function useOrderRowActions({ view, user, branchOf }: Options): {
     menuItems: (row: SalesOrderRow) => RowMenuItem[]
     notices: ReactNode
     dialogs: ReactNode
@@ -52,7 +54,8 @@ export function useOrderRowActions({ view, user, branchLabelOf }: Options): {
     const menuItems = (row: SalesOrderRow): RowMenuItem[] => {
         const detail: RowMenuItem = { label: '상세', onSelect: () => navigate(`/sales-orders/${row.soNumber}`) }
         if (!user || recovery.lockOf(row.soNumber)) return [detail]
-        const { general, danger } = rowActionsOf(actionsFor(row, user))
+        const target = { status: row.status, branchCode: branchOf(row).code, requesterEmployeeNumber: row.requesterEmployeeNumber }
+        const { general, danger } = rowActionsOf(actionsFor(target, user))
         return [
             detail,
             ...general.map((action) => ({ label: ROW_ACTION_LABEL[action], onSelect: () => select(action, row) })),
@@ -80,7 +83,7 @@ export function useOrderRowActions({ view, user, branchLabelOf }: Options): {
         <OrderActionDialogs
             dialog={dialog}
             order={target}
-            branchLabel={branchLabelOf(target)}
+            branchLabel={branchOf(target).label}
             hasShortage={false}
             rejectKey={rejectKey}
             pending={pending}

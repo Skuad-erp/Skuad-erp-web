@@ -3,7 +3,6 @@ import {
     SALES_ORDER_DEFAULT_DAYS,
     SALES_ORDER_MAX_DAYS,
     SALES_ORDER_REJECT_REASONS,
-    SALES_ORDER_SORT_FIELDS,
     SALES_ORDER_STATUSES,
     type CreateSalesOrderResult,
     type SalesOrderActionResult,
@@ -74,22 +73,24 @@ const actionResult = (order: MockSalesOrder) => ok<SalesOrderActionResult>({ soN
 const isDelayed = (order: MockSalesOrder, today: string) =>
     OPEN_STATUSES.includes(order.status) && order.desiredArrivalDate !== null && order.desiredArrivalDate < today
 
+// 목록 줄 — 서버 SalesOrderListItemResponse 모양. 지점, 요청자, 금액은 백엔드 main에 아직 없는 '확인 대기' 칸이지만
+// 목은 계속 채움(화면을 그대로 보며 개발하고, 실제 서버에서 빠지면 "—"인지는 그때 확인 — handoff 7장 신다솔 ⑫)
 function toRow(order: MockSalesOrder): SalesOrderRow {
     const requester = db.users.find((u) => u.employeeNumber === order.requestedBy)
     const units = new Set(order.lines.map((l) => l.unit))
     const single = units.size === 1
     return {
         soNumber: order.soNumber,
+        requestedDate: order.requestedAt.slice(0, 10),
+        requestedDeliveryDate: order.desiredArrivalDate,
+        lineCount: order.lines.length,
+        totalQuantity: single ? order.lines.reduce((sum, l) => sum + l.quantity, 0) : null,
+        totalQuantityUnit: single ? [...units][0] : null,
         status: order.status,
         branchCode: order.toWarehouseCode,
         requesterName: requester?.name ?? order.requestedBy, // 목 시드가 깨졌을 때만 사번
         requesterRole: requester?.role ?? 'BRANCH_STAFF',
-        requesterEmployeeNumber: order.requestedBy, // 가정(handoff 7장 신다솔 ⑥) — 상세 requestedBy.employeeNumber와 같은 값
-        requestedAt: order.requestedAt.length === 10 ? `${order.requestedAt} 00:00` : order.requestedAt, // 시드는 날짜만 — 목 가정
-        desiredArrivalDate: order.desiredArrivalDate,
-        lineCount: order.lines.length,
-        totalQuantity: single ? order.lines.reduce((sum, l) => sum + l.quantity, 0) : null,
-        unit: single ? [...units][0] : null,
+        requesterEmployeeNumber: order.requestedBy, // 상세 requestedBy와 같은 값
         totalAmount: order.lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
     }
 }
@@ -139,13 +140,17 @@ function toDetail(order: MockSalesOrder): SalesOrderDetail {
 // 정렬 비교 — 값이 없는 줄(희망일 없음 · 단위가 섞인 총 수량)은 방향과 상관없이 뒤로 보내는 걸 sort 쪽에서 먼저 함.
 // 총 수량은 같은 단위끼리만 비교(공통 규칙 '총수량 정렬은 같은 단위끼리 비교') — 단위가 다르면 단위 이름 순으로 묶음(목 가정)
 function compare(a: SalesOrderRow, b: SalesOrderRow, field: SalesOrderSortField) {
-    if (field === 'totalQuantity') return a.unit!.localeCompare(b.unit!) || a.totalQuantity! - b.totalQuantity!
-    if (field === 'totalAmount') return a.totalAmount - b.totalAmount
+    if (field === 'totalQuantity') return a.totalQuantityUnit!.localeCompare(b.totalQuantityUnit!) || a.totalQuantity! - b.totalQuantity!
+    if (field === 'totalAmount') return a.totalAmount! - b.totalAmount! // 목 줄은 늘 채움
     return String(a[field]).localeCompare(String(b[field]))
 }
 
 const missing = (row: SalesOrderRow, field: SalesOrderSortField) =>
-    (field === 'desiredArrivalDate' && row.desiredArrivalDate === null) || (field === 'totalQuantity' && row.totalQuantity === null)
+    (field === 'requestedDeliveryDate' && row.requestedDeliveryDate === null) || (field === 'totalQuantity' && row.totalQuantity === null)
+
+// 목록마다 받는 정렬 값 — 서버(SalesOrderService)와 같게, 다른 값이면 400(화면이 목록 설정에서 잘못 고르면 목에서도 드러나게)
+const HQ_SORTS: readonly SalesOrderSortField[] = ['requestedDate', 'totalQuantity', 'totalAmount']
+const BRANCH_SORTS: readonly SalesOrderSortField[] = ['requestedDate', 'requestedDeliveryDate']
 
 export const salesOrdersHandlers = [
     // SO-API-03 위쪽 숫자 — 권한 범위의 요청일 최근 90일(오늘 포함 — 목 가정), 검색 · 필터 무관(D-09 · AC-13).
@@ -166,8 +171,8 @@ export const salesOrdersHandlers = [
         } satisfies SalesOrderSummary)
     }),
 
-    // SO-API-02 발주 목록 — 검색 · 상태(여러 개) · 지점(본사만) · 기간 · 지연 필터, 서버 정렬, 페이지.
-    // 파라미터 이름 · 오류 코드는 Sales 상세 명세 대기 — 가정(handoff 7장 신다솔)
+    // SO-API-02 발주 목록 — 검색, 상태(여러 개), 지점(본사만), 기간, 지연 필터, 서버 정렬, 페이지.
+    // 파라미터 이름과 400 details 키는 서버(SalesOrderController, 12/11 main). 지연은 서버에 아직 없는 '확인 대기'(신다솔 ⑭)라 목만 거름
     http.get(SALES_ORDERS, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -176,37 +181,33 @@ export const salesOrdersHandlers = [
 
         const page = Number(q.get('page') ?? '1')
         const size = q.get('size') ?? '20'
-        const sort = (q.get('sort') ?? 'requestedAt') as SalesOrderSortField // 기본 요청일 최신순(FR-SO-03 · 04)
+        const sort = (q.get('sort') ?? 'requestedDate') as SalesOrderSortField // 기본 요청일 최신순(FR-SO-03, 04)
         const direction = q.get('direction') ?? 'desc'
         const keyword = q.get('keyword')?.trim().toLowerCase() ?? ''
         const statuses = q.getAll('statuses')
-        const branchCode = q.get('branchCode')
-        // 기간 — 둘 다 없으면 최근 90일(오늘 포함), 하나만 오면 빠진 쪽을 그 기준으로 채움(목 가정)
-        const to = q.get('requestedTo') ?? today
-        const from = q.get('requestedFrom') ?? addDays(to, -(SALES_ORDER_DEFAULT_DAYS - 1))
+        // 지점 사용자는 서버가 이 값을 무시하고 자기 지점으로 거름(서버 main — 다른 지점을 지정해도 오류 없이 자기 지점만)
+        const warehouseCode = user.tenancyType === 'HQ' ? q.get('warehouseCode') : null
+        // 기간 — 둘 다 없으면 최근 90일(오늘 포함), 하나만 오면 빠진 쪽을 그 기준으로 채움(서버와 같음)
+        const to = q.get('endDate') ?? today
+        const from = q.get('startDate') ?? addDays(to, -(SALES_ORDER_DEFAULT_DAYS - 1))
         const delayed = q.get('delayed') === 'true'
 
         // 잘못된 값은 400(재고 목록과 같게). 화면은 걸러 보내 보통은 오지 않음
         const details: Record<string, string> = {}
+        const allowedSorts = user.tenancyType === 'HQ' ? HQ_SORTS : BRANCH_SORTS
         if (!Number.isInteger(page) || page < 1) details.page = '1 이상이어야 합니다.'
         if (!PAGE_SIZES.includes(size)) details.size = '10, 20, 50 중 하나여야 합니다.'
-        if (!(SALES_ORDER_SORT_FIELDS as readonly string[]).includes(sort)) details.sort = '정렬할 수 없는 항목입니다.'
+        if (!allowedSorts.includes(sort)) details.sort = '이 목록에서 사용할 수 없는 정렬 기준입니다.'
         if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc 또는 desc여야 합니다.'
         if (keyword.length > 50) details.keyword = '50자 이하로 입력해 주세요.'
         if (!statuses.every((s) => (SALES_ORDER_STATUSES as readonly string[]).includes(s))) details.statuses = '알 수 없는 상태입니다.'
-        if (!isDate(from)) details.requestedFrom = '날짜 형식이 올바르지 않습니다.'
-        if (!isDate(to)) details.requestedTo = '날짜 형식이 올바르지 않습니다.'
-        else if (isDate(from) && from > to) details.requestedFrom = '시작일은 종료일보다 늦을 수 없습니다.'
+        if (!isDate(from)) details.startDate = '날짜 형식이 올바르지 않습니다.'
+        if (!isDate(to)) details.endDate = '날짜 형식이 올바르지 않습니다.'
+        else if (isDate(from) && from > to) details.startDate = '시작일은 종료일보다 늦을 수 없습니다.'
         else if (isDate(from) && to > addDays(from, SALES_ORDER_MAX_DAYS - 1)) {
-            details.requestedFrom = `기간은 ${SALES_ORDER_MAX_DAYS}일 이내로 선택해 주세요.`
+            details.startDate = `기간은 ${SALES_ORDER_MAX_DAYS}일 이내로 선택해 주세요.`
         }
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
-
-        // 지점 사용자는 조건으로 다른 지점을 볼 수 없음 — 다른 지점을 직접 지정하면 404(12/9 API 명세, 있는지 숨김).
-        // 화면은 지점 사용자에게 지점 조건을 보내지 않음. 오류 코드는 재고 목록의 창고 조건과 같게(Sales 상세 명세 대기 — 가정)
-        if (branchCode && user.tenancyType === 'BRANCH' && branchCode !== user.tenancyCode) {
-            return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
-        }
 
         const wanted = statuses.length > 0 ? statuses : DEFAULT_STATUSES
         const branchName = (code: string) => db.warehouses.find((w) => w.warehouseCode === code)?.name.toLowerCase() ?? ''
@@ -214,7 +215,7 @@ export const salesOrdersHandlers = [
             const day = o.requestedAt.slice(0, 10)
             return (
                 wanted.includes(o.status) &&
-                (!branchCode || o.toWarehouseCode === branchCode) &&
+                (!warehouseCode || o.toWarehouseCode === warehouseCode) &&
                 day >= from &&
                 day <= to &&
                 (!delayed || isDelayed(o, today)) &&

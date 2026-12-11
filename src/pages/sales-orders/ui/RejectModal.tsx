@@ -18,7 +18,7 @@ import { failureOf } from '../model/useRunOrderAction'
 type RejectModalProps = {
     open: boolean
     order: OrderSummary // 상세 또는 목록 줄(행 메뉴에서 열 때, #62) — 번호, 품목 수, 총 금액만 씀
-    branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
+    branchLabel: string | undefined // 요청 지점 이름(소속 목록을 못 받으면 코드, 목록 줄에 지점이 없으면 undefined)
     hasShortage: boolean // 부족 품목이 있으면 '재고 부족'을 먼저 골라 둠 — 이 컴포넌트를 만들 때(여는 순간) 값. 목록은 가용 재고를 몰라 false
     onClose: () => void
     onUnknownOutcome: () => void // 응답 없음, 503 — 연 화면이 처리 결과 확인(CM-08)을 시작

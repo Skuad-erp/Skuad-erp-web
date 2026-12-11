@@ -1,7 +1,9 @@
 // 지점 발주(SO, Sales): 제출(SO-API-01, SO-05), 목록(SO-API-02), 위쪽 숫자(SO-API-03, SO-01/SO-04), 상세(SO-API-04, SO-02),
 // 승인/거절/취소(SO-API-05, 06, 09, SO-02), 출고(SO-API-07, SO-03). 도착은 그 화면을 만들 때 여기에 더함.
-// Sales 상세 API 명세가 아직 없어 요청 · 응답 · 파라미터 이름은 백엔드 요구사항(FR-SO-01~04 · D-09)의 항목에 이름만 붙인 가정
-// (handoff 7장 신다솔). 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
+// 목록, 숫자, 상세의 이름과 모양은 Sales 레포 main의 DTO에 맞춤(12/11 대조, #73). 웹 이름을 따로 두지 않고 서버 이름을 그대로 씀
+// (재고 정렬 #39와 같은 방식): Network 탭 응답과 화면 코드가 같은 이름이고, 400 details 키를 그대로 씀.
+// 백엔드에 아직 없는 칸은 '확인 대기' 선택 칸으로 남김(handoff 7장 신다솔 ⑫~⑯). 목은 채우고, 실제 서버에서 없으면 화면은 "—".
+// 처리 요청(제출, 승인, 거절, 취소, 출고)은 서버에 POST가 아직 없어 백엔드 요구사항(FR-SO-01~11)에 이름만 붙인 가정
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
@@ -13,32 +15,32 @@ import { stockKeys } from './inventory'
 export const SALES_ORDER_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED'] as const
 export type SalesOrderStatus = (typeof SALES_ORDER_STATUSES)[number]
 
-// 서버 정렬 항목 — 요청일 · 도착 희망일(지점, FR-SO-04) · 총 수량 · 금액(본사, FR-SO-03). 기본은 요청일 최신순.
-// 상세 명세 대기 — 가정: 값 이름(주소 sort 값 = 서버 sort 값, 변환표 없음 — 재고 목록과 같은 방식)
-export const SALES_ORDER_SORT_FIELDS = ['requestedAt', 'desiredArrivalDate', 'totalQuantity', 'totalAmount'] as const
+// 서버 정렬 항목(주소 sort 값 = 서버 sort 값). 서버는 목록마다 받는 값이 달라 다른 값이면 400:
+// 본사 requestedDate, totalQuantity, totalAmount(FR-SO-03), 지점 requestedDate, requestedDeliveryDate(FR-SO-04). 기본은 요청일 최신순
+export const SALES_ORDER_SORT_FIELDS = ['requestedDate', 'requestedDeliveryDate', 'totalQuantity', 'totalAmount'] as const
 export type SalesOrderSortField = (typeof SALES_ORDER_SORT_FIELDS)[number]
 
 // 기간 — 기본 요청일 최근 90일, 최대 365일(FR-SO-03 · 04 · D-09). 화면 날짜 칸의 처음 값 · 고를 수 있는 범위에 씀
 export const SALES_ORDER_DEFAULT_DAYS = 90
 export const SALES_ORDER_MAX_DAYS = 365
 
-// 목록 한 줄. 상세 명세 대기 — 가정: 필드 이름 · 모양
+// 목록 한 줄(서버 SalesOrderListItemResponse)
 export type SalesOrderRow = {
     soNumber: string
-    status: SalesOrderStatus
-    branchCode: string // 요청 지점 = 수령 지점 창고 코드(= 지점 소속 코드). 이름은 소속 목록(useTenancyName)으로 바꿔 표시
-    requesterName: string // 요청자 이름 · 역할 — SO-01 '요청자' 열(Figma "한미영 · 지점 직원")
-    requesterRole: Role
-    // 작성자 사번 — 화면에 보이지 않고 SO-04 행 메뉴에서 지점 직원의 취소 권한(본인 작성 건, FR-SO-11)만 판단(상세와 같은 actionsFor).
-    // 상세 명세 대기 — 가정(handoff 7장 신다솔 ⑥, 12/10 #62 A안)
-    requesterEmployeeNumber: string
-    requestedAt: string // 요청 일시 'yyyy-MM-dd HH:mm'(서울) — 표는 날짜만
-    desiredArrivalDate: string | null // 도착 희망일 yyyy-MM-dd(자동 발주는 서버가 정함 — FR-SO-15)
+    requestedDate: string // 요청일 yyyy-MM-dd
+    requestedDeliveryDate: string | null // 도착 희망일 yyyy-MM-dd(자동 발주는 서버가 정함, FR-SO-15). 시드 주문은 없음
     lineCount: number // 품목 수
-    // 총 수량 — 품목 단위가 하나면 합계와 그 단위, 섞이면 둘 다 null(화면 "—", 공통 규칙 '총 수량 표기')
+    // 총 수량: 품목 단위가 하나면 합계와 그 단위, 섞이면 둘 다 null(화면 "—", 공통 규칙 '총 수량 표기')
     totalQuantity: number | null
-    unit: string | null
-    totalAmount: number // 총 금액(원) — 요청 때 단가 × 수량의 합(거래 시점 단가 — FR-SO-02 · COM-03)
+    totalQuantityUnit: string | null
+    status: SalesOrderStatus
+    // 아래는 확인 대기(신다솔 ⑫): 백엔드 main 목록 줄에 없음. 목은 채우고, 없으면 화면은 "—"(행 메뉴는 아래 actionsFor 주석)
+    branchCode?: string // 요청 지점 = 수령 지점 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
+    requesterName?: string // 요청자 이름과 역할: SO-01 '요청자' 열(Figma 353:3505)
+    requesterRole?: Role
+    // 작성자 사번: 화면에 보이지 않고 SO-04 행 메뉴에서 지점 직원의 취소 권한(본인 작성 건, FR-SO-11)만 판단(상세와 같은 actionsFor)
+    requesterEmployeeNumber?: string
+    totalAmount?: number // 총 금액(원): 요청 때 단가 x 수량의 합(거래 시점 단가, FR-SO-02, COM-03). 서버 정렬 값에는 있음
 }
 
 // 위쪽 숫자 — 들어올 때 한 번, 권한 범위(지점은 자기 지점)의 요청일 최근 90일 기준. 검색 · 필터와 상관없음(D-09 · AC-13).
@@ -51,19 +53,20 @@ export type SalesOrderSummary = {
     delayedCount: number // 지연 — 도착 희망일이 오늘(서울)보다 앞선 REQUESTED · APPROVED · SHIPPED
 }
 
-// 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 상태는 같은 이름 되풀이(http.ts paramsSerializer).
-// 화면 조건 그대로 요청 파라미터. 상세 명세 대기 — 가정: 파라미터 이름(handoff 7장 신다솔)
+// 빈 값은 '전체'라 보내지 않음(axios가 undefined를 뺌). 상태는 같은 이름 되풀이(http.ts paramsSerializer).
+// 화면 조건 그대로 요청 파라미터(이름은 서버 SalesOrderController)
 export type SalesOrderListParams = {
     page: number
     size: number
     sort: SalesOrderSortField
     direction: SortDirection
-    keyword?: string // 요청번호 · 부품(이름 · SKU) · 지점(본사만) 검색
-    statuses?: SalesOrderStatus[] // 안 보내면 서버 기본(거절 · 취소 제외)
-    branchCode?: string // 본사만 — 지점 사용자는 서버가 자기 지점으로 거름(조건으로 넓히지 못함, FR-SO-04)
-    requestedFrom?: string // 요청일 yyyy-MM-dd — 둘 다 안 보내면 서버 기본(최근 90일)
-    requestedTo?: string
-    delayed?: true // 지연 숫자 상자를 눌렀을 때만
+    keyword?: string // 요청번호, 부품(이름, SKU), 지점(본사만) 검색
+    statuses?: SalesOrderStatus[] // 안 보내면 서버 기본(거절, 취소 제외)
+    warehouseCode?: string // 요청 지점 창고 코드, 본사만. 지점 사용자는 서버가 이 값을 무시하고 자기 지점으로 거름(FR-SO-04)
+    startDate?: string // 요청일 yyyy-MM-dd. 둘 다 안 보내면 서버 기본(최근 90일)
+    endDate?: string
+    // 지연 숫자 상자를 눌렀을 때만. 확인 대기(신다솔 ⑭): 백엔드 main에 없어 실제 서버는 모르는 파라미터로 무시함(목만 거름)
+    delayed?: true
 }
 
 export type SalesOrderUrgency = 'NORMAL' | 'URGENT' // 주문 한 건에 하나, 기본 NORMAL(FR-SO-02 · AC-15)

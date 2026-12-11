@@ -25,7 +25,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const user = useAuthStore((s) => s.user)
     const list = useListParams(BRANCH_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
-    const period = periodOf(list.params.requestedFrom, list.params.requestedTo)
+    const period = periodOf(list.params.startDate, list.params.endDate)
     const { page, size, sort, direction, keyword } = list.params
     const orders = useSalesOrders({ page, size, sort, direction, keyword, statuses, ...period.query })
     const summary = useSalesOrderSummary()
@@ -40,7 +40,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     // 목록 표 공통 6). 눌린 모양은 '목록이 정확히 그 상자 조건'일 때만(다른 조건이 섞이면 풀린 모양 → 누르면 그 조건만 다시) —
     // 눌린 상자 = 목록 건수가 상자 숫자와 같음(PR #54 리뷰). 눌린 상자를 다시 누르면 '전체 요청'과 같은 기본 조건으로(PR #53 리뷰).
     // 정렬은 건수와 상관없어 보지 않음
-    const noOtherFilters = !keyword && !period.query.requestedFrom && !period.query.requestedTo
+    const noOtherFilters = !keyword && !period.query.startDate && !period.query.endDate
     const only = (status: SalesOrderStatus) => noOtherFilters && statuses?.length === 1 && statuses[0] === status
     const toggleStatus = (status: SalesOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
@@ -55,7 +55,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
             refetch: orders.refetch,
         },
         user,
-        branchLabelOf: () => branchLabel, // 자기 지점 주문만 옴
+        branchOf: () => ({ code: branchCode, label: branchLabel }), // 서버가 자기 지점 주문만 줌(줄에 지점이 없어도 앎)
     })
     // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
     const columns = makeColumns(rowActions.menuItems)
@@ -153,7 +153,9 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
 
 // 7열(Figma 353:3474 — 요청번호 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 상태 · ⋮). 정렬은 요청일 · 도착 희망일만.
 // 너비는 도착 희망일만 비워 남은 폭을 갖게 함(DataTable table-fixed)
-function makeColumns(menuItems: (row: SalesOrderRow) => RowMenuItem[]): readonly Column<SalesOrderRow, 'requestedAt' | 'desiredArrivalDate'>[] {
+function makeColumns(
+    menuItems: (row: SalesOrderRow) => RowMenuItem[],
+): readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] {
     return [
         {
             key: 'soNumber',
@@ -162,13 +164,12 @@ function makeColumns(menuItems: (row: SalesOrderRow) => RowMenuItem[]): readonly
             className: 'w-64',
             render: (row) => <SoNumberLink row={row} />,
         },
-        // 표는 날짜만(Figma) — 응답은 'yyyy-MM-dd HH:mm'
-        { key: 'requestedAt', header: '요청일', sortField: 'requestedAt', tone: 'muted', className: 'w-48', render: (row) => row.requestedAt.slice(0, 10) },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', className: 'w-48', render: (row) => row.requestedDate },
         {
-            key: 'desiredArrivalDate',
+            key: 'requestedDeliveryDate',
             header: '도착 희망일',
-            sortField: 'desiredArrivalDate',
-            render: (row) => row.desiredArrivalDate ?? '—',
+            sortField: 'requestedDeliveryDate',
+            render: (row) => row.requestedDeliveryDate ?? '—',
         },
         { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-24', render: (row) => formatNumber(row.lineCount) },
         {
