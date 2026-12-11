@@ -1,0 +1,91 @@
+name: CI
+
+# 팀 서비스(Gateway, Item)의 ci.yaml과 같은 흐름(#83)
+# - main으로 가는 PR: 린트, 타입 검사와 빌드 + 이미지가 만들어지는지만 확인(GHCR에 올리지 않음)
+# - main push(머지): 검사가 성공하면 커밋 SHA 태그로 GHCR에 웹 이미지 발행
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# 기본 권한은 코드 읽기만
+permissions:
+  contents: read
+
+# 같은 PR에 새 커밋이 오면 이전 실행을 취소하고, main push는 하나씩 모두 실행
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: 린트와 빌드
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 코드 가져오기
+        uses: actions/checkout@v6
+
+      # Dockerfile 빌드 단계와 같은 Node 22. package-lock.json 기준으로 npm 내려받기 캐시
+      - name: Node 22와 npm 캐시 설정
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 린트
+        run: npm run lint
+
+      # tsc -b(타입 검사) + vite build. 웹은 아직 자동 테스트가 없어 이 둘이 검사
+      - name: 타입 검사와 빌드
+        run: npm run build
+
+  build-image:
+    name: PR 이미지 빌드 검증
+    needs: build-and-test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 코드 가져오기
+        uses: actions/checkout@v6
+
+      # PR에서는 이미지가 만들어지는지만 확인하고 GHCR에 올리지 않음
+      - name: Docker 이미지 빌드
+        run: docker build -t ghcr.io/skuad-erp/web:${{ github.sha }} .
+
+  publish-image:
+    name: GHCR 이미지 발행
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # 이미지 업로드에 필요한 패키지 쓰기 권한은 이 작업에만 줌
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # 이미지 이름 web은 Infra Compose와 맞출 이름(문채이님 확인 대기, 바뀌면 이 줄과 build-image의 이름만 고침)
+      IMAGE: ghcr.io/skuad-erp/web:${{ github.sha }}
+    steps:
+      - name: 저장소 코드 가져오기
+        uses: actions/checkout@v6
+
+      # source 라벨로 GHCR 패키지를 이 레포와 연결(레포 권한을 그대로 따름)
+      # VITE_API_BASE_URL은 넘기지 않음: 빈 값(같은 출처 /api)이 기본이라서(Dockerfile 주석)
+      - name: Docker 이미지 빌드
+        run: >-
+          docker build
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          -t "$IMAGE" .
+
+      # 토큰은 표준 입력으로만 넘김(명령줄 인자나 로그에 남지 않게)
+      - name: GHCR 로그인
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+
+      - name: 커밋별 Docker 이미지 업로드
+        run: docker push "$IMAGE"
