@@ -47,7 +47,6 @@ export function PurchaseOrderListPage() {
     const list = useListParams(PURCHASE_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, PURCHASE_ORDER_PERIOD)
-    const delayed = list.params.delayed === 'true'
     const { page, size, sort, direction, keyword } = list.params
 
     // 공급사 필터 후보: 활성 공급사 선택지(명세 PO-01, HQ_STAFF는 공급사 관리 목록 권한이 없어 이것을 씀).
@@ -61,6 +60,13 @@ export function PurchaseOrderListPage() {
     }, [vendors.data, urlVendorCode])
     const vendorCode =
         vendors.data && urlVendorCode && !vendors.data.some((v) => v.vendorCode === urlVendorCode) ? undefined : urlVendorCode
+
+    // 숫자 상자의 눌린 모양: 목록이 정확히 그 상자 조건일 때만(검색어, 공급사, 기간이 없음, 아래 숫자 상자 주석)
+    const noOtherFilters = !keyword && !vendorCode && !period.query.startDate && !period.query.endDate
+    // 지연 조건은 필터 줄에 칸이 없어 지연 상자의 눌린 모양으로만 보임. 그래서 상자가 눌린 모양일 때(확정만, 다른 조건 없음)만 보냄:
+    // 상자를 누른 뒤 상태, 공급사, 검색어, 기간을 바꾸면 상자는 풀리는데 보이지 않는 조건으로 목록만 걸러지지 않게
+    // (위 공급사 코드와 같은 규칙, PR #82 리뷰). 주소의 delayed는 그대로 둠: 다시 확정만 남기고 조건을 지우면 상자가 눌린 모양으로 돌아옴
+    const delayed = list.params.delayed === 'true' && noOtherFilters && statuses?.length === 1 && statuses[0] === 'CONFIRMED'
 
     const orders = usePurchaseOrders({
         page,
@@ -83,14 +89,12 @@ export function PurchaseOrderListPage() {
     // 숫자 상자: 누르면 목록을 그 조건'만'으로(검색어, 공급사, 기간도 지움. 상자 숫자는 최근 기간 전체라서, SO-01과 같은 기준).
     // 눌린 모양은 목록이 정확히 그 상자 조건일 때만, 눌린 상자를 다시 누르면 기본 조건으로.
     // 지연은 상태가 아니라 따로 켜는 조건이라 확정 상태와 예정일 오름차순을 같이 넣음(설계 5장 ③): 실제 서버는 delayed를 몰라
-    // 확정 전체를 주지만 지연 주문이 위로 옴. 그래서 끌 때는 정렬도 기본으로
-    const noOtherFilters = !keyword && !vendorCode && !period.query.startDate && !period.query.endDate
+    // 확정 전체를 주지만 지연 주문이 위로 옴. 그래서 끌 때는 정렬도 기본으로. 지연 상자의 눌린 모양은 보내는 delayed와 같음(위 주석)
     const only = (status: PurchaseOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
-    const onlyDelayed = noOtherFilters && delayed && statuses?.length === 1 && statuses[0] === 'CONFIRMED'
     const toggleStatus = (status: PurchaseOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const toggleDelayed = () =>
-        onlyDelayed
+        delayed
             ? list.resetFilters({ sort: true })
             : list.resetFilters({ filters: { delayed: 'true', statuses: ['CONFIRMED'] }, sort: DELAYED_SORT })
     const kpi = summary.data
@@ -143,7 +147,7 @@ export function PurchaseOrderListPage() {
                     isError={summary.isError}
                     onRetry={refresh}
                     onClick={toggleDelayed}
-                    selected={onlyDelayed}
+                    selected={delayed}
                     valueTone={kpi && kpi.delayedCount > 0 ? 'danger' : undefined}
                 />
             </div>
