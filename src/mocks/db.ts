@@ -1,6 +1,7 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션만 localStorage(아래 이유)
 import type { MovementType, SalesOrderDifferenceReason, SalesOrderRejectReason, Tenancy } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
+import { env } from '@/shared/config'
 import { HQ, type Role } from '@/shared/lib'
 import { seed } from './seed'
 
@@ -302,6 +303,39 @@ export const sessions = {
 export function currentUser(request: Request) {
     const accessToken = request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''
     const sid = sessions.sidOfAccess(accessToken)
-    const employeeNumber = sid ? readSessions()[sid].employeeNumber : null
+    if (!sid) return userOfRealAccess(accessToken)
+    const { employeeNumber } = readSessions()[sid]
     return db.users.find((u) => u.employeeNumber === employeeNumber) ?? null
+}
+
+// 로그인만 실제 서버로 돌렸을 때(VITE_MOCK_OFF에 auth) 아직 목인 도메인이 실제 Access 토큰을 알아보게 한다.
+// 사용자 JWT의 sub가 사번(User/Auth 상세 명세 IN-01 로그인 세션 확인)이라, 같은 사번의 목 사용자로 본다.
+// 서명과 세션은 검사하지 않음: 목은 개발 모드에서만 켜지고 운영 번들에는 들어가지 않으며, 진짜 검증은 실제 Gateway가 함.
+// 만료(exp)는 Gateway처럼 401로 돌려 실제 서버 재발급이 돌게 한다. 토큰은 어디에도 찍지 않음
+const warnedEmployeeNumbers = new Set<string>() // 목 사용자에 없다고 이미 알린 사번
+
+function userOfRealAccess(accessToken: string): MockUser | null {
+    if (!env.mockOff.includes('auth')) return null // 목 로그인이면 목 토큰만 믿음
+    const payload = accessToken.split('.')[1]
+    if (!payload) return null
+    let claims: { sub?: unknown; exp?: unknown }
+    try {
+        // JWT 본문은 base64url(- _, 끝 = 없음)이라 base64로 바꿔 읽음
+        claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    } catch {
+        return null // JWT 모양이 아님
+    }
+    if (typeof claims.sub !== 'string') return null
+    if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) return null
+    const employeeNumber = claims.sub
+    const user = db.users.find((u) => u.employeeNumber === employeeNumber) ?? null
+    if (!user && !warnedEmployeeNumbers.has(employeeNumber)) {
+        // 실제 서버 계정이 목 시드에 없으면 목 API가 모두 401이라 원인을 알기 어려움 → 사번만 한 번 알림(토큰은 안 찍음)
+        warnedEmployeeNumbers.add(employeeNumber)
+        console.warn(
+            `목 서버: 실제 로그인 사번 ${employeeNumber}이(가) 목 사용자에 없어 목 API가 401을 줍니다. ` +
+                '그 도메인도 VITE_MOCK_OFF에 넣거나, 목 시드에 같은 사번을 추가해 주세요.',
+        )
+    }
+    return user
 }
