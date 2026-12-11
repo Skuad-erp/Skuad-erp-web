@@ -46,11 +46,17 @@ export function personCell(employeeNumber: string | null, name: string | undefin
 export const fromWarehouseLabel = (order: Pick<SalesOrderDetail, 'fromWarehouseCode' | 'fromWarehouseName'>) =>
     order.fromWarehouseName ?? order.fromWarehouseCode
 
-// 단위별 합계 — 'EA 30' · 단위가 섞이면 'EA 30 · L 10'(공통 규칙 '총 수량 표기': 다른 단위를 더하지 않음). 처음 나온 단위 순서
-export function quantityByUnit(lines: readonly SalesOrderLine[], pick: (line: SalesOrderLine) => number) {
+// 단위별 합계 — 'EA 30'. 단위가 섞이면 단위마다 따로 적어 이어 붙임(공통 규칙 '총 수량 표기': 다른 단위를 더하지 않음, 기본 나눔표는 가운뎃점). 처음 나온 단위 순서.
+// 나눔표와 숫자 표기는 바꿀 수 있음 — SO-06 확인 모달은 괄호 안이라 쉼표, 차이는 부호를 붙여 'EA −2'(SO-06 설계 결정 ⑥)
+export function quantityByUnit(
+    lines: readonly SalesOrderLine[],
+    pick: (line: SalesOrderLine) => number,
+    separator = ' · ',
+    format: (value: number) => string = formatNumber,
+) {
     const totals = new Map<string, number>()
     for (const line of lines) totals.set(line.unit, (totals.get(line.unit) ?? 0) + pick(line))
-    return [...totals].map(([unit, total]) => `${unit} ${formatNumber(total)}`).join(' · ')
+    return [...totals].map(([unit, total]) => `${unit} ${format(total)}`).join(separator)
 }
 
 // 도착 차이 — 도착 수량 − 출고 수량(출고 수량 = 요청 수량 전량). 도착 전이면 null.

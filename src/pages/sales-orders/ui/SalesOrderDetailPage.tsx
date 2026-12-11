@@ -125,8 +125,9 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
                         출고 처리
                     </Button>
                 )}
+                {/* state: 도착 확인 성공 뒤 SO-06이 뒤로 돌아오게(출고 처리와 같음) */}
                 {actions?.arrive && (
-                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/arrive`)}>
+                    <Button locked={locked} onClick={() => navigate(`/sales-orders/${soNumber}/arrive`, { state: { from: 'detail' } })}>
                         도착 확인
                     </Button>
                 )}

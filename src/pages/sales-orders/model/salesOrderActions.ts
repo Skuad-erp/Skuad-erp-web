@@ -50,43 +50,59 @@ export function actionsFor(target: ActionTarget, user: Pick<AuthUser, 'role' | '
     }
 }
 
-// 상세 모달에서 보내는 처리 요청(승인, 거절, 취소, SO-02)과 SO-03 화면이 보내는 출고. 처리 결과 확인(CM-08)과 토스트가 같이 씀.
-// 도착(SO-06)은 그 화면을 만들 때 OrderAction에 더함
+// 상세 모달에서 보내는 처리 요청(승인, 거절, 취소, SO-02)과 화면이 따로 있는 처리(출고 SO-03, 도착 SO-06).
+// 처리 결과 확인(CM-08)과 토스트가 같이 씀. 아래 표는 Record라 처리를 더하면 칸을 빠뜨렸을 때 타입 검사가 알려 줌
 export type DetailAction = 'approve' | 'reject' | 'cancel'
-export type OrderAction = DetailAction | 'ship'
-export const ACTION_LABEL: Record<OrderAction, string> = { approve: '승인', reject: '거절', cancel: '취소', ship: '출고' }
+export type OrderAction = DetailAction | 'ship' | 'arrive'
+// 이름은 띠 제목과 문장('{이름}했지만', '{이름} 요청의')과 성공 토스트에 들어감 — 뒤에 조사를 바로 붙이지 않는 자리만 씀(SO-06 설계 결정 ⑩)
+export const ACTION_LABEL: Record<OrderAction, string> = {
+    approve: '승인',
+    reject: '거절',
+    cancel: '취소',
+    ship: '출고',
+    arrive: '도착 확인',
+}
 
-// 처리 전 상태 — 서버가 이 상태에서만 받음(FR-SO-06, 07, 09, 11)
+// 처리 전 상태 — 서버가 이 상태에서만 받음(FR-SO-06, 07, 09, 10, 11)
 export const ACTION_FROM_STATUS: Record<OrderAction, SalesOrderStatus> = {
     approve: 'REQUESTED',
     reject: 'REQUESTED',
     cancel: 'APPROVED',
     ship: 'APPROVED',
+    arrive: 'SHIPPED',
 }
 
 // 처리가 반영됐다고 보는 상태 — 결과 확인(CM-08)이 다시 받은 상태가 이 중 하나면 완료. 출고는 확인을 못 한 사이 지점이 도착 확인까지
 // 했을 수 있어(SO-06이 곧이어 하는 정상 흐름) 도착완료도 넣음. 그러지 않으면 '되지 않았습니다'로 잘못 끝남(SO-03 설계 3-6, #68).
 // 승인도 같은 이유로 승인 뒤에만 갈 수 있는 상태(출고됨, 도착완료, 지점 취소 — 취소는 승인됨에서만, FR-SO-11, AC-16)를 넣음(PR #70 리뷰).
-// 첫 값은 띠 문구의 '아직 ○○이 아닙니다'에 쓰여 처리 바로 뒤 상태를 맨 앞에 둠
+// 처리 바로 뒤 상태를 맨 앞에 둠(읽기 쉽게. 띠 문구는 이 값을 쓰지 않음 — SO-06 설계 결정 ⑩)
 export const ACTION_DONE_STATUSES: Record<OrderAction, readonly SalesOrderStatus[]> = {
     approve: ['APPROVED', 'SHIPPED', 'RECEIVED', 'CANCELED'],
     reject: ['REJECTED'],
     cancel: ['CANCELED'],
     ship: ['SHIPPED', 'RECEIVED'],
+    arrive: ['RECEIVED'], // 도착완료 뒤로 가는 상태가 없음(D-07)
 }
 
-// 재고를 바꾸는 처리 — 결과 확인으로 반영을 알게 되면 재고 화면도 다시 받음. 출고는 본사 재고를 뺌(FR-SO-09), 도착은 SO-06에서 더함
-export const changesStock = (action: OrderAction) => action === 'ship'
+// 재고를 바꾸는 처리 — 결과 확인으로 반영을 알게 되면 재고 화면도 다시 받음. 출고는 본사 재고를 빼고(FR-SO-09),
+// 도착은 받은 수량만 지점 재고에 더함(FR-SO-10, FR-IF-02)
+export const changesStock = (action: OrderAction) => action === 'ship' || action === 'arrive'
 
 // 성공 토스트(명세에 문구가 없어 웹이 정함, 12/9 SO-02 설계 결정 4). 확인 모달로 성공했을 때와 CM-08로 확인했을 때 같은 문구
 export const actionDoneMessage = (action: OrderAction, soNumber: string) => `${soNumber} 발주 요청을 ${ACTION_LABEL[action]}했습니다.`
 
-// 결과 확인에서 반영되지 않은 것으로 보일 때. 출고는 Sales가 아직 확인 중일 수 있어(FR-IF-04, COM-05) '되지 않았습니다'로 단정하지
-// 않고, 다시 보낼 때 같은 출고일이어야 한다고 알림(명세 SO-03 '같은 출고일로만', SO-03 설계 결정 ⑥)
-export const actionNotDoneMessage = (action: OrderAction, soNumber: string) =>
-    action === 'ship'
-        ? `${soNumber} 발주 요청이 아직 출고됨으로 바뀌지 않았습니다. 상태를 확인한 뒤 같은 출고일로 다시 시도해 주세요.`
-        : `${soNumber} 발주 요청이 ${ACTION_LABEL[action]}되지 않았습니다. 지금 상태를 확인한 뒤 다시 시도해 주세요.`
+// 결과 확인에서 반영되지 않은 것으로 보일 때. 출고와 도착은 Sales가 아직 확인 중일 수 있어(FR-IF-04, COM-05) '되지 않았습니다'로
+// 단정하지 않고, 다시 보낼 때 같은 본문이어야 한다고 알림(명세 SO-03 '같은 출고일로만', SO-06 '같은 수량과 도착일로만',
+// SO-03 설계 결정 ⑥). 도착 문구를 따로 둔 이유는 하나 더: 아래 공통 문구에 넣으면 '도착 확인되지 않았습니다'로 어색해짐
+export function actionNotDoneMessage(action: OrderAction, soNumber: string) {
+    if (action === 'ship') {
+        return `${soNumber} 발주 요청이 아직 출고됨으로 바뀌지 않았습니다. 상태를 확인한 뒤 같은 출고일로 다시 시도해 주세요.`
+    }
+    if (action === 'arrive') {
+        return `${soNumber} 발주 요청이 아직 도착완료로 바뀌지 않았습니다. 상태를 확인한 뒤 같은 수량과 도착일로 다시 시도해 주세요.`
+    }
+    return `${soNumber} 발주 요청이 ${ACTION_LABEL[action]}되지 않았습니다. 지금 상태를 확인한 뒤 다시 시도해 주세요.`
+}
 
 // 행 메뉴(SO-01, SO-04) 항목 — 상세 버튼과 같은 actionsFor를 읽어 '상세' 아래에 일반 항목, 구분선, 위험 항목 순으로(화면 명세
 // 목록 표 공통 7). 본사: 요청됨 승인 / 거절, 승인됨 출고 처리. 지점: 승인됨 취소, 출고됨 도착 확인. 재요청([발주 요청 등록])은 명세의

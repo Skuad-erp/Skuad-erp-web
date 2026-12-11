@@ -1,9 +1,9 @@
 // 지점 발주(SO, Sales): 제출(SO-API-01, SO-05), 목록(SO-API-02), 위쪽 숫자(SO-API-03, SO-01/SO-04), 상세(SO-API-04, SO-02),
-// 승인/거절/취소(SO-API-05, 06, 09, SO-02), 출고(SO-API-07, SO-03). 도착은 그 화면을 만들 때 여기에 더함.
+// 승인/거절/취소(SO-API-05, 06, 09, SO-02), 출고(SO-API-07, SO-03), 도착(SO-API-08, SO-06).
 // 목록, 숫자, 상세의 이름과 모양은 Sales 레포 main의 DTO에 맞춤(12/11 대조, #73). 웹 이름을 따로 두지 않고 서버 이름을 그대로 씀
 // (재고 정렬 #39와 같은 방식): Network 탭 응답과 화면 코드가 같은 이름이고, 400 details 키를 그대로 씀.
 // 백엔드에 아직 없는 칸은 '확인 대기' 선택 칸으로 남김(handoff 7장 신다솔 ⑫~⑯). 목은 채우고, 실제 서버에서 없으면 화면은 "—".
-// 처리 요청(제출, 승인, 거절, 취소, 출고)은 서버에 POST가 아직 없어 백엔드 요구사항(FR-SO-01~11)에 이름만 붙인 가정
+// 처리 요청(제출, 승인, 거절, 취소, 출고, 도착)은 서버에 POST가 아직 없어 백엔드 요구사항(FR-SO-01~11)에 이름만 붙인 가정
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
@@ -167,7 +167,20 @@ export type ShipSalesOrderBody = {
     shippedDate: string
 }
 
-// 승인, 거절, 취소, 출고 응답 — 명세는 '200, APPROVED'처럼 바뀐 상태까지만. 화면은 이 값을 쓰지 않고 상세를 다시 받아 그림
+// 도착(SO-API-08) 본문 — 주문 단위로 한 번(FR-SO-10). 상세 명세 대기 — 가정: 이름은 상세 응답과 같게(출고 본문과 같은 방식,
+// handoff 7장 신다솔 ⑱). 모바일 도착 확인(AC-21)도 같은 API라 같은 가정을 씀. 확인자는 보내지 않음(서버가 토큰으로 receivedBy를 기록).
+// 화면 양식 칸 이름도 이것과 같아 서버 400 details 키를 그대로 칸에 붙임(줄은 lines[i].receivedQuantity, 신다솔 ⑳)
+export type ArriveSalesOrderBody = {
+    receivedDate: string // 업무일 yyyy-MM-dd, 실제 출고일부터 서울 기준 오늘까지. 전부 0이면 미수령을 확인한 날
+    // 차이가 있는 품목이 하나라도 있으면 사유 필수, 기타면 메모 필수(500자 이하). 차이가 없으면 둘 다 null(신다솔 ⑲)
+    arrivalDifferenceReasonCode: SalesOrderDifferenceReason | null
+    arrivalDifferenceNote: string | null
+    // 차이 없는 줄까지 모든 줄, 상세 줄 순서 그대로. 줄은 상세의 키 lineNo로(같은 SKU가 두 줄일 수 있는지 명세에 없어서).
+    // 도착량은 0 이상 출고량 이하의 정수, 0인 줄은 재고와 이력을 건너뜀(FR-IF-02)
+    lines: { lineNo: number; receivedQuantity: number }[]
+}
+
+// 승인, 거절, 취소, 출고, 도착 응답 — 명세는 '200, APPROVED'처럼 바뀐 상태까지만. 화면은 이 값을 쓰지 않고 상세를 다시 받아 그림
 // (버튼은 다시 불러온 상태로만 — 12/2). 상세 명세 대기 — 가정: 필드 이름
 export type SalesOrderActionResult = {
     soNumber: string
@@ -205,6 +218,8 @@ export const salesOrdersApi = {
         http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/cancel`).then((res) => res.data),
     ship: ({ soNumber, body }: { soNumber: string; body: ShipSalesOrderBody }) =>
         http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/ship`, body).then((res) => res.data),
+    arrive: ({ soNumber, body }: { soNumber: string; body: ArriveSalesOrderBody }) =>
+        http.post<SalesOrderActionResult>(`/api/sales-orders/${encodeURIComponent(soNumber)}/arrive`, body).then((res) => res.data),
 }
 
 // 발주 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 재고 목록과 같음)
@@ -308,9 +323,10 @@ export function cancelSalesOrderRefetches(queryClient: QueryClient, soNumber?: s
 // 화면을 나가거나 목록 페이지가 바뀌어도 맞음(#62 리뷰 — 그 전에는 화면이 자기 쿼리 상태에서 경계를 읽어, 나간 화면이면 틀림)
 export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: number }
 
-// 승인, 거절, 취소, 출고 공통 — 다시 보내지 않음(queryClient 기본값). 발주 키 말고 더 다시 받을 키는 alsoRefresh로 받음:
+// 승인, 거절, 취소, 출고, 도착 공통 — 다시 보내지 않음(queryClient 기본값). 발주 키 말고 더 다시 받을 키는 alsoRefresh로 받음:
 // 승인, 거절, 취소는 재고를 바꾸지 않아 없음(승인은 예약이 없어 그대로 — D-18, 취소는 출고 전이라 그대로 — AC-16),
-// 출고는 본사 재고를 빼서 재고 키 전체(IV-01 목록, 숫자, 패널 최근 이동, 단건 version — FR-SO-09, FR-MV-01, #68). 도착은 지점 가산(AC-17).
+// 출고는 본사 재고를 빼서 재고 키 전체(IV-01 목록, 숫자, 패널 최근 이동, 단건 version — FR-SO-09, FR-MV-01, #68), 도착은 지점 재고를
+// 더해서 같은 재고 키 전체(AC-17, #75). 재고 이력(IV-03)과 대시보드 키는 그 화면을 만들 때 출고와 도착에 같이 더함.
 // 더한 키도 발주 키와 똑같이 끊고(아래 끊기 이유와 같음) 무효화함
 // - 성공: 진행 중인 조회를 끊고(cancelSalesOrderRefetches, 그 시각이 refreshFrom) 발주 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림 — 그동안 확인 모달은 '처리 중…'으로 남고,
 //   닫힐 때는 바뀐 상태와 버튼이 이미 그려져 있음(낙관적 업데이트 없이 성공 토스트와 화면이 엇갈리지 않게).
@@ -351,3 +367,6 @@ export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.canc
 // 본사 전량 출고(SO-API-07) — 승인됨만, 출고 직전에 Inventory가 출고 창고 재고를 다시 봐서 한 품목이라도 모자라면 전체 거부
 // 409 STOCK_INSUFFICIENT + details.items(FR-IF-02, 승인과 같은 꼴). 출고일이 틀리면 400 VALIDATION_ERROR + details { shippedDate: 문구 }
 export const useShipSalesOrder = () => useSalesOrderAction(salesOrdersApi.ship, ({ soNumber }) => soNumber, [stockKeys.all])
+// 지점 도착 확인(SO-API-08) — 자기 지점 + 출고됨만, 주문당 한 번. 받은 수량만 지점 재고에 더함(0인 줄은 건너뜀, FR-IF-02).
+// 이미 도착완료(모바일과 동시 확정 등)나 출고됨이 아니면 409, 칸이 틀리면 400 VALIDATION_ERROR + details { 본문 키: 문구 }
+export const useArriveSalesOrder = () => useSalesOrderAction(salesOrdersApi.arrive, ({ soNumber }) => soNumber, [stockKeys.all])

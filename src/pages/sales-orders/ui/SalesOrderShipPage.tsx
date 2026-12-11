@@ -68,7 +68,9 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
     const returnToDetail = useReturnToDetail(soNumber)
     const branchName = useTenancyName(order.data?.toWarehouseCode ?? '')
-    const fixedDate = recovery.fixedShipDateOf(soNumber)
+    // 결과를 모른 출고의 날짜 — 고정 본문이 출고 것일 때만(도착 본문은 출고됨 뒤에만 생겨 이 화면에 오지 않음)
+    const fixed = recovery.fixedBodyOf(soNumber)
+    const fixedDate = fixed?.action === 'ship' ? fixed.body.shippedDate : null
 
     // 처음 값은 화면을 만들 때 한 번(고정 출고일 또는 오늘) — 자정 처리에서 '손대지 않았는지'를 이 값과 비교함
     const [defaults] = useState(() => shipFormDefaults(fixedDate))
@@ -179,14 +181,14 @@ function ShipView({ soNumber }: { soNumber: string }) {
                     const failure = failureOf(error)
                     // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보낼 때 같은 출고일로만(명세 SO-03, SO-03 설계 결정 ②)
                     if (failure === 'unknown') {
-                        recovery.fixShipDate(soNumber, body.shippedDate)
+                        recovery.fixBody(soNumber, { action: 'ship', body })
                         recovery.start(soNumber, 'ship')
                         return
                     }
                     if (failure !== 'refused') return
                     const refused = error as ApiError
                     // 서버가 그 본문을 받지 않았다고 확정한 답 — 고정 출고일을 풂(400 칸 오류, 409 재고 부족은 주문이 승인됨 그대로)
-                    if (refused.code === 'VALIDATION_ERROR' || refused.code === 'STOCK_INSUFFICIENT') recovery.releaseShipDate(soNumber)
+                    if (refused.code === 'VALIDATION_ERROR' || refused.code === 'STOCK_INSUFFICIENT') recovery.releaseBody(soNumber)
                     if (refused.code === 'VALIDATION_ERROR' && fieldErrorShown) return
                     // 재고 부족 — 다시 받은 상세로 띠를 그리고, 그것도 실패하면 서버가 준 부족 목록으로(SO-02 승인과 같음)
                     if (refused.code === 'STOCK_INSUFFICIENT') recovery.stockConflict(soNumber, shortageRowsFromDetails(refused.details, snapshot.lines))
