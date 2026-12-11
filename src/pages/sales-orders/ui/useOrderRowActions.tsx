@@ -7,14 +7,14 @@
 // 다른 안: 행 메뉴에서 상세로 보내 처리(모달 없이) — 명세가 행 메뉴에 승인, 거절, 취소를 둬서 안 고름
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
+import { RecoveryNotice, type RecoveryView } from '@/features/order-recovery'
 import type { SalesOrderRow } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import type { RowMenuItem } from '@/shared/ui'
-import { useOrderRecovery, type RecoveryView } from '../model/orderRecovery'
-import { actionsFor, ROW_ACTION_LABEL, rowActionsOf, type DetailAction, type RowAction } from '../model/salesOrderActions'
+import { useOrderRecovery } from '../model/orderRecovery'
+import { ACTION_LABEL, actionsFor, ROW_ACTION_LABEL, rowActionsOf, type DetailAction, type RowAction } from '../model/salesOrderActions'
 import { useRunOrderAction } from '../model/useRunOrderAction'
 import { OrderActionDialogs } from './OrderActionDialogs'
-import { RecoveryNotice } from './RecoveryNotice'
 
 type Options = {
     view: RecoveryView // 지금 보이는 목록 조회 — 잠금은 이 목록을 받은 시각으로 판단
@@ -73,8 +73,16 @@ export function useOrderRowActions({ view, user, branchOf }: Options): {
     // 전체가 스크롤됨(목록 표 공통 3 '표 본문만 스크롤'과 어긋남, PR #67 리뷰). 다른 안: max-h-64(띠 둘이 다 보임) — 표가 한 줄쯤 더 줄어듦
     const notices = recovery.notices.length > 0 && (
         <div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto">
-            {recovery.notices.map(({ soNumber, lock }) => (
-                <RecoveryNotice key={soNumber} lock={lock} soNumber={soNumber} retrying={view.isFetching} onRetry={() => recovery.retry(soNumber)} />
+            {recovery.notices.map(({ orderNumber, lock }) => (
+                <RecoveryNotice
+                    key={orderNumber}
+                    lock={lock}
+                    actionLabel={ACTION_LABEL[lock.action]}
+                    subject="발주"
+                    orderNumber={orderNumber}
+                    retrying={view.isFetching}
+                    onRetry={() => recovery.retry(orderNumber)}
+                />
             ))}
         </div>
     )
