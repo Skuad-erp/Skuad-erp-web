@@ -318,16 +318,19 @@ function userOfRealAccess(accessToken: string): MockUser | null {
     if (!env.mockOff.includes('auth')) return null // 목 로그인이면 목 토큰만 믿음
     const payload = accessToken.split('.')[1]
     if (!payload) return null
-    let claims: { sub?: unknown; exp?: unknown }
+    let parsed: unknown
     try {
         // JWT 본문은 base64url(- _, 끝 = 없음)이라 base64로 바꿔 읽음
-        claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+        parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
     } catch {
         return null // JWT 모양이 아님
     }
-    if (typeof claims.sub !== 'string') return null
-    if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) return null
-    const employeeNumber = claims.sub
+    // 본문이 'null'이어도 JSON으로는 읽혀서, 객체인지 먼저 봄(안 보면 .sub에서 TypeError → 401 대신 핸들러 오류, PR #72 리뷰)
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const { sub, exp } = parsed as { sub?: unknown; exp?: unknown }
+    if (typeof sub !== 'string') return null
+    if (typeof exp === 'number' && exp * 1000 <= Date.now()) return null
+    const employeeNumber = sub
     const user = db.users.find((u) => u.employeeNumber === employeeNumber) ?? null
     if (!user && !warnedEmployeeNumbers.has(employeeNumber)) {
         // 실제 서버 계정이 목 시드에 없으면 목 API가 모두 401이라 원인을 알기 어려움 → 사번만 한 번 알림(토큰은 안 찍음)
