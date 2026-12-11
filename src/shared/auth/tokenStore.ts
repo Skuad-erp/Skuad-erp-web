@@ -42,4 +42,11 @@ export const tokenStore = {
     getGeneration(): number {
         return generation
     },
+
+    // 쿠키로 바꾸기 전 버전이 localStorage에 남긴 Refresh 원문과 주인 사번(웹 인증 쿠키 설계 ③). 더는 읽지 않지만 원문이
+    // 저장소에 남지 않게 앱 시작(bootstrap) 때마다 지움 — 없으면 아무 일도 없음. 배포 전이라 남아 있는 곳은 개발 브라우저뿐
+    removeLegacyRefresh(): void {
+        localStorage.removeItem('skuad.refreshToken')
+        localStorage.removeItem('skuad.refreshOwner')
+    },
 }

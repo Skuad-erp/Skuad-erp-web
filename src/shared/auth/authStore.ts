@@ -19,20 +19,25 @@ type SessionEnd = {
     message?: string // 서버 error.message — 만료 · 정지 때만
 }
 
-// 전역 클라이언트 상태는 이 스토어 하나 — 로그인 사용자, 앱 시작 재발급 중 여부, 세션이 끝난 이유만 둔다.
+// 앱 시작 로그인 확인(재발급 AU-06) 상태 — App이 이 값으로 무엇을 그릴지 정한다(웹 인증 쿠키 설계 ④).
+// pending: 확인 중(로딩 화면), failed: 응답 없음이나 5xx로 로그인 여부를 모름(확인 실패 화면과 다시 시도),
+// done: 정해짐(로그인됨이든 아니든, 라우터). 불 두 개(booting, bootFailed)로 두면 둘 다 참인 상태가 생길 수 있어 하나로
+export type BootState = 'pending' | 'failed' | 'done'
+
+// 전역 클라이언트 상태는 이 스토어 하나 — 로그인 사용자, 앱 시작 확인 상태, 세션이 끝난 이유만 둔다.
 // 토큰은 tokenStore, 서버 데이터는 TanStack Query에 두고 여기에 복사하지 않는다. persist는 쓰지 않는다.
 type AuthState = {
     user: AuthUser | null
-    booting: boolean // 앱 시작 재발급 중 — true인 동안 App이 로딩 화면을 보여 준다
+    boot: BootState
     sessionEnd: SessionEnd | null // 로그인 중이면 null
     setUser: (user: AuthUser) => void // 로그인 · 재발급 · 비밀번호 변경 성공
     endSession: (end: SessionEnd) => void // 로그아웃 성공, 재발급 401, 정지 403, 재발급 응답이 다른 사람
-    finishBoot: () => void
+    setBoot: (boot: BootState) => void // bootstrap만 부름
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
     user: null,
-    booting: true,
+    boot: 'pending',
     sessionEnd: null,
     // 새 세션이 시작되면 지난번에 끝난 이유는 지운다
     setUser: (user) => set({ user, sessionEnd: null }),
@@ -43,5 +48,5 @@ export const useAuthStore = create<AuthState>()((set) => ({
         tokenStore.clear()
         set({ user: null, sessionEnd: end })
     },
-    finishBoot: () => set({ booting: false }),
+    setBoot: (boot) => set({ boot }),
 }))

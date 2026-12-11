@@ -1,7 +1,7 @@
 // src/shared/api/auth.ts
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { tokenStore, useAuthStore, type AuthUser } from '@/shared/auth'
-import { http, reissueTokens, WEB_AUTH } from './http'
+import { ApiError, http, reissueTokens, WEB_AUTH } from './http'
 import { userKeys } from './users'
 
 // 칸 이름 = API 필드 이름 → 서버 details 키를 setError에 그대로 쓸 수 있음
@@ -104,18 +104,23 @@ export function useIsChangingPassword() {
     return useIsMutating({ mutationKey: CHANGE_PASSWORD_KEY }) > 0
 }
 
-// 앱 시작 재발급 — Refresh 쿠키로 로그인을 되살린다(설계 4장 1번).
-// main.tsx가 한 번 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면 재발급이 두 번 나감.
-// Web Locks가 없는 http://IP 접속이면 같은 쿠키로 겹쳐 두 번째가 401 → 그 응답이 쿠키를 지워 방금 로그인이 풀림)
+// 응답이 없거나(연결 실패, 시간 초과) 5xx — 서버가 쿠키를 봤는지 알 수 없어 로그인 여부를 정할 수 없음
+const isUnreachable = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500)
+
+// 앱 시작 로그인 확인 — Refresh 쿠키로 로그인을 되살린다(설계 4장 1번, 웹 인증 쿠키 설계 ④).
+// main.tsx가 한 번 부르고, 확인 실패 화면의 [다시 시도]가 다시 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면
+// 재발급이 두 번 나감. Web Locks가 없는 http://IP 접속이면 같은 쿠키로 겹쳐 두 번째가 401 → 그 응답이 쿠키를 지워 방금 로그인이 풀림)
 export async function bootstrap(): Promise<void> {
+    tokenStore.removeLegacyRefresh()
+    const { setBoot } = useAuthStore.getState()
     try {
-        // 늘 부름 — httpOnly라 쿠키가 있는지 화면이 모름(명세 '앱 시작과 새로고침 시 AU-06을 한 번 호출').
-        // 로그인한 적 없으면 401 두 번(명세의 한 번 더) 뒤 RequireAuth가 /login으로
+        // 늘 부름 — httpOnly라 쿠키가 있는지 화면이 모름(명세 '앱 시작과 새로고침 시 AU-06을 한 번 호출')
         await reissueTokens()
-    } catch {
-        // 실패 처리는 reissueTokens가 이미 함 — 403 정지는 endSession, 401은 user가 없어 문구 없이 로그인 화면.
-        // 응답 없음, 5xx도 지금은 로그인 화면(확인 실패 화면과 다시 시도는 다음 커밋)
-    } finally {
-        useAuthStore.getState().finishBoot() // 성공이든 실패든 로딩을 끝내고 라우터를 그림
+        setBoot('done')
+    } catch (error) {
+        // 401(한 번 더 보내도 401): user가 없어 문구 없이 로그인 화면. 403 정지: reissueTokens의 endSession이 로그인 화면에 서버 문구.
+        // 응답 없음, 5xx: 로그인 상태를 확정하지 않고 다시 시도를 안내(명세) — 로그인 화면으로 보내면 쿠키가 살아 있어도 다시 로그인하게 됨.
+        // 그 밖의 4xx는 요청 형식 문제라 다시 해도 같아서 로그인 화면으로
+        setBoot(isUnreachable(error) ? 'failed' : 'done')
     }
 }
