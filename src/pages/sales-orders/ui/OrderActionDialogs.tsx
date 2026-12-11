@@ -10,7 +10,7 @@ import { RejectModal } from './RejectModal'
 type OrderActionDialogsProps = {
     dialog: DetailAction | null // 열린 모달, 없으면 null
     order: OrderSummary
-    branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
+    branchLabel: string | undefined // 요청 지점 이름(소속 목록을 못 받으면 코드, 목록 줄에 지점이 없으면 undefined)
     hasShortage: boolean // 거절 모달이 '재고 부족'을 미리 고름 — 목록은 가용 재고를 몰라 false
     rejectKey: number // 거절 모달을 열 때마다 바꿈 — 새 양식으로 시작(지난번 입력 버림)
     pending: { approve: boolean; cancel: boolean }

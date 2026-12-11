@@ -24,7 +24,7 @@ export function HqSalesOrderList() {
     const user = useAuthStore((s) => s.user)
     const list = useListParams(HQ_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
-    const period = periodOf(list.params.requestedFrom, list.params.requestedTo)
+    const period = periodOf(list.params.startDate, list.params.endDate)
     const delayed = list.params.delayed === 'true'
     const { page, size, sort, direction, keyword } = list.params
 
@@ -33,14 +33,17 @@ export function HqSalesOrderList() {
     // 받기 전 · 실패면 주소 값 그대로 보냄(올바른 코드라면 받은 뒤에도 같은 조건이라 다시 요청하지 않음) — 그동안은 그 코드를
     // 임시 후보로 넣어 칸에 코드를 보임: 후보가 비면 칸이 '전체'인데 목록은 그 지점만 걸러져 있어서(PR #54 리뷰).
     // 요청 지점 열도 이름을 못 받으면 코드라 같은 기준
+    // 지점 조건은 서버 이름대로 warehouseCode(지점 창고 코드 = 지점 소속 코드)
     const tenancies = useTenancies({ includeInactive: true })
-    const urlBranchCode = list.params.branchCode
+    const urlWarehouseCode = list.params.warehouseCode
     const branchOptions = useMemo<SelectOption[]>(() => {
-        if (!tenancies.data) return urlBranchCode ? [{ value: urlBranchCode, label: urlBranchCode }] : []
+        if (!tenancies.data) return urlWarehouseCode ? [{ value: urlWarehouseCode, label: urlWarehouseCode }] : []
         return tenancies.data.filter((t) => t.tenancyType === 'BRANCH').map((t) => ({ value: t.tenancyCode, label: t.name }))
-    }, [tenancies.data, urlBranchCode])
+    }, [tenancies.data, urlWarehouseCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
-    const branchCode = tenancies.data && urlBranchCode && !branchNames.has(urlBranchCode) ? undefined : urlBranchCode
+    const warehouseCode = tenancies.data && urlWarehouseCode && !branchNames.has(urlWarehouseCode) ? undefined : urlWarehouseCode
+    // 줄의 요청 지점 이름. 소속 목록을 못 받으면 코드(계정 블록 칩과 같은 기준), 줄에 지점이 없으면(확인 대기, 신다솔 ⑫) undefined
+    const branchLabelOf = (row: SalesOrderRow) => (row.branchCode ? (branchNames.get(row.branchCode) ?? row.branchCode) : undefined)
 
     const orders = useSalesOrders({
         page,
@@ -49,7 +52,7 @@ export function HqSalesOrderList() {
         direction,
         keyword,
         statuses,
-        branchCode,
+        warehouseCode,
         ...period.query,
         delayed: delayed || undefined,
     })
@@ -62,8 +65,8 @@ export function HqSalesOrderList() {
 
     // 숫자 상자 — 누르면 목록을 그 조건'만'으로(검색어 · 지점 · 기간도 지움: 상자 숫자는 최근 90일 전체라 — SO-04와 같은 기준).
     // 눌린 모양은 '목록이 정확히 그 상자 조건'일 때만, 눌린 상자를 다시 누르면 기본 조건으로(SO-04와 같음, PR #53 · #54 리뷰).
-    // 지연은 상태가 아니라 따로 켜는 조건(`delayed=true`, 파라미터 이름은 가정 — 7장)
-    const noOtherFilters = !keyword && !branchCode && !period.query.requestedFrom && !period.query.requestedTo
+    // 지연은 상태가 아니라 따로 켜는 조건(`delayed=true`, 백엔드 main에 아직 없어 실제 서버는 무시함 — 7장 신다솔 ⑭)
+    const noOtherFilters = !keyword && !warehouseCode && !period.query.startDate && !period.query.endDate
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleStatus = (status: SalesOrderStatus) =>
@@ -79,10 +82,10 @@ export function HqSalesOrderList() {
             refetch: orders.refetch,
         },
         user,
-        branchLabelOf: (row) => branchNames.get(row.branchCode) ?? row.branchCode,
+        branchOf: (row) => ({ code: row.branchCode, label: branchLabelOf(row) }),
     })
     // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
-    const columns = makeColumns(branchNames, rowActions.menuItems)
+    const columns = makeColumns(branchLabelOf, rowActions.menuItems)
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
@@ -146,9 +149,9 @@ export function HqSalesOrderList() {
                 <Select
                     label="지점"
                     icon={IconBuildingWarehouse}
-                    value={branchCode}
+                    value={warehouseCode}
                     options={branchOptions}
-                    onChange={(value) => list.setFilter('branchCode', value)}
+                    onChange={(value) => list.setFilter('warehouseCode', value)}
                     className="w-50"
                 />
                 <RequestPeriodFilter period={period} onChange={list.setFilters} />
@@ -174,17 +177,17 @@ export function HqSalesOrderList() {
 
 // 10열(Figma 353:3505 — 요청번호 · 요청 지점 · 요청자 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 총 금액 · 상태 · ⋮).
 // 정렬은 요청일 · 총 수량 · 금액(화면 명세 SO-01). 너비는 요청자만 비워 남은 폭을 갖게 함(DataTable table-fixed)
+// 지점, 요청자, 총 금액은 목록 줄에 아직 없을 수 있어(확인 대기, 신다솔 ⑫) 없으면 "—"(정렬은 서버가 해서 금액 정렬은 그대로 됨)
 function makeColumns(
-    branchNames: ReadonlyMap<string, string>,
+    branchLabelOf: (row: SalesOrderRow) => string | undefined,
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
-): readonly Column<SalesOrderRow, 'requestedAt' | 'totalQuantity' | 'totalAmount'>[] {
+): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
         { key: 'soNumber', header: '요청번호', tone: 'strong', className: 'w-36', render: (row) => <SoNumberLink row={row} /> },
-        // 소속 목록을 못 받으면 지점 코드(계정 블록 칩과 같은 기준)
-        { key: 'branch', header: '요청 지점', className: 'w-40', render: (row) => branchNames.get(row.branchCode) ?? row.branchCode },
-        { key: 'requester', header: '요청자', render: (row) => `${row.requesterName} · ${ROLE_LABEL[row.requesterRole]}` },
-        { key: 'requestedAt', header: '요청일', sortField: 'requestedAt', tone: 'muted', className: 'w-30', render: (row) => row.requestedAt.slice(0, 10) },
-        { key: 'desiredArrivalDate', header: '도착 희망일', className: 'w-28', render: (row) => row.desiredArrivalDate ?? '—' },
+        { key: 'branch', header: '요청 지점', className: 'w-40', render: (row) => branchLabelOf(row) ?? '—' },
+        { key: 'requester', header: '요청자', render: requesterOf },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', className: 'w-30', render: (row) => row.requestedDate },
+        { key: 'requestedDeliveryDate', header: '도착 희망일', className: 'w-28', render: (row) => row.requestedDeliveryDate ?? '—' },
         { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-18', render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
@@ -200,7 +203,7 @@ function makeColumns(
             sortField: 'totalAmount',
             align: 'right',
             className: 'w-32',
-            render: (row) => `₩${formatNumber(row.totalAmount)}`,
+            render: (row) => (row.totalAmount === undefined ? '—' : `₩${formatNumber(row.totalAmount)}`),
         },
         { key: 'status', header: '상태', className: 'w-28 pl-6', render: (row) => <OrderStatusCell row={row} /> },
         {
@@ -212,3 +215,7 @@ function makeColumns(
         },
     ]
 }
+
+// 요청자: 이름과 역할(전과 같은 표시, Figma 353:3505). 줄에 없으면(확인 대기, 신다솔 ⑫) "—"
+const requesterOf = (row: SalesOrderRow) =>
+    row.requesterName ? [row.requesterName, row.requesterRole && ROLE_LABEL[row.requesterRole]].filter(Boolean).join(' · ') : '—'

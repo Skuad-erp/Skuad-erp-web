@@ -8,7 +8,7 @@ import { defaultFrom, SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE, type Pe
 
 type RequestPeriodFilterProps = {
     period: Period // periodOf — 칸에 보일 날짜
-    onChange: (values: { requestedFrom: string | undefined; requestedTo: string | undefined }) => void // list.setFilters
+    onChange: (values: { startDate: string | undefined; endDate: string | undefined }) => void // list.setFilters
 }
 
 // 요청일 기간 칸 둘(Figma date-from · date-to 126 × 40).
@@ -22,7 +22,7 @@ export function RequestPeriodFilter({ period, onChange }: RequestPeriodFilterPro
     const toMax = minDate(addDays(period.from, SALES_ORDER_MAX_DAYS - 1), today)
     const change = (from: string, to: string) => {
         if (from < fromMin || from > period.to || to < period.from || to > toMax) return
-        onChange({ requestedFrom: from === defaultFrom(to) ? undefined : from, requestedTo: to === today ? undefined : to })
+        onChange({ startDate: from === defaultFrom(to) ? undefined : from, endDate: to === today ? undefined : to })
     }
 
     return (
@@ -72,7 +72,7 @@ export function TotalQuantityCell({ row }: { row: SalesOrderRow }) {
     if (row.totalQuantity === null) return <span className="text-text-hint">—</span>
     return (
         <>
-            {formatNumber(row.totalQuantity)} <span className="text-label text-text-secondary">{row.unit}</span>
+            {formatNumber(row.totalQuantity)} <span className="text-label text-text-secondary">{row.totalQuantityUnit}</span>
         </>
     )
 }

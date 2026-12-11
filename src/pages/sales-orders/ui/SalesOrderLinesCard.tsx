@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import { differenceOf, quantityByUnit, totalAmountOf } from '../model/salesOrderDetail'
+import { differenceOf, fromWarehouseLabel, quantityByUnit } from '../model/salesOrderDetail'
 import { UnitChip } from './detailParts'
 
 type Column = { key: string; header: string; width: string; render: (line: SalesOrderLine) => ReactNode }
@@ -23,7 +23,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
             key: 'quantity',
             header: shipped ? '출고 수량' : '요청 수량', // 출고 수량 = 요청 수량 전량(FR-SO-09, AC-20)
             width: 'w-28',
-            render: (line) => <span className="text-body-strong text-text">{formatNumber(line.quantity)}</span>,
+            render: (line) => <span className="text-body-strong text-text">{formatNumber(line.orderedQuantity)}</span>,
         },
         ...(showAvailable
             ? [
@@ -31,12 +31,16 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                       key: 'available',
                       header: '가용 재고',
                       width: 'w-28',
-                      // 부족(가용 < 요청)은 빨강 — 승인 버튼이 막히는 이유를 줄에서도 보이게(화면 명세 '부족 품목 강조')
-                      render: (line: SalesOrderLine) => (
-                          <span className={line.availableQuantity < line.quantity ? 'text-body-strong text-danger' : 'text-body text-text'}>
-                              {formatNumber(line.availableQuantity)}
-                          </span>
-                      ),
+                      // 부족(가용 < 요청)은 빨강 — 승인 버튼이 막히는 이유를 줄에서도 보이게(화면 명세 '부족 품목 강조').
+                      // 서버가 아직 못 주면(null, 신다솔 ⑯) "—"
+                      render: (line: SalesOrderLine) =>
+                          line.availableQuantity === null ? (
+                              <span className="text-text-hint">—</span>
+                          ) : (
+                              <span className={line.availableQuantity < line.orderedQuantity ? 'text-body-strong text-danger' : 'text-body text-text'}>
+                                  {formatNumber(line.availableQuantity)}
+                              </span>
+                          ),
                   },
               ]
             : []),
@@ -66,7 +70,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
             key: 'amount',
             header: '금액 (원)',
             width: 'w-36',
-            render: (line) => <span className="text-body-strong text-text">₩{formatNumber(line.unitPrice * line.quantity)}</span>,
+            render: (line) => <span className="text-body-strong text-text">₩{formatNumber(line.lineAmount)}</span>,
         },
     ]
 
@@ -133,7 +137,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                 <p className="text-caption text-text-secondary">{linesSummary(order)}</p>
                 <p className="flex items-baseline gap-2">
                     <span className="text-caption text-text-secondary">총 금액</span>
-                    <span className="text-heading text-text">₩{formatNumber(totalAmountOf(order))}</span>
+                    <span className="text-heading text-text">₩{formatNumber(order.totalAmount)}</span>
                 </p>
             </div>
         </section>
@@ -148,7 +152,7 @@ function DifferenceText({ value }: { value: number }) {
 
 // 카드 오른쪽 안내 — 출고됨은 Figma 문구 그대로, 나머지는 웹이 정함(12/9 SO-02 결정 ④, docs/fe-screen-spec.md SO-02)
 function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
-    if (showAvailable) return `가용 재고 = ${order.fromWarehouseName} 현재고 · 화면을 연 때 값이에요`
+    if (showAvailable) return `가용 재고 = ${fromWarehouseLabel(order)} 현재고 · 화면을 연 때 값이에요`
     switch (order.status) {
         case 'REQUESTED':
         case 'APPROVED':
@@ -165,11 +169,11 @@ function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
 function linesSummary(order: SalesOrderDetail) {
     const { status, lines } = order
     const head = `총 ${lines.length}품목`
-    if (status === 'SHIPPED') return `${head} · 출고 ${quantityByUnit(lines, (l) => l.quantity)} · 도착 확인 전`
+    if (status === 'SHIPPED') return `${head} · 출고 ${quantityByUnit(lines, (l) => l.orderedQuantity)} · 도착 확인 전`
     if (status === 'RECEIVED') {
         const received = quantityByUnit(lines, (l) => l.receivedQuantity ?? 0)
         const hasDifference = lines.some((l) => differenceOf(l) !== 0)
-        return `${head} · 출고 ${quantityByUnit(lines, (l) => l.quantity)} · 도착 ${received}${hasDifference ? '' : ' · 차이 없음'}`
+        return `${head} · 출고 ${quantityByUnit(lines, (l) => l.orderedQuantity)} · 도착 ${received}${hasDifference ? '' : ' · 차이 없음'}`
     }
-    return `${head} · 요청 ${quantityByUnit(lines, (l) => l.quantity)}`
+    return `${head} · 요청 ${quantityByUnit(lines, (l) => l.orderedQuantity)}`
 }
