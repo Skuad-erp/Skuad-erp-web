@@ -19,4 +19,11 @@ export const env = {
     // 개발용 가짜 서버(MSW)를 켤지 — 'true'일 때만(값이 없거나 다른 글자면 끔).
     // 개발 모드인지는 main.tsx가 import.meta.env.DEV로 따로 본다
     useMock: import.meta.env.VITE_USE_MOCK === 'true',
+
+    // 목을 켠 채 실제 서버로 보낼 도메인, 쉼표로 구분한 목 핸들러 이름(예: 'auth,salesOrders').
+    // 비었으면 전부 목. 이름이 맞는지는 목 핸들러 목록(src/mocks/handlers/index.ts)이 앱 시작 때 검사
+    mockOff: (import.meta.env.VITE_MOCK_OFF ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== ''),
 } as const

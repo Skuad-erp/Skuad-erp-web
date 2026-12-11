@@ -1,3 +1,4 @@
+import { env } from '@/shared/config'
 import { authHandlers } from './auth'
 import { inventoryHandlers } from './inventory'
 import { itemsHandlers } from './items'
@@ -6,13 +7,28 @@ import { tenanciesHandlers } from './tenancies'
 import { usersHandlers } from './users'
 import { warehousesHandlers } from './warehouses'
 
-// 도메인별 핸들러 — 실제 서버가 준비된 도메인은 여기서 빼면 그 요청은 실제 서버로 간다(onUnhandledFrame: 'bypass')
-export const handlers = [
-    ...authHandlers,
-    ...usersHandlers,
-    ...tenanciesHandlers,
-    ...warehousesHandlers,
-    ...itemsHandlers,
-    ...inventoryHandlers,
-    ...salesOrdersHandlers,
-]
+// 도메인별 핸들러. 이름은 .env.local의 VITE_MOCK_OFF에 쓰는 이름이다.
+// 거기 적은 도메인은 빼서, 그 요청이 VITE_API_BASE_URL의 실제 서버로 가게 한다(onUnhandledFrame: 'bypass').
+// 코드에서 줄을 지우는 대신 .env.local(커밋 안 됨)로 끄는 이유: 끈 상태를 실수로 커밋하면 팀 모두의 목이 꺼짐
+const byDomain = {
+    // auth(로그인, 재발급)와 users(내 정보, 사용자 관리)는 같은 User/Auth 서비스지만 API가 따로 열려서 따로 끈다.
+    // users가 아직 목이어도 auth만 끄면 된다: 목이 실제 Access 토큰의 사번으로 사용자를 찾음(db.ts currentUser)
+    auth: authHandlers,
+    users: usersHandlers,
+    tenancies: tenanciesHandlers,
+    warehouses: warehousesHandlers,
+    items: itemsHandlers,
+    inventory: inventoryHandlers,
+    salesOrders: salesOrdersHandlers,
+}
+
+// 오타가 있으면 그 도메인이 조용히 목으로 남아, 실제 서버에 붙은 줄 알고 목 응답을 보게 됨 → 앱 시작 때 멈춤(env.ts의 required와 같은 방식)
+const names = Object.keys(byDomain)
+const unknown = env.mockOff.filter((name) => !names.includes(name))
+if (unknown.length > 0) {
+    throw new Error(`VITE_MOCK_OFF에 없는 도메인 이름이 있습니다: ${unknown.join(', ')}. 쓸 수 있는 이름: ${names.join(', ')}`)
+}
+
+export const handlers = Object.entries(byDomain)
+    .filter(([name]) => !env.mockOff.includes(name))
+    .flatMap(([, domainHandlers]) => domainHandlers)
