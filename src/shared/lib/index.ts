@@ -4,5 +4,5 @@ export { loginSchema, changePasswordSchema, passwordRules, PASSWORD_RULES_ERROR 
 export type { LoginForm, ChangePasswordForm } from './validation'
 export { useListParams, useLastPageFallback } from './useListParams'
 export type { SortDirection, ListConfig, ListControls } from './useListParams'
-export { formatMonthDayTime, formatNumber, formatSignedNumber } from './format'
+export { formatDateTime, formatMonthDayTime, formatNumber, formatSignedNumber } from './format'
 export { seoulToday, addDays, isValidDate } from './date'

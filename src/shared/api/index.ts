@@ -63,7 +63,6 @@ export type {
     SalesOrderDifferenceReason,
     SalesOrderLine,
     SalesOrderListParams,
-    SalesOrderPerson,
     SalesOrderRejectReason,
     SalesOrderRow,
     SalesOrderSortField,

@@ -7,7 +7,6 @@ import {
     type CreateSalesOrderResult,
     type SalesOrderActionResult,
     type SalesOrderDetail,
-    type SalesOrderPerson,
     type SalesOrderRejectReason,
     type SalesOrderRow,
     type SalesOrderSortField,
@@ -17,7 +16,7 @@ import {
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
-import { currentUser, db, seoulNow, type MockSalesOrder, type MockUser } from '../db'
+import { currentUser, db, seoulDateTime, seoulNow, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const SALES_ORDERS = `${env.apiBaseUrl}/api/sales-orders`
@@ -71,7 +70,11 @@ const actionResult = (order: MockSalesOrder) => ok<SalesOrderActionResult>({ soN
 
 // 지연 — 도착 희망일이 오늘(서울)보다 앞선 진행 중 주문(화면 명세 SO-01). 희망일이 없는 시드는 빠짐
 const isDelayed = (order: MockSalesOrder, today: string) =>
-    OPEN_STATUSES.includes(order.status) && order.desiredArrivalDate !== null && order.desiredArrivalDate < today
+    OPEN_STATUSES.includes(order.status) && order.requestedDeliveryDate !== null && order.requestedDeliveryDate < today
+
+// 금액 = 단가 x 요청 수량(서버 lineAmount, totalAmount와 같은 계산)
+const lineAmountOf = (line: MockSalesOrder['lines'][number]) => line.unitPrice * line.orderedQuantity
+const totalAmountOf = (order: MockSalesOrder) => order.lines.reduce((sum, line) => sum + lineAmountOf(line), 0)
 
 // 목록 줄 — 서버 SalesOrderListItemResponse 모양. 지점, 요청자, 금액은 백엔드 main에 아직 없는 '확인 대기' 칸이지만
 // 목은 계속 채움(화면을 그대로 보며 개발하고, 실제 서버에서 빠지면 "—"인지는 그때 확인 — handoff 7장 신다솔 ⑫)
@@ -81,59 +84,53 @@ function toRow(order: MockSalesOrder): SalesOrderRow {
     const single = units.size === 1
     return {
         soNumber: order.soNumber,
-        requestedDate: order.requestedAt.slice(0, 10),
-        requestedDeliveryDate: order.desiredArrivalDate,
+        requestedDate: order.requestedDate,
+        requestedDeliveryDate: order.requestedDeliveryDate,
         lineCount: order.lines.length,
-        totalQuantity: single ? order.lines.reduce((sum, l) => sum + l.quantity, 0) : null,
+        totalQuantity: single ? order.lines.reduce((sum, l) => sum + l.orderedQuantity, 0) : null,
         totalQuantityUnit: single ? [...units][0] : null,
         status: order.status,
         branchCode: order.toWarehouseCode,
         requesterName: requester?.name ?? order.requestedBy, // 목 시드가 깨졌을 때만 사번
         requesterRole: requester?.role ?? 'BRANCH_STAFF',
         requesterEmployeeNumber: order.requestedBy, // 상세 requestedBy와 같은 값
-        totalAmount: order.lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
+        totalAmount: totalAmountOf(order),
     }
 }
 
-// 사번 → 담당자 표시(이름 · 사번 · 직급). 사번이 없으면(시드에 없는 처리 정보) null
-function personOf(employeeNumber: string | null): SalesOrderPerson | null {
-    if (!employeeNumber) return null
-    const user = db.users.find((u) => u.employeeNumber === employeeNumber)
-    return { employeeNumber, name: user?.name ?? employeeNumber, position: user?.position ?? null } // 목 시드가 깨졌을 때만 사번
-}
+// 사번 → 목 사용자(이름, 직급). 사번이 없으면(시드에 없는 처리 정보) undefined
+const userOf = (employeeNumber: string | null) => (employeeNumber ? db.users.find((u) => u.employeeNumber === employeeNumber) : undefined)
 
-// 상세 응답 — 가용 재고는 주문의 출고 창고 현재고(무예약 — D-18, 재고 행이 없으면 0). 요청 시각은 받은 그대로(시드는 날짜만 — D-11)
-// 출고 창고 현재고 = 가용 재고(무예약 — D-18). 재고 행이 없으면 0
+// 출고 창고 현재고 = 가용 재고(무예약 — D-18). 재고 행이 없으면 0.
+// 서버는 Inventory 연동 전이라 지금 늘 null(신다솔 ⑯)이지만, 목은 숫자를 줘서 부족 표시와 잠금을 개발하고 확인함
 const stockOf = (order: MockSalesOrder, sku: string) =>
     db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
 
 // 출고 창고 현재고가 요청 수량보다 적은 줄 — 승인과 출고가 같은 꼴로 409 details.items를 만듦(12/1 Sales 합의)
 const shortageItems = (order: MockSalesOrder): StockInsufficientDetails['items'] =>
     order.lines
-        .filter((line) => stockOf(order, line.sku) < line.quantity)
-        .map((line) => ({ sku: line.sku, requestedQuantity: line.quantity, availableQuantity: stockOf(order, line.sku) }))
+        .filter((line) => stockOf(order, line.sku) < line.orderedQuantity)
+        .map((line) => ({ sku: line.sku, requestedQuantity: line.orderedQuantity, availableQuantity: stockOf(order, line.sku) }))
 
+// 상세 응답 — 저장한 칸은 서버 상세와 이름이 같아 그대로 펼치고(db.ts MockSalesOrder), 서버가 계산하는 칸(금액, 차이, 가용 재고)은 여기서 셈.
+// 끝의 이름 칸은 백엔드 main에 아직 없는 '확인 대기'(신다솔 ⑬)지만 목은 채움(목록 줄의 지점, 요청자와 같은 방식)
 function toDetail(order: MockSalesOrder): SalesOrderDetail {
+    const requester = userOf(order.requestedBy)
     return {
-        soNumber: order.soNumber,
-        status: order.status,
-        urgency: order.urgency,
-        branchCode: order.toWarehouseCode,
-        fromWarehouseCode: order.fromWarehouseCode,
-        fromWarehouseName: db.warehouses.find((w) => w.warehouseCode === order.fromWarehouseCode)?.name ?? order.fromWarehouseCode,
-        requestedBy: personOf(order.requestedBy)!,
-        requestedAt: order.requestedAt,
-        desiredArrivalDate: order.desiredArrivalDate,
-        memo: order.memo,
-        approvedBy: personOf(order.approvedBy),
-        approvedAt: order.approvedAt,
-        rejection: order.rejection,
-        shippedDate: order.shippedDate,
-        shippedBy: personOf(order.shippedBy),
-        arrivedDate: order.arrivedDate,
-        arrivedBy: personOf(order.arrivedBy),
-        difference: order.difference,
-        lines: order.lines.map((line) => ({ ...line, availableQuantity: stockOf(order, line.sku) })),
+        ...order,
+        totalAmount: totalAmountOf(order),
+        lines: order.lines.map((line) => ({
+            ...line,
+            differenceQuantity: line.receivedQuantity === null ? null : line.orderedQuantity - line.receivedQuantity, // 서버와 같은 부호(요청 - 도착)
+            availableQuantity: stockOf(order, line.sku),
+            lineAmount: lineAmountOf(line),
+        })),
+        fromWarehouseName: db.warehouses.find((w) => w.warehouseCode === order.fromWarehouseCode)?.name,
+        requestedByName: requester?.name,
+        requestedByPosition: requester?.position ?? null,
+        approvedByName: userOf(order.approvedBy)?.name,
+        shippedByName: userOf(order.shippedBy)?.name,
+        receivedByName: userOf(order.receivedBy)?.name,
     }
 }
 
@@ -160,7 +157,7 @@ export const salesOrdersHandlers = [
         if (!user) return error
         const today = seoulNow().slice(0, 10)
         const from = addDays(today, -(SALES_ORDER_DEFAULT_DAYS - 1))
-        const orders = ordersInScope(user).filter((o) => o.requestedAt.slice(0, 10) >= from)
+        const orders = ordersInScope(user).filter((o) => o.requestedDate >= from)
         const count = (status: SalesOrderStatus) => orders.filter((o) => o.status === status).length
         return ok({
             totalCount: orders.filter((o) => DEFAULT_STATUSES.includes(o.status)).length,
@@ -212,7 +209,7 @@ export const salesOrdersHandlers = [
         const wanted = statuses.length > 0 ? statuses : DEFAULT_STATUSES
         const branchName = (code: string) => db.warehouses.find((w) => w.warehouseCode === code)?.name.toLowerCase() ?? ''
         const filtered = ordersInScope(user).filter((o) => {
-            const day = o.requestedAt.slice(0, 10)
+            const day = o.requestedDate
             return (
                 wanted.includes(o.status) &&
                 (!warehouseCode || o.toWarehouseCode === warehouseCode) &&
@@ -300,24 +297,33 @@ export const salesOrdersHandlers = [
         const branch = db.warehouses.find((w) => w.warehouseCode === user.tenancyCode)
         if (!branch?.supplyWarehouseCode) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') // 목 시드가 깨졌을 때만
 
+        // 요청 본문 이름(desiredArrivalDate, memo, quantity)은 가정 그대로 받고, 저장은 서버 상세 이름으로(제출 API는 서버에 아직 없음)
         const order: MockSalesOrder = {
             soNumber: nextSoNumber(),
             fromWarehouseCode: branch.supplyWarehouseCode,
             toWarehouseCode: branch.warehouseCode,
             status: 'REQUESTED',
             urgency: urgency as MockSalesOrder['urgency'],
-            desiredArrivalDate: desiredArrivalDate as string,
-            memo: (memo as string | null) || null, // 빈 문자열도 메모 없음으로
             requestedBy: user.employeeNumber,
-            requestedAt: seoulNow(),
+            requestedDate: today,
+            requestedAt: seoulDateTime(),
+            requestedDeliveryDate: desiredArrivalDate as string,
+            note: (memo as string | null) || null, // 빈 문자열도 메모 없음으로
             approvedBy: null,
+            approvedDate: null,
             approvedAt: null,
-            rejection: null,
-            shippedDate: null,
+            rejectionReasonCode: null,
+            rejectionNote: null,
+            canceledBy: null,
+            canceledAt: null,
             shippedBy: null,
-            arrivedDate: null,
-            arrivedBy: null,
-            difference: null,
+            shippedDate: null,
+            shippedAt: null,
+            receivedBy: null,
+            receivedDate: null,
+            receivedAt: null,
+            arrivalDifferenceReasonCode: null,
+            arrivalDifferenceNote: null,
             // 부품명 · 단위는 지금 값을 복사해 둠(거래 시점 값 보존 — FR-SO-02)
             lines: (lines as { sku: string; quantity: number }[]).map((line, i) => {
                 const item = db.items.find((it) => it.sku === line.sku)!
@@ -327,7 +333,7 @@ export const salesOrdersHandlers = [
                     itemName: item.name,
                     unit: item.unit,
                     unitPrice: item.unitPrice,
-                    quantity: line.quantity,
+                    orderedQuantity: line.quantity,
                     receivedQuantity: null,
                 }
             }),
@@ -350,7 +356,8 @@ export const salesOrdersHandlers = [
         }
         order.status = 'APPROVED'
         order.approvedBy = user.employeeNumber
-        order.approvedAt = seoulNow()
+        order.approvedDate = seoulNow().slice(0, 10)
+        order.approvedAt = seoulDateTime()
         return actionResult(order)
     }),
 
@@ -374,13 +381,14 @@ export const salesOrdersHandlers = [
         if (!order) return notFound()
         if (order.status !== 'REQUESTED') return statusConflict()
         order.status = 'REJECTED'
-        order.rejection = { reasonCode: reasonCode as SalesOrderRejectReason, memo: (memo as string | null) || null }
+        order.rejectionReasonCode = reasonCode as SalesOrderRejectReason
+        order.rejectionNote = (memo as string | null) || null
         return actionResult(order)
     }),
 
     // SO-API-09 승인 뒤 출고 전 취소 — 지점 역할만(본사 취소 없음), 승인됨만, 사유 없음, 재고 변화 없음(FR-SO-11, AC-16).
     // 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건. 다른 지점 주문은 조회와 같이 404(있는지 숨김).
-    // 취소한 사람과 시각은 서버가 기록하지만 상세 응답에 준다는 명세가 없어 목에도 두지 않음(12/2)
+    // 취소한 사람과 시각을 기록(서버 main 상세에 canceledBy, canceledAt이 있음, 화면 표시는 따로 이슈)
     http.post(`${SALES_ORDERS}/:soNumber/cancel`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -392,6 +400,8 @@ export const salesOrdersHandlers = [
             return fail(403, 'AUTH_ACCESS_DENIED', '본인이 작성한 발주 요청만 취소할 수 있습니다.')
         }
         order.status = 'CANCELED'
+        order.canceledBy = user.employeeNumber
+        order.canceledAt = seoulDateTime()
         return actionResult(order)
     }),
 
@@ -429,13 +439,21 @@ export const salesOrdersHandlers = [
         for (const line of order.lines) {
             // 위 검사를 통과했으면 행이 있음 — 행이 없으면 현재고 0이라 수량 1 이상인 줄은 부족으로 걸림
             const stock = db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === line.sku)!
-            stock.currentQuantity -= line.quantity
+            stock.currentQuantity -= line.orderedQuantity
             stock.version += 1
-            db.movements.push({ sku: line.sku, warehouseCode: order.fromWarehouseCode, type: 'OUTBOUND', quantity: -line.quantity, actorName: user.name, movedAt })
+            db.movements.push({
+                sku: line.sku,
+                warehouseCode: order.fromWarehouseCode,
+                type: 'OUTBOUND',
+                quantity: -line.orderedQuantity,
+                actorName: user.name,
+                movedAt,
+            })
         }
         order.status = 'SHIPPED'
         order.shippedDate = shippedDate
         order.shippedBy = user.employeeNumber
+        order.shippedAt = seoulDateTime()
         return actionResult(order)
     }),
 ]

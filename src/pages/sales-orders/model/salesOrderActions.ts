@@ -27,8 +27,8 @@ export type SalesOrderActions = {
 // 상세에서 판단 값만 꺼냄 — 상세 버튼(SO-02)과 출고 처리(SO-03)가 같이 씀(#68)
 export const actionTargetOf = (order: SalesOrderDetail): ActionTarget => ({
     status: order.status,
-    branchCode: order.branchCode,
-    requesterEmployeeNumber: order.requestedBy.employeeNumber,
+    branchCode: order.toWarehouseCode,
+    requesterEmployeeNumber: order.requestedBy,
 })
 
 const has = (roles: readonly Role[], role: Role) => roles.includes(role)

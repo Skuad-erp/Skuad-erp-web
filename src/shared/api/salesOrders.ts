@@ -96,51 +96,64 @@ export type SalesOrderRejectReason = (typeof SALES_ORDER_REJECT_REASONS)[number]
 export const SALES_ORDER_DIFFERENCE_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'OTHER'] as const
 export type SalesOrderDifferenceReason = (typeof SALES_ORDER_DIFFERENCE_REASONS)[number]
 
-// 주문 담당자(요청 · 승인 · 출고 · 도착 확인) — 이름 · 사번 · 직급(Figma SO-02 "한미영 BR003 · 주임", COM-08 담당자 보존).
-// 상세 명세 대기 — 가정: 필드 이름 · 모양
-export type SalesOrderPerson = {
-    employeeNumber: string // 직원 취소 권한(본인 작성 건)을 이 값으로 봄
-    name: string
-    position: string | null // 직급 — 없으면 null
-}
-
+// 상세 품목 줄(서버 SalesOrderLineResponse)
 export type SalesOrderLine = {
     lineNo: number
     sku: string
-    itemName: string // 요청 때 부품명(스냅샷 — 부품 이름이 바뀌어도 주문에는 그때 이름)
+    itemName: string // 요청 때 부품명(스냅샷, 부품 이름이 바뀌어도 주문에는 그때 이름)
     unit: string
-    unitPrice: number // 요청 때 단가(원, 스냅샷 — COM-03)
-    quantity: number // 요청 수량 = 승인, 출고 수량(전량, 읽기 전용 — FR-SO-09, AC-20)
-    availableQuantity: number // 출고 창고의 가용 재고(= 현재고, 무예약 — D-18). 별도 호출 없이 상세에서 받음(12/1 Sales 합의)
-    receivedQuantity: number | null // 실제 도착량 — 도착 확인 뒤에만
+    unitPrice: number // 요청 때 단가(원, 스냅샷, COM-03)
+    orderedQuantity: number // 요청 수량 = 승인, 출고 수량(전량, 읽기 전용, FR-SO-09, AC-20)
+    receivedQuantity: number | null // 실제 도착량, 도착 확인 뒤에만
+    // 서버 값은 요청 수량 - 도착 수량(모자라면 양수). 화면은 도착 - 출고(모자라면 음수, Figma)로 보여서 이 값을 쓰지 않고 셈(differenceOf)
+    differenceQuantity: number | null
+    // 출고 창고의 가용 재고(= 현재고, 무예약, D-18). 별도 호출 없이 상세에서 받음(12/1 Sales 합의).
+    // 서버는 Inventory 연동 전이라 지금 늘 null(확인 대기, 신다솔 ⑯). null이면 화면은 "—"이고 부족 계산을 하지 않음(승인, 출고 409가 막음)
+    availableQuantity: number | null
+    lineAmount: number // 금액(원) = 단가 x 요청 수량
 }
 
-// 발주 상세(SO-API-04) — FR-SO-05 · COM-08 항목에 이름만 붙인 가정(handoff 7장 신다솔 12/9 SO-02 설계 ①).
-// 시드 주문은 받은 값만 있고 나머지는 null(D-11 '시드에 없는 처리 정보 임의 보완 금지')
+// 발주 상세(서버 SalesOrderDetailResponse). 담당자는 사번 문자열, 일시는 LocalDateTime('2026-05-22T10:30:00', 오프셋 없음,
+// 서울 가정, 신다솔 ⑮)이라 화면은 formatDateTime으로 보임. 시드 주문은 받은 값만 있고 나머지는 null(D-11 '시드에 없는 처리 정보 임의 보완 금지')
 export type SalesOrderDetail = {
     soNumber: string
+    fromWarehouseCode: string // 출고 창고 = 요청 때 지점의 담당 본사 창고(주문에 고정, FR-SO-08, AC-19)
+    toWarehouseCode: string // 요청 지점 = 수령 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
     status: SalesOrderStatus
     urgency: SalesOrderUrgency
-    branchCode: string // 요청 지점 = 수령 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
-    fromWarehouseCode: string // 출고 창고 = 요청 때 지점의 담당 본사 창고(주문에 고정 — FR-SO-08 · AC-19)
-    fromWarehouseName: string // 본사 창고는 소속이 아니라 소속 목록으로 이름을 못 바꿈 — 응답에 온다고 가정
-    requestedBy: SalesOrderPerson
-    requestedAt: string // 'yyyy-MM-dd HH:mm'(서울). 시드 주문은 요청 시각이 없어 날짜만 'yyyy-MM-dd'
-    desiredArrivalDate: string | null // 도착 희망일 — 시드 주문은 없음
-    memo: string | null // 요청 메모
-    approvedBy: SalesOrderPerson | null // 거절된 주문은 null(거절한 사람은 명세에 없어 표시 안 함 — 12/2)
-    approvedAt: string | null // 승인 일시 'yyyy-MM-dd HH:mm' — 시드 주문은 없음
-    rejection: { reasonCode: SalesOrderRejectReason; memo: string | null } | null // 거절됨만
-    shippedDate: string | null // 실제 출고일(업무일 yyyy-MM-dd) — 출고됨부터
-    shippedBy: SalesOrderPerson | null // 출고 담당 — 시드 주문은 없음
-    arrivedDate: string | null // 실제 도착일(업무일) — 도착완료만
-    arrivedBy: SalesOrderPerson | null // 도착 확인자 — 시드 주문은 없음
-    difference: { reasonCode: SalesOrderDifferenceReason; memo: string | null } | null // 도착 차이가 있을 때만(FR-SO-10)
+    requestedBy: string // 요청자 사번. 지점 직원의 취소 권한(본인 작성 건)을 이 값으로 봄
+    requestedDate: string // 요청일 yyyy-MM-dd
+    requestedAt: string | null // 요청 일시. 목 시드 주문은 시각이 없어 null(목 가정, 날짜는 requestedDate)
+    requestedDeliveryDate: string | null // 도착 희망일, 시드 주문은 없음
+    note: string | null // 요청 메모
+    approvedBy: string | null // 승인자 사번. 거절된 주문은 null(거절한 사람은 표시 안 함, 12/2)
+    approvedDate: string | null // 승인일 yyyy-MM-dd
+    approvedAt: string | null
+    rejectionReasonCode: SalesOrderRejectReason | null // 거절됨만
+    rejectionNote: string | null
+    canceledBy: string | null // 취소한 사람과 시각: 타입에만 둠, 화면 표시는 따로 이슈(12/2 '상세에 생기면 표시')
+    canceledAt: string | null
+    shippedBy: string | null // 출고 담당 사번, 시드 주문은 없음
+    shippedDate: string | null // 실제 출고일(업무일 yyyy-MM-dd), 출고됨부터
+    shippedAt: string | null // 출고 처리 시각(신다솔 ⑨의 답), 화면에는 아직 안 씀
+    receivedBy: string | null // 도착 확인자 사번, 시드 주문은 없음
+    receivedDate: string | null // 실제 도착일(업무일), 도착완료만
+    receivedAt: string | null
+    arrivalDifferenceReasonCode: SalesOrderDifferenceReason | null // 도착 차이가 있을 때만(FR-SO-10)
+    arrivalDifferenceNote: string | null
+    totalAmount: number // 총 금액(원) = 품목 금액의 합
     lines: SalesOrderLine[]
+    // 아래는 확인 대기(신다솔 ⑬): 백엔드 main 상세에 없음. 목은 채우고, 없으면 화면은 코드나 사번만 보임
+    fromWarehouseName?: string // 본사 창고는 소속이 아니라 소속 목록으로 이름을 못 바꿈
+    requestedByName?: string // 담당자 이름과 직급(Figma SO-02 요청자 칸, COM-08 담당자 보존). 직급은 요청자만 보임
+    requestedByPosition?: string | null
+    approvedByName?: string
+    shippedByName?: string
+    receivedByName?: string
 }
 
-// 거절(SO-API-06) 본문 — 사유 코드 + 메모(기타면 필수, 최대 500자 — FR-SO-07). 상세 명세 대기 — 가정: 필드 이름은 상세 응답
-// rejection과 같게(handoff 7장 신다솔). 화면 양식 칸 이름도 이것과 같아 서버 400 details 키를 그대로 칸에 붙임
+// 거절(SO-API-06) 본문 — 사유 코드 + 메모(기타면 필수, 최대 500자 — FR-SO-07). 서버에 거절 API가 아직 없어 가정: 필드 이름
+// (handoff 7장 신다솔. 상세 응답은 rejectionReasonCode, rejectionNote라 API가 생기면 같이 확인). 화면 양식 칸 이름도 이것과 같아 서버 400 details 키를 그대로 칸에 붙임
 export type RejectSalesOrderBody = {
     reasonCode: SalesOrderRejectReason
     memo: string | null // 비우면 null

@@ -23,6 +23,9 @@ export function seoulNow() {
     return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' }).format(new Date())
 }
 
+// Sales 서버 LocalDateTime 꼴 'yyyy-MM-ddTHH:mm:ss'(서울, 오프셋 없음). 초는 목이 쓰지 않아 00
+export const seoulDateTime = () => `${seoulNow().replace(' ', 'T')}:00`
+
 type UserSeed = Pick<MockUser, 'employeeNumber' | 'name' | 'position' | 'role' | 'tenancyCode' | 'createdAt'> & {
     status?: MockUser['status']
 }
@@ -134,7 +137,8 @@ const movements: MockMovement[] = stocks
         movedAt: SEED_LOADED_AT,
     }))
 
-// ── 발주(SO, Sales) — 상세 명세가 없어 화면이 쓸 값만 시드에서 옮김(필드 이름은 가정) ──
+// ── 발주(SO, Sales) — 화면이 쓸 값만 시드에서 옮김. 칸 이름은 서버 상세(Sales main SalesOrderDetailResponse)와 같게 저장해
+// 목 응답이 그대로 서버 모양이 되게 함(#73). 금액, 차이, 가용 재고처럼 서버가 계산하는 칸은 응답 때 셈(handlers/salesOrders.ts) ──
 export type MockSalesOrderStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'SHIPPED' | 'RECEIVED' | 'CANCELED'
 export type MockSalesOrderLine = {
     lineNo: number
@@ -142,7 +146,7 @@ export type MockSalesOrderLine = {
     itemName: string // 요청 때 부품명(스냅샷) — 부품 이름이 바뀌어도 주문에는 그때 이름
     unit: string
     unitPrice: number // 요청 때 단가(스냅샷, 원) — 총 금액 = 단가 × 수량의 합(FR-SO-02 · COM-03)
-    quantity: number // 요청 수량 = 승인 · 출고 수량(전량 — D-02 · D-08)
+    orderedQuantity: number // 요청 수량 = 승인, 출고 수량(전량, D-02, D-08)
     receivedQuantity: number | null // 도착 확인 때 실제 도착량, 그 전에는 null
 }
 export type MockSalesOrder = {
@@ -151,18 +155,26 @@ export type MockSalesOrder = {
     toWarehouseCode: string // 요청한 지점 창고
     status: MockSalesOrderStatus
     urgency: 'NORMAL' | 'URGENT'
-    desiredArrivalDate: string | null // 도착 희망일 yyyy-MM-dd — 시드는 칸이 없어 null(대시보드 지연에서 빠짐, FR-SO-14)
-    memo: string | null
     requestedBy: string // 사번
-    requestedAt: string // 시드는 yyyy-MM-dd, 새 요청은 'yyyy-MM-dd HH:mm'(서울)
+    requestedDate: string // 요청일 yyyy-MM-dd
+    requestedAt: string | null // 서버 LocalDateTime 꼴 'yyyy-MM-ddTHH:mm:ss'(서울). 시드는 날짜만이라 null(시각을 지어내지 않음, D-11)
+    requestedDeliveryDate: string | null // 도착 희망일 yyyy-MM-dd — 시드는 칸이 없어 null(대시보드 지연에서 빠짐, FR-SO-14)
+    note: string | null
     approvedBy: string | null // 사번
-    approvedAt: string | null // 'yyyy-MM-dd HH:mm' — 시드에 없음
-    rejection: { reasonCode: SalesOrderRejectReason; memo: string | null } | null // 거절됨만
+    approvedDate: string | null // 시드에 승인일, 승인 시각이 없음
+    approvedAt: string | null
+    rejectionReasonCode: SalesOrderRejectReason | null // 거절됨만
+    rejectionNote: string | null
+    canceledBy: string | null // 취소됨만
+    canceledAt: string | null
+    shippedBy: string | null // 출고 담당 사번, 시드에 없음
     shippedDate: string | null // 실제 출고일(업무일)
-    shippedBy: string | null // 출고 담당 사번 — 시드에 없음
-    arrivedDate: string | null // 실제 도착일(업무일)
-    arrivedBy: string | null // 도착 확인자 사번 — 시드에 없음
-    difference: { reasonCode: SalesOrderDifferenceReason; memo: string | null } | null // 도착 차이가 있을 때만
+    shippedAt: string | null // 출고 처리 시각, 시드에 없음
+    receivedBy: string | null // 도착 확인자 사번, 시드에 없음
+    receivedDate: string | null // 실제 도착일(업무일)
+    receivedAt: string | null
+    arrivalDifferenceReasonCode: SalesOrderDifferenceReason | null // 도착 차이가 있을 때만
+    arrivalDifferenceNote: string | null
     lines: MockSalesOrderLine[]
 }
 
@@ -190,18 +202,27 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
         toWarehouseCode: row.to_warehouse_code,
         status,
         urgency: 'NORMAL', // 시드에 칸이 없음
-        desiredArrivalDate: null,
-        memo: null, // 시드 note는 '출고 거부 시연용'처럼 시연 설명이라 주문 메모로 쓰지 않음(목 가정)
         requestedBy: row.requested_by,
-        requestedAt: row.requested_at,
+        requestedDate: row.requested_at, // 시드 requested_at은 날짜만
+        requestedAt: null,
+        requestedDeliveryDate: null,
+        note: null, // 시드 note는 '출고 거부 시연용'처럼 시연 설명이라 주문 메모로 쓰지 않음(목 가정)
         approvedBy: row.approved_by || null,
-        approvedAt: null, // 시드에 승인 시각 · 출고 담당 · 도착 확인자 · 차이 사유 칸이 없음 — 채우지 않음(D-11)
-        rejection: null,
-        shippedDate: loadedAsApproved ? null : row.shipped_at || null,
+        // 시드에 승인일과 시각, 출고 담당, 도착 확인자, 처리 시각, 차이 사유 칸이 없음 — 채우지 않음(D-11)
+        approvedDate: null,
+        approvedAt: null,
+        rejectionReasonCode: null,
+        rejectionNote: null,
+        canceledBy: null,
+        canceledAt: null,
         shippedBy: null,
-        arrivedDate: loadedAsApproved ? null : row.delivered_at || null,
-        arrivedBy: null,
-        difference: null,
+        shippedDate: loadedAsApproved ? null : row.shipped_at || null,
+        shippedAt: null,
+        receivedBy: null,
+        receivedDate: loadedAsApproved ? null : row.delivered_at || null,
+        receivedAt: null,
+        arrivalDifferenceReasonCode: null,
+        arrivalDifferenceNote: null,
         lines: seed.salesOrderLines
             .filter((line) => line.so_number === row.so_number)
             .map((line) => {
@@ -213,7 +234,7 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
                     itemName: line.name_snapshot,
                     unit: item.unit, // 줄 시드에 단위가 없어 부품에서
                     unitPrice: Number(line.unit_price_snapshot),
-                    quantity: Number(line.quantity),
+                    orderedQuantity: Number(line.quantity),
                     // fulfilled_quantity는 지점 실수령량인데 CSV에서 출고됨이던 SO-2026-0002에도 값이 있어, 도착 완료만 도착량으로 봄
                     receivedQuantity: status === 'RECEIVED' ? Number(line.fulfilled_quantity) : null,
                 }

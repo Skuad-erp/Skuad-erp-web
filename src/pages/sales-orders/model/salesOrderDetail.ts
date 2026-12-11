@@ -3,7 +3,6 @@ import type {
     SalesOrderDetail,
     SalesOrderDifferenceReason,
     SalesOrderLine,
-    SalesOrderPerson,
     SalesOrderRejectReason,
     SalesOrderRow,
     SalesOrderUrgency,
@@ -35,11 +34,17 @@ export const labelOf = <T extends string>(labels: Record<T, string>, code: T) =>
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 export const formatDateWithWeekday = (date: string) => `${date} (${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]})`
 
-// 담당자 보조 글자 — '사번 · 직급'(Figma "BR003 · 주임"), 직급이 없으면 사번만
-export const personMeta = (person: SalesOrderPerson) => [person.employeeNumber, person.position].filter(Boolean).join(' · ')
+// 담당자 칸의 값과 보조 글자. 서버는 사번만 주고 이름, 직급은 확인 대기(신다솔 ⑬)라 이름이 있으면 값은 이름, 보조 글자는
+// 사번과 덧붙일 것(요청자 직급, 승인일), 없으면 값은 사번. 보조 글자 꼴은 전과 같음(Figma 요청자 칸). 사번이 없으면(시드 주문) "—"
+export function personCell(employeeNumber: string | null, name: string | undefined, extra: readonly (string | null | undefined)[] = []) {
+    if (!employeeNumber) return { value: '—', meta: undefined }
+    const meta = [name ? employeeNumber : undefined, ...extra].filter(Boolean).join(' · ')
+    return { value: name ?? employeeNumber, meta: meta || undefined }
+}
 
-export const totalAmountOf = (order: Pick<SalesOrderDetail, 'lines'>) =>
-    order.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+// 출고 창고 이름. 상세에 이름이 아직 없어(확인 대기, 신다솔 ⑬) 없으면 코드(본사 창고는 소속 목록으로 이름을 못 바꿈)
+export const fromWarehouseLabel = (order: Pick<SalesOrderDetail, 'fromWarehouseCode' | 'fromWarehouseName'>) =>
+    order.fromWarehouseName ?? order.fromWarehouseCode
 
 // 단위별 합계 — 'EA 30' · 단위가 섞이면 'EA 30 · L 10'(공통 규칙 '총 수량 표기': 다른 단위를 더하지 않음). 처음 나온 단위 순서
 export function quantityByUnit(lines: readonly SalesOrderLine[], pick: (line: SalesOrderLine) => number) {
@@ -48,17 +53,21 @@ export function quantityByUnit(lines: readonly SalesOrderLine[], pick: (line: Sa
     return [...totals].map(([unit, total]) => `${unit} ${formatNumber(total)}`).join(' · ')
 }
 
-// 도착 차이 — 도착 수량 − 출고 수량(출고 수량 = 요청 수량 전량). 도착 전이면 null
-export const differenceOf = (line: SalesOrderLine) => (line.receivedQuantity === null ? null : line.receivedQuantity - line.quantity)
+// 도착 차이 — 도착 수량 − 출고 수량(출고 수량 = 요청 수량 전량). 도착 전이면 null.
+// 서버 differenceQuantity는 부호가 반대(요청 - 도착)라 쓰지 않음(shared/api SalesOrderLine 주석)
+export const differenceOf = (line: SalesOrderLine) => (line.receivedQuantity === null ? null : line.receivedQuantity - line.orderedQuantity)
 
 // 재고 부족 줄 — 출고 창고 가용 재고 < 요청 수량(화면을 연 때 값, 최종 판단은 서버가 승인 직전에 다시 함 — 화면 명세 SO-02).
-// ShortageTable 한 줄 모양으로 바꿔 둠 — SO-03 출고의 409 details.items(sku · requestedQuantity · availableQuantity)와 같은 표
+// ShortageTable 한 줄 모양으로 바꿔 둠 — SO-03 출고의 409 details.items(sku, requestedQuantity, availableQuantity)와 같은 표.
+// 가용 재고가 null(서버가 아직 못 줌, 신다솔 ⑯)인 줄은 부족을 모르니 넣지 않음: 버튼을 막지 않고 승인, 출고 409가 서버 판단을 알려 줌
 export type ShortageRow = { sku: string; itemName: string; requestedQuantity: number; availableQuantity: number }
 
 export const shortageRowsOf = (lines: readonly SalesOrderLine[]): ShortageRow[] =>
-    lines
-        .filter((line) => line.availableQuantity < line.quantity)
-        .map((line) => ({ sku: line.sku, itemName: line.itemName, requestedQuantity: line.quantity, availableQuantity: line.availableQuantity }))
+    lines.flatMap((line) =>
+        line.availableQuantity !== null && line.availableQuantity < line.orderedQuantity
+            ? [{ sku: line.sku, itemName: line.itemName, requestedQuantity: line.orderedQuantity, availableQuantity: line.availableQuantity }]
+            : [],
+    )
 
 // 처리 모달이 보이는 주문 요약 — 번호, 품목 수, 총 금액. 목록 줄(SalesOrderRow)은 그대로 맞고, 상세는 summaryOf로 만듦(#62 —
 // 행 메뉴에서 연 모달은 상세를 받지 않고 목록 줄 값으로 그림)
@@ -67,7 +76,7 @@ export type OrderSummary = Pick<SalesOrderRow, 'soNumber' | 'lineCount' | 'total
 export const summaryOf = (order: SalesOrderDetail): OrderSummary => ({
     soNumber: order.soNumber,
     lineCount: order.lines.length,
-    totalAmount: totalAmountOf(order),
+    totalAmount: order.totalAmount,
 })
 
 // 처리 모달의 대상 줄(승인, 취소 확인 모달과 거절 모달 안내 첫 줄이 같이 씀) — 예: 'SO-2026-0004 (서울 강남지점) 1개 품목, 총 ₩255,000'.

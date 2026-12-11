@@ -6,19 +6,19 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatNumber } from '@/shared/lib'
+import { formatDateTime, formatNumber } from '@/shared/lib'
 import { Button } from '@/shared/ui'
 import { actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
+    fromWarehouseLabel,
     labelOf,
-    personMeta,
+    personCell,
     REJECT_REASON_LABEL,
     shortageRowsFromDetails,
     shortageRowsOf,
     summaryOf,
-    totalAmountOf,
     URGENCY_LABEL,
     type ShortageRow,
 } from '../model/salesOrderDetail'
@@ -57,7 +57,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const [dialog, setDialog] = useState<DetailAction | null>(null)
     // 거절 모달을 열 때마다 바꾸는 key — 새 양식으로 시작(지난번 입력 버림, 그때의 부족 여부로 사유를 미리 고름)
     const [rejectKey, setRejectKey] = useState(0)
-    const tenancyName = useTenancyName(order.data?.branchCode ?? '')
+    const tenancyName = useTenancyName(order.data?.toWarehouseCode ?? '')
 
     // 승인, 취소 보내기(목록 행 메뉴와 같음). 서버가 받지 않았을 때 더 할 일은 승인 직전 재고 부족뿐 — 다시 받은 상세로 띠와
     // [승인] 잠금을 그림. 다시 받기가 실패하면 서버가 준 부족 목록으로
@@ -98,7 +98,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     }
 
     // 확인 모달 대상 줄(CM-04 1줄) — 소속 목록을 못 받으면 지점 이름 대신 코드(목록 SO-01과 같음)
-    const branchLabel = order.data && tenancyName && tenancyName !== '—' ? tenancyName : (order.data?.branchCode ?? '')
+    const branchLabel = order.data && tenancyName && tenancyName !== '—' ? tenancyName : (order.data?.toWarehouseCode ?? '')
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
@@ -181,15 +181,16 @@ function DetailBody({ order, isHq, shortages }: { order: SalesOrderDetail; isHq:
 }
 
 // 거절됨(빨강) · 취소됨(회색) 띠 — 맨 위(화면 명세 SO-02 지점). 다음 할 일은 지점만([발주 요청 등록]이 지점 버튼이라).
-// 거절 · 취소한 사람 · 시각은 상세 응답에 준다는 명세가 없어 표시하지 않음(12/2)
+// 거절, 취소한 사람과 시각은 상세 응답에 준다는 명세가 없어 표시하지 않음(12/2). 서버 main 상세에 canceledBy, canceledAt이
+// 생겨 타입에는 넣었고, 표시는 따로 이슈
 function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
-    if (order.status === 'REJECTED' && order.rejection) {
-        const { reasonCode, memo } = order.rejection
+    if (order.status === 'REJECTED' && order.rejectionReasonCode) {
+        const { rejectionReasonCode, rejectionNote } = order
         return (
             <Notice tone="danger" title="본사에서 거절한 요청입니다">
                 <p>
-                    사유: <span className="text-body-strong text-text">{labelOf(REJECT_REASON_LABEL, reasonCode)}</span>
-                    {memo && <span> — {memo}</span>}
+                    사유: <span className="text-body-strong text-text">{labelOf(REJECT_REASON_LABEL, rejectionReasonCode)}</span>
+                    {rejectionNote && <span> — {rejectionNote}</span>}
                 </p>
                 {!isHq && <p className="mt-1">필요하면 [발주 요청 등록]으로 다시 요청해 주세요. 새 번호로 접수되고 이 요청은 거절됨으로 남습니다.</p>}
             </Notice>
@@ -208,32 +209,43 @@ function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 
 // '요청 정보' 카드 — 4칸 × 2줄 + 메모(Figma "SO-02 상태 · 본사 · 출고됨"). 요청 · 승인 담당자와 일시는 여기에(처리 이력 카드 없음)
 function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
-    const branchName = useTenancyName(order.branchCode)
-    const { requestedBy, approvedBy } = order
-    const requestTimeKnown = order.requestedAt.length > 10 // 시드 주문은 날짜만(D-11 — 시각을 지어내지 않음)
+    const branchName = useTenancyName(order.toWarehouseCode)
+    // 담당자는 사번 문자열, 이름과 직급은 오면 씀(personCell). 요청자 보조 글자는 직급, 승인자는 승인일을 덧붙임(전과 같음)
+    const requester = personCell(order.requestedBy, order.requestedByName, [order.requestedByPosition])
+    const approver = personCell(order.approvedBy, order.approvedByName, [order.approvedDate])
     return (
         <Card title="요청 정보">
             <InfoGrid>
                 {/* 소속 목록을 못 받으면 이름 대신 코드(목록 SO-01과 같음) */}
-                <InfoCell label="요청 지점" value={branchName && branchName !== '—' ? branchName : order.branchCode} meta={order.branchCode} />
-                <InfoCell label="요청자" value={requestedBy.name} meta={personMeta(requestedBy)} />
-                <InfoCell label="요청일" value={order.requestedAt} meta={requestTimeKnown ? undefined : '시드 주문은 요청 시각 없음'} />
+                <InfoCell
+                    label="요청 지점"
+                    value={branchName && branchName !== '—' ? branchName : order.toWarehouseCode}
+                    meta={order.toWarehouseCode}
+                />
+                <InfoCell label="요청자" value={requester.value} meta={requester.meta} />
+                {/* 시드 주문은 날짜만(D-11 — 시각을 지어내지 않음) */}
+                <InfoCell
+                    label="요청일"
+                    value={order.requestedAt ? formatDateTime(order.requestedAt) : order.requestedDate}
+                    meta={order.requestedAt ? undefined : '시드 주문은 요청 시각 없음'}
+                />
                 <InfoCell
                     label="도착 희망일"
-                    value={order.desiredArrivalDate ?? '—'}
-                    meta={order.desiredArrivalDate ? undefined : '시드 주문은 희망일 없음'}
+                    value={order.requestedDeliveryDate ?? '—'}
+                    meta={order.requestedDeliveryDate ? undefined : '시드 주문은 희망일 없음'}
                 />
                 <InfoCell label="긴급도" value={URGENCY_LABEL[order.urgency]} />
-                <InfoCell label="출고 창고 · 지점 담당 창고" value={order.fromWarehouseName} meta={order.fromWarehouseCode} />
-                {/* 거절됨은 승인자 없음 "—", 취소됨은 승인한 사람 그대로(화면 명세 SO-02 지점) */}
+                {/* 이름이 없으면(확인 대기, 신다솔 ⑬) 코드만 값으로 — 보조 글자에 같은 코드를 또 쓰지 않음 */}
                 <InfoCell
-                    label="승인자"
-                    value={approvedBy?.name ?? '—'}
-                    meta={approvedBy ? [approvedBy.employeeNumber, order.approvedAt?.slice(0, 10)].filter(Boolean).join(' · ') : undefined}
+                    label="출고 창고 · 지점 담당 창고"
+                    value={fromWarehouseLabel(order)}
+                    meta={order.fromWarehouseName ? order.fromWarehouseCode : undefined}
                 />
-                <InfoCell label="총 금액" value={<span className="text-heading">₩{formatNumber(totalAmountOf(order))}</span>} />
+                {/* 거절됨은 승인자 없음 "—", 취소됨은 승인한 사람 그대로(화면 명세 SO-02 지점) */}
+                <InfoCell label="승인자" value={approver.value} meta={approver.meta} />
+                <InfoCell label="총 금액" value={<span className="text-heading">₩{formatNumber(order.totalAmount)}</span>} />
             </InfoGrid>
-            <InfoLine label="메모">{order.memo ?? '—'}</InfoLine>
+            <InfoLine label="메모">{order.note ?? '—'}</InfoLine>
         </Card>
     )
 }
@@ -242,19 +254,21 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
 // 도착완료는 차이가 있으면 차이 사유 · 메모 줄. 오른쪽 안내만 본사 · 지점이 다름
 function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
     const pendingMeta = order.status === 'SHIPPED' ? '도착 확인하면 기록' : undefined
-    const { shippedBy, arrivedBy, difference } = order
+    const shipper = personCell(order.shippedBy, order.shippedByName)
+    const receiver = personCell(order.receivedBy, order.receivedByName)
+    const { arrivalDifferenceReasonCode, arrivalDifferenceNote } = order
     return (
         <Card title="출고 · 도착" hint={shipmentHint(order, isHq)}>
             <InfoGrid>
                 <InfoCell label="출고일" value={order.shippedDate ? formatDateWithWeekday(order.shippedDate) : '—'} />
-                <InfoCell label="출고 담당" value={shippedBy?.name ?? '—'} meta={shippedBy?.employeeNumber} />
-                <InfoCell label="도착일" value={order.arrivedDate ? formatDateWithWeekday(order.arrivedDate) : '—'} meta={pendingMeta} />
-                <InfoCell label="도착 확인자" value={arrivedBy?.name ?? '—'} meta={arrivedBy?.employeeNumber ?? pendingMeta} />
+                <InfoCell label="출고 담당" value={shipper.value} meta={shipper.meta} />
+                <InfoCell label="도착일" value={order.receivedDate ? formatDateWithWeekday(order.receivedDate) : '—'} meta={pendingMeta} />
+                <InfoCell label="도착 확인자" value={receiver.value} meta={receiver.meta ?? pendingMeta} />
             </InfoGrid>
-            {difference && (
+            {arrivalDifferenceReasonCode && (
                 <InfoLine label="차이 사유">
-                    <span className="text-body-strong text-warning">{labelOf(DIFFERENCE_REASON_LABEL, difference.reasonCode)}</span>
-                    {difference.memo && <span className="ml-2">{difference.memo}</span>}
+                    <span className="text-body-strong text-warning">{labelOf(DIFFERENCE_REASON_LABEL, arrivalDifferenceReasonCode)}</span>
+                    {arrivalDifferenceNote && <span className="ml-2">{arrivalDifferenceNote}</span>}
                 </InfoLine>
             )}
         </Card>
@@ -265,7 +279,7 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 function shipmentHint(order: SalesOrderDetail, isHq: boolean) {
     if (order.status === 'SHIPPED') {
         return isHq
-            ? `출고 때 ${order.fromWarehouseName} 재고에서 빠졌어요 · 지점이 도착 확인하면 받은 수량만 지점 재고에 더해져요`
+            ? `출고 때 ${fromWarehouseLabel(order)} 재고에서 빠졌어요 · 지점이 도착 확인하면 받은 수량만 지점 재고에 더해져요`
             : '도착 확인 전에는 지점 재고가 그대로예요 · 확인하면 받은 수량만 지점 재고에 더해져요'
     }
     // 도착완료 — 도착 차이는 본사 재고로 돌아오지 않음(AC-17)

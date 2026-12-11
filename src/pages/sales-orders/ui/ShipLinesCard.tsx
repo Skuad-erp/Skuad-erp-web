@@ -5,6 +5,7 @@
 // 승인됨일 때만 이 카드를 그림)
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
+import { fromWarehouseLabel } from '../model/salesOrderDetail'
 import { Card, UnitChip } from './detailParts'
 
 // 음수 앞은 '−'(U+2212, SO-02 차이 열과 같은 표기)
@@ -15,7 +16,7 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
         <Card
             title="출고 품목"
             badge={`${order.lines.length}품목`}
-            hint={`출고 수량은 요청 수량 전량이고, 현재고는 ${order.fromWarehouseName} 값으로 화면을 연 때 기준이에요`}
+            hint={`출고 수량은 요청 수량 전량이고, 현재고는 ${fromWarehouseLabel(order)} 값으로 화면을 연 때 기준이에요`}
         >
             <table className="w-full table-fixed border-collapse">
                 <colgroup>
@@ -54,10 +55,12 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
     )
 }
 
-// 남는 수가 음수면(현재고 < 출고 수량) 그 줄의 현재고와 출고 후를 빨강 — 위 부족 띠와 [출고 확정] 잠금의 이유를 줄에서도 보이게. 0은 정상
+// 남는 수가 음수면(현재고 < 출고 수량) 그 줄의 현재고와 출고 후를 빨강 — 위 부족 띠와 [출고 확정] 잠금의 이유를 줄에서도 보이게. 0은 정상.
+// 현재고가 null(서버가 아직 못 줌, 신다솔 ⑯)이면 현재고와 출고 후 모두 "—"(부족을 모르니 잠그지 않고 출고 409가 알려 줌)
 function ShipLineRow({ line }: { line: SalesOrderLine }) {
-    const remaining = line.availableQuantity - line.quantity
-    const short = remaining < 0
+    const available = line.availableQuantity
+    const remaining = available === null ? null : available - line.orderedQuantity
+    const short = remaining !== null && remaining < 0
     return (
         <tr className="h-14 border-b border-divider last:border-b-0">
             <td className="truncate pl-6">
@@ -67,15 +70,21 @@ function ShipLineRow({ line }: { line: SalesOrderLine }) {
             <td className="text-center">
                 <UnitChip unit={line.unit} />
             </td>
-            <td className="text-right text-body-strong text-text">{formatNumber(line.quantity)}</td>
+            <td className="text-right text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
             <td className={`text-right ${short ? 'text-body-strong text-danger' : 'text-body text-text'}`}>
-                {formatNumber(line.availableQuantity)}
+                {available === null ? <span className="text-text-hint">—</span> : formatNumber(available)}
             </td>
             <td className="pr-6 text-right">
-                <span className="text-caption text-text-secondary">
-                    {formatNumber(line.availableQuantity)} − {formatNumber(line.quantity)} →{' '}
-                </span>
-                <span className={`text-body-strong ${short ? 'text-danger' : 'text-text'}`}>{signed(remaining)}</span>
+                {available === null || remaining === null ? (
+                    <span className="text-text-hint">—</span>
+                ) : (
+                    <>
+                        <span className="text-caption text-text-secondary">
+                            {formatNumber(available)} − {formatNumber(line.orderedQuantity)} →{' '}
+                        </span>
+                        <span className={`text-body-strong ${short ? 'text-danger' : 'text-text'}`}>{signed(remaining)}</span>
+                    </>
+                )}
             </td>
         </tr>
     )

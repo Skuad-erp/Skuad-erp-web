@@ -23,6 +23,7 @@ import { isAlreadyApplied, sessionGeneration, useOrderRecovery } from '../model/
 import { actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import {
     formatDateWithWeekday,
+    fromWarehouseLabel,
     orderSummaryLine,
     shortageRowsFromDetails,
     shortageRowsOf,
@@ -66,7 +67,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const showToast = useToast()
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
     const returnToDetail = useReturnToDetail(soNumber)
-    const branchName = useTenancyName(order.data?.branchCode ?? '')
+    const branchName = useTenancyName(order.data?.toWarehouseCode ?? '')
     const fixedDate = recovery.fixedShipDateOf(soNumber)
 
     // 처음 값은 화면을 만들 때 한 번(고정 출고일 또는 오늘) — 자정 처리에서 '손대지 않았는지'를 이 값과 비교함
@@ -107,7 +108,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
 
     const drawn = (ship.isPending || ship.isSuccess) && sent ? sent : order.data
-    const branchLabel = drawn && branchName && branchName !== '—' ? branchName : (drawn?.branchCode ?? '') // 소속 목록을 못 받으면 코드
+    const branchLabel = drawn && branchName && branchName !== '—' ? branchName : (drawn?.toWarehouseCode ?? '') // 소속 목록을 못 받으면 코드
     const shippable = drawn ? actionsFor(actionTargetOf(drawn), user).ship : false
 
     // 부족 줄 — 들어올 때 이미 부족하거나 출고 409 뒤 다시 받은 상세로. 다시 받기도 실패했을 때만 서버가 준 부족 목록(SO-03 설계 결정 ④).
@@ -238,7 +239,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
                 target={confirming ? orderSummaryLine(summaryOf(confirming.order), branchLabel) : ''}
                 result={
                     confirming
-                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ${confirming.order.fromWarehouseName} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
+                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ${fromWarehouseLabel(confirming.order)} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
                         : ''
                 }
                 confirmLabel="출고 확정"
@@ -264,7 +265,7 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             {shortages.length > 0 && (
                 <Notice tone="danger" title="재고가 부족한 품목이 있어 출고할 수 없습니다">
                     <p>
-                        현재고는 {order.fromWarehouseName} 값이며, 출고할 때 서버가 다시 확인합니다. 주문은 승인됨 그대로입니다. 재고를 채운 뒤
+                        현재고는 {fromWarehouseLabel(order)} 값이며, 출고할 때 서버가 다시 확인합니다. 주문은 승인됨 그대로입니다. 재고를 채운 뒤
                         [현재고 다시 불러오기]를 눌러 주세요.
                     </p>
                     <div className="mt-3 overflow-hidden rounded-md border border-divider">
@@ -279,8 +280,13 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             {/* 명세 SO-03 '담당 출고 창고(고정), 수령 지점' 두 칸. Figma의 도착 희망일, 승인자, 요청 안내는 명세에 없어 안 만듦(결정 ⑦) */}
             <Card title="발주 요약">
                 <InfoGrid columns={2}>
-                    <InfoCell label="수령 지점" value={branchLabel} meta={order.branchCode} />
-                    <InfoCell label="출고 창고 (주문에 고정)" value={order.fromWarehouseName} meta={order.fromWarehouseCode} />
+                    <InfoCell label="수령 지점" value={branchLabel} meta={order.toWarehouseCode} />
+                    {/* 이름이 없으면(확인 대기, 신다솔 ⑬) 코드만 값으로(SO-02 요청 정보와 같음) */}
+                    <InfoCell
+                        label="출고 창고 (주문에 고정)"
+                        value={fromWarehouseLabel(order)}
+                        meta={order.fromWarehouseName ? order.fromWarehouseCode : undefined}
+                    />
                 </InfoGrid>
             </Card>
             <ShipLinesCard order={order} />
