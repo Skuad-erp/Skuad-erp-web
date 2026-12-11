@@ -242,6 +242,96 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
     }
 })
 
+// ── 공급사, 구매 주문(PO, Procurement): 팀 시드 CSV를 백엔드 적재(Procurement V4__seed_purchase_orders.sql)와 같게 옮김.
+// 칸 이름은 서버 상세(PurchaseOrderDetailResponse)와 같게 저장해 목 응답이 그대로 서버 모양이 되게 함(발주와 같은 방식).
+// 금액처럼 서버가 계산하는 칸은 응답 때 셈(handlers/purchaseOrders.ts) ──
+export type MockVendor = { vendorCode: string; name: string; active: boolean }
+
+const vendors: MockVendor[] = seed.vendors.map((row) => ({ vendorCode: row.code, name: row.name, active: row.active === 'true' }))
+
+export type MockPurchaseOrderStatus = 'DRAFT' | 'CONFIRMED' | 'RECEIVED' | 'CANCELED'
+export type MockPurchaseOrderLine = {
+    lineNo: number
+    sku: string
+    itemName: string // 주문할 때 부품명(스냅샷)
+    unit: string
+    unitPrice: number // 주문할 때 단가(스냅샷, 원)
+    orderedQuantity: number
+    receivedQuantity: number // 입고 수량, 입고 전에는 0(서버 칸이 0 기본값)
+}
+export type MockPurchaseOrder = {
+    poNumber: string
+    vendorCode: string
+    vendorName: string // 주문할 때 공급사 이름(스냅샷)
+    targetWarehouseCode: string // 납품 본사 창고
+    status: MockPurchaseOrderStatus
+    expectedArrivalDate: string | null
+    note: string | null
+    createdBy: string // 사번
+    createdAt: string | null // 서버 LocalDateTime 꼴 'yyyy-MM-ddTHH:mm:ss'(서울)
+    confirmedBy: string | null
+    confirmedDate: string | null
+    confirmedAt: string | null
+    receivedBy: string | null
+    receivedDate: string | null
+    receivedAt: string | null
+    lines: MockPurchaseOrderLine[]
+}
+
+// 시드 상태 → 서버 상태(백엔드 적재와 같음). 팀 CSV는 옛 이름(CREATED 작성, APPROVED 승인, ORDERED 발주)이고
+// 지금 명세에는 승인과 발주 단계가 없어 둘 다 확정(CONFIRMED). 모르는 값이면 조용히 넘기지 않고 멈춤
+const PO_STATUS_OF_SEED: Record<string, MockPurchaseOrderStatus> = {
+    CREATED: 'DRAFT',
+    APPROVED: 'CONFIRMED',
+    ORDERED: 'CONFIRMED',
+    RECEIVED: 'RECEIVED',
+}
+
+// 확정 4건(0003, 0004, 0006, 0007)은 예정일이 5~6월이라 모두 지연, 0004가 AC-04 입고 시연(서울 창고 릴레이 0 → 100)
+const purchaseOrders: MockPurchaseOrder[] = seed.purchaseOrders.map((row, index) => {
+    const status = PO_STATUS_OF_SEED[row.status]
+    if (!status) throw new Error(`시드 구매 주문 상태를 모릅니다: ${row.status}`)
+    const vendor = vendors.find((v) => v.vendorCode === row.vendor_code)
+    if (!vendor) throw new Error(`시드 구매 주문의 공급사를 찾지 못했습니다: ${row.vendor_code}`)
+    const draft = status === 'DRAFT'
+    return {
+        poNumber: row.po_number,
+        vendorCode: row.vendor_code,
+        vendorName: vendor.name,
+        targetWarehouseCode: row.target_warehouse_code,
+        status,
+        // 백엔드 적재는 임시저장 주문의 예정일과 확정 정보를 비우고, 메모의 '승인 대기'를 '작성 중'으로 바꿔 넣음(승인 단계가 없어서)
+        expectedArrivalDate: draft ? null : row.expected_arrival,
+        note: draft ? row.note.replace('승인 대기', '작성 중') : row.note,
+        createdBy: row.created_by,
+        // 백엔드 적재는 등록 일시를 넣지 않음(null). 그러면 등록일로 거르는 목록과 숫자에 시드 주문이 안 나올 수 있어 확인 대기
+        // (handoff 7장 신다솔). 목은 시드 주문을 목록에서 보며 개발하도록 적재 시각에 번호 순서대로 1분씩 더해 넣음(목 가정)
+        createdAt: `${SEED_LOADED_AT.slice(0, 10)}T09:${String(index).padStart(2, '0')}:00`,
+        confirmedBy: draft ? null : row.approved_by,
+        confirmedDate: draft ? null : row.ordered_at, // 백엔드 적재는 발주일(ordered_at)을 확정일로 씀
+        // 시드에 확정 시각, 입고 담당, 입고 처리 시각이 없음: 채우지 않음(D-11)
+        confirmedAt: null,
+        receivedBy: null,
+        receivedDate: row.received_at || null,
+        receivedAt: null,
+        lines: seed.purchaseOrderLines
+            .filter((line) => line.po_number === row.po_number)
+            .map((line) => {
+                const item = items.find((i) => i.sku === line.sku)
+                if (!item) throw new Error(`시드 구매 품목의 부품을 찾지 못했습니다: ${line.sku}`)
+                return {
+                    lineNo: Number(line.line_no),
+                    sku: line.sku,
+                    itemName: line.name_snapshot,
+                    unit: item.unit, // 줄 시드에 단위가 없어 부품에서(백엔드 적재 값과 같음)
+                    unitPrice: Number(line.unit_price_snapshot),
+                    orderedQuantity: Number(line.quantity),
+                    receivedQuantity: Number(line.received_quantity),
+                }
+            }),
+    }
+})
+
 export const db = {
     users: [
         // 팀 공통 시드 master/users.csv 8명(모두 ACTIVE)
@@ -265,6 +355,8 @@ export const db = {
     stocks, // 801행, 현재고 0인 행 49개
     movements, // 초기 재고 752건(현재고 양수 행) — 뒤에 쌓인 것일수록 최근
     salesOrders, // 6건 — 요청 2 · 승인 3 · 도착 완료 1(SO-2026-0001~0006, 승인 3건은 D-11), 새 요청은 SO-2026-0007부터
+    vendors, // 6곳, VD-006(동남자동차부품)만 비활성
+    purchaseOrders, // 8건: 임시저장 2, 확정 4(모두 지연), 입고 완료 2(PO-2026-0001~0008)
 }
 
 // ── 로그인 세션(웹 인증 AU-05~08) — 실제 서버처럼 세션(sid) 하나에 Refresh 토큰 하나 ──

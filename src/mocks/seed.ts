@@ -6,6 +6,9 @@ import itemsCsv from './seed/items.csv?raw'
 import initialStocksCsv from './seed/initial_stocks.csv?raw'
 import salesOrdersCsv from './seed/sample_sales_orders.csv?raw'
 import salesOrderLinesCsv from './seed/sample_sales_order_lines.csv?raw'
+import vendorsCsv from './seed/vendors.csv?raw'
+import purchaseOrdersCsv from './seed/sample_purchase_orders.csv?raw'
+import purchaseOrderLinesCsv from './seed/sample_purchase_order_lines.csv?raw'
 
 // 팀 시드는 따옴표 · 값 안 쉼표가 없는 단순 CSV(12/7 확인)라 쉼표로만 나눈다.
 // 칸 수가 머리줄과 다르면(누가 쉼표 든 값을 넣음) 조용히 틀린 값을 만들지 않고 바로 멈춤
@@ -26,4 +29,7 @@ export const seed = {
     initialStocks: parseCsv(initialStocksCsv), // demo/initial_stocks.csv — 창고 × 부품 801행
     salesOrders: parseCsv(salesOrdersCsv), // demo/sample_sales_orders.csv — 발주 6건
     salesOrderLines: parseCsv(salesOrderLinesCsv), // demo/sample_sales_order_lines.csv — 발주 품목 12줄
+    vendors: parseCsv(vendorsCsv), // master/vendors.csv: 공급사 6곳(VD-006만 비활성)
+    purchaseOrders: parseCsv(purchaseOrdersCsv), // demo/sample_purchase_orders.csv: 구매 주문 8건
+    purchaseOrderLines: parseCsv(purchaseOrderLinesCsv), // demo/sample_purchase_order_lines.csv: 구매 품목 18줄
 }
