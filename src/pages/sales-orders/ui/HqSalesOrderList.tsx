@@ -14,17 +14,17 @@ import {
     type SalesOrderStatus,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatNumber, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, Select, type Column, type RowMenuItem, type SelectOption } from '@/shared/ui'
-import { HQ_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
-import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { formatNumber, periodOf, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
+import { DataTable, KpiTile, MultiSelect, PeriodFilter, RowMenu, SearchInput, Select, type Column, type RowMenuItem, type SelectOption } from '@/shared/ui'
+import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
 export function HqSalesOrderList() {
     const user = useAuthStore((s) => s.user)
     const list = useListParams(HQ_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
-    const period = periodOf(list.params.startDate, list.params.endDate)
+    const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
     const delayed = list.params.delayed === 'true'
     const { page, size, sort, direction, keyword } = list.params
 
@@ -154,7 +154,7 @@ export function HqSalesOrderList() {
                     onChange={(value) => list.setFilter('warehouseCode', value)}
                     className="w-50"
                 />
-                <RequestPeriodFilter period={period} onChange={list.setFilters} />
+                <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
             </div>
 
             {rowActions.notices}

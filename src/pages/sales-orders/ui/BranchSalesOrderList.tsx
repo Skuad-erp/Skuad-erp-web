@@ -14,10 +14,10 @@ import {
     type SalesOrderStatus,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, KpiTile, MultiSelect, RowMenu, SearchInput, TenancyChip, type Column, type RowMenuItem } from '@/shared/ui'
-import { BRANCH_ORDER_LIST, periodOf, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
-import { OrderStatusCell, RequestPeriodFilter, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
+import { Button, DataTable, KpiTile, MultiSelect, PeriodFilter, RowMenu, SearchInput, TenancyChip, type Column, type RowMenuItem } from '@/shared/ui'
+import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
 export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
@@ -25,7 +25,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const user = useAuthStore((s) => s.user)
     const list = useListParams(BRANCH_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
-    const period = periodOf(list.params.startDate, list.params.endDate)
+    const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
     const { page, size, sort, direction, keyword } = list.params
     const orders = useSalesOrders({ page, size, sort, direction, keyword, statuses, ...period.query })
     const summary = useSalesOrderSummary()
@@ -125,7 +125,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     emptyLabel="거절 · 취소 제외"
                     className="w-50"
                 />
-                <RequestPeriodFilter period={period} onChange={list.setFilters} />
+                <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
             </div>
 
             {rowActions.notices}
