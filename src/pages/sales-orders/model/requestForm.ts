@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import type { PickedItem } from '@/features/item-picker'
 import type { CreateSalesOrderBody, SalesOrderUrgency } from '@/shared/api'
-import { addDays, formatNumber, seoulToday } from '@/shared/lib'
+import { addDays, formatNumber, seoulToday, type PricedLine } from '@/shared/lib'
 
 export const MAX_LINES = 100 // 한 주문 1~100줄(FR-SO-02)
 export const MEMO_MAX = 500 // 메모 최대 500자(FR-SO-02)
@@ -38,30 +38,10 @@ export function totalsByUnit(lines: readonly RequestLine[]): [unit: string, tota
     return [...totals]
 }
 
-// 금액을 셀 줄 — 부품을 고르고 수량이 1 이상(단위별 합계와 같은 기준)
-const isCounted = (line: RequestLine): line is RequestLine & { item: PickedItem } => line.item !== null && Number(line.quantity) > 0
-
-// 줄 금액(#64) = 고른 순간의 단가 × 요청 수량. 셀 줄이 아니면 null("—").
-// 수량 칸은 15자리까지라 곱하면 JS가 정확히 다루는 정수를 넘을 수 있음 — 그때도 틀린 숫자 대신 null
-export function lineAmount(line: RequestLine): number | null {
-    if (!isCounted(line)) return null
-    const amount = line.item.unitPrice * Number(line.quantity)
-    return Number.isSafeInteger(amount) ? amount : null
-}
-
-// 예상 금액(#64) — 줄 금액의 합. 단위와 상관없이 하나로 더함(금액은 모두 원, 수량만 단위별). 셀 줄이 없으면 null.
-// 정확히 셀 수 없는 줄이 하나라도 있으면 합도 null — 그 줄을 빼고 더하면 실제보다 작은 금액이 보임
-export function estimatedAmount(lines: readonly RequestLine[]): number | null {
-    const counted = lines.filter(isCounted)
-    if (counted.length === 0) return null
-    let sum = 0
-    for (const line of counted) {
-        const amount = lineAmount(line)
-        if (amount === null) return null
-        sum += amount
-    }
-    return Number.isSafeInteger(sum) ? sum : null
-}
+// 줄 금액과 예상 금액(#64)에 넣을 꼴: 부품을 고르고 수량이 1 이상인 줄만(단위별 합계와 같은 기준), 단가는 고른 순간의 값.
+// 계산은 PO-02와 같이 쓰려고 shared/lib로 옮김(이슈 #85)
+export const toPricedLine = ({ item, quantity }: RequestLine): PricedLine =>
+    item !== null && Number(quantity) > 0 ? { unitPrice: item.unitPrice, quantity: Number(quantity) } : null
 
 // 합계 글자 — 'EA 32 · SET 10', 고른 줄이 없으면 '—'(합계 상자 · 확인 모달)
 export const formatTotals = (totals: readonly [string, number][]) =>

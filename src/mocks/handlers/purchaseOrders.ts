@@ -13,19 +13,13 @@ import {
     type PurchaseOrderSummary,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { addDays, HQ, HQ_MANAGERS, isValidDate, seoulToday, type Role } from '@/shared/lib'
+import { addDays, HQ, HQ_MANAGERS, isValidDate, oneYearLater, seoulToday, type Role } from '@/shared/lib'
 import { currentUser, db, seoulDateTime, seoulNow, type MockPurchaseOrder, type MockPurchaseOrderLine } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
 const PAGE_SIZES = ['10', '20', '50'] // 서버 PurchaseOrderListRequest와 같음
 const DEFAULT_STATUSES: readonly PurchaseOrderStatus[] = ['DRAFT', 'CONFIRMED', 'RECEIVED'] // 상태를 안 보내면 취소 제외(서버와 같음)
-
-// 도착 예정일의 끝: 서울 오늘에서 1년 뒤 같은 날(서버 LocalDate.plusYears(1)). 2월 29일이면 다음 해 2월 28일(자바와 같음)
-function oneYearLater(today: string) {
-    const [year, month, day] = today.split('-')
-    return `${Number(year) + 1}-${month}-${month === '02' && day === '29' ? '28' : day}`
-}
 
 // 보호 API 공통 앞부분(Gateway 흉내): 로그인, 비밀번호 변경 필요, 본사 역할만(구매는 HQ 세 역할, 설계 2장 라우트 표).
 // 백엔드 main 컨트롤러에는 역할 검사가 없어, 지점 사용자를 어디서 막는지(Gateway인지 서비스인지)는 상세 명세 대기. 목은 403
