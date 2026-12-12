@@ -161,11 +161,12 @@ export const purchaseOrdersApi = {
     // 초안 수정(PO-02 수정 모드). 응답은 수정된 상세지만 화면은 쓰지 않고 다시 받음(확정, 취소와 같은 흐름)
     update: ({ poNumber, body }: { poNumber: string; body: UpdatePurchaseOrderBody }) =>
         http.patch<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, body).then((res) => res.data),
-    // 본문 없음(취소는 사유 없음, FR-PO-09)
+    // 본문 없음(취소는 사유 없음, FR-PO-09). 응답은 처리된 상세 전체(서버 cc5e74a)지만 화면은 쓰지 않고 다시 받음(수정과 같음)
     confirm: (poNumber: string) =>
-        http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
+        http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
     cancel: (poNumber: string) =>
-        http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/cancel`).then((res) => res.data),
+        http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/cancel`).then((res) => res.data),
+    // 입고는 서버에 아직 없어 응답을 { poNumber, status }로 가정
     receive: ({ poNumber, body }: { poNumber: string; body: ReceivePurchaseOrderBody }) =>
         http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/receive`, body).then((res) => res.data),
 }

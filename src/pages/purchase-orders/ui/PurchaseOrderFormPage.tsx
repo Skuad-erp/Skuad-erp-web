@@ -33,9 +33,11 @@ function PurchaseOrderEditView({ poNumber }: { poNumber: string }) {
     // 연 순간의 상세를 붙잡음: 양식은 그 값으로 한 번 채우고 그 version으로 저장. 쓰는 동안 상세를 다시 받아도(창 포커스, 다른 화면의 무효화)
     // 양식을 갈아엎거나 '고칠 수 없음'으로 바꾸지 않음. 그사이 다른 저장, 확정, 취소가 있었으면 저장할 때 서버가 409로 알려 줌.
     // 받는 중(캐시가 오래돼 다시 받는 중 포함)에는 붙잡지 않음: 옛 version으로 열면 저장이 409가 됨.
+    // 다시 받기가 실패했을 때도 붙잡지 않음: 캐시에 남은 옛 상세(그사이 확정됐을 수 있음)로 양식이 열리지 않게, 아래 '불러오지 못함'과
+    // [다시 시도]를 보임(PR #86 2차 리뷰, #93). 다시 받으면 그때 엶.
     // effect가 아니라 그리는 중에 상태를 고침(PO-03 입고 모달 열기와 같은 방식, React 문서 '이전 렌더의 정보 저장하기')
     const [opened, setOpened] = useState<PurchaseOrderDetail | null>(null)
-    if (opened === null && order.data && !order.isFetching && lock === null) setOpened(order.data)
+    if (opened === null && order.data && !order.isFetching && !order.isError && lock === null) setOpened(order.data)
 
     if (opened?.status === 'DRAFT') return <PurchaseOrderFormView order={opened} />
 

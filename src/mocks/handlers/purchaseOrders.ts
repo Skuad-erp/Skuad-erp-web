@@ -81,37 +81,11 @@ const missing = (row: PurchaseOrderRow, field: PurchaseOrderSortField) => field 
 
 const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
-// 처리 요청(확정, 취소, 입고) 공통. 서버에 아직 없어 오류 코드와 문구는 목 가정(설계 7장 ⑤). 화면은 코드로 나누지 않고
-// 서버 문구 토스트 + 재조회만 해서(12/2) 이름이 달라도 화면은 그대로
+// 처리 요청(확정, 취소, 입고) 공통. 확정과 취소의 코드와 문구는 서버(PurchaseOrderService, PurchaseOrder, cc5e74a)와 같음.
+// 입고는 서버에 아직 없어 목 가정(설계 7장 ⑤). 화면은 코드로 나누지 않고 서버 문구 토스트 + 재조회만 함(12/2)
 const notFound = () => fail(404, 'PO_NOT_FOUND', '구매 주문을 찾을 수 없습니다.')
-const statusConflict = () => fail(409, 'PO_STATUS_CONFLICT', '이미 처리된 구매 주문입니다. 바뀐 상태를 확인해 주세요.')
+const statusConflict = (message = '이미 처리된 구매 주문입니다. 바뀐 상태를 확인해 주세요.') => fail(409, 'PO_STATUS_CONFLICT', message)
 const actionResult = (order: MockPurchaseOrder) => ok<PurchaseOrderActionResult>({ poNumber: order.poNumber, status: order.status })
-
-// 확정 조건(FR-PO-06, 화면 명세 PO-02 오류 처리): 품목 1줄 이상, 도착 예정일이 오늘부터 1년 안, 모든 품목이 활성.
-// 어긋나면 400 + 칸별 details(키는 작성 요청과 같은 이름). 맨 위 문구에도 이유를 넣음: PO-03과 목록은 칸이 없어 토스트에
-// message만 보여서. 서버도 이렇게 주는지는 확인 대기(handoff 7장 신다솔)
-function confirmProblem(order: MockPurchaseOrder, today: string) {
-    if (order.lines.length === 0) return { message: '품목이 없어 확정할 수 없습니다.', details: { lines: '품목을 1개 이상 추가해 주세요.' } }
-    const expected = order.expectedArrivalDate
-    if (expected === null) {
-        return {
-            message: '도착 예정일이 없어 확정할 수 없습니다. 주문을 수정해 예정일을 넣어 주세요.',
-            details: { expectedArrivalDate: '확정하려면 도착 예정일을 입력해 주세요.' },
-        }
-    }
-    if (expected < today || expected > oneYearLater(today)) {
-        return {
-            message: '도착 예정일이 오늘부터 1년 안이 아니라 확정할 수 없습니다. 주문을 수정해 예정일을 다시 골라 주세요.',
-            details: { expectedArrivalDate: '도착 예정일은 오늘부터 1년 안이어야 합니다.' },
-        }
-    }
-    const inactive: Record<string, string> = {}
-    order.lines.forEach((line, i) => {
-        if (!db.items.find((item) => item.sku === line.sku)?.active) inactive[`lines[${i}].sku`] = '활성 부품만 주문할 수 있습니다.'
-    })
-    if (Object.keys(inactive).length > 0) return { message: '비활성 부품이 있어 확정할 수 없습니다. 주문을 수정해 빼 주세요.', details: inactive }
-    return null
-}
 
 // ── 초안 작성과 수정(PO-02). 순서와 문구는 서버(PurchaseOrderCreateRequest, PurchaseOrderUpdateRequest, PurchaseOrderService, 883a71c).
 // 서버는 두 번에 나눠 막음: ① 본문 형식(Jackson, Bean Validation): 못 읽는 값은 400 REQUEST_INVALID_FORMAT(칸 없음), 나머지는
@@ -193,6 +167,23 @@ function newItemProblem(lines: readonly DraftLine[], savedSkus: ReadonlySet<stri
 
 const isActiveHqWarehouse = (code: string) => db.warehouses.some((w) => w.warehouseCode === code && w.type === 'HQ' && w.active)
 const findActiveVendor = (code: string) => db.vendors.find((v) => v.vendorCode === code && v.active)
+
+// 확정 조건(FR-PO-06, 서버 confirmDraft 순서와 문구, cc5e74a): 예정일 없음, 오늘부터 1년 밖 → 메모 500자 초과 → 품목 0줄이나 100줄 초과 →
+// 납품 창고가 활성 본사 창고 아님 → 부품 없음, 비활성 → 공급사 비활성. 처음 걸린 칸 하나만 400 VALIDATION_ERROR(맨 위 문구는
+// 늘 '요청 값이 올바르지 않습니다.', 이유는 details에만, #93). 서버가 잠근 뒤 보는 version 충돌(409)은 목에 겹치는 요청이 없어 흉내 내지 않음
+function confirmProblem(order: MockPurchaseOrder, today: string): FieldProblem | null {
+    if (order.expectedArrivalDate === null) return { field: 'expectedArrivalDate', message: '도착 예정일을 입력해 주세요.' }
+    const arrival = arrivalDateProblem(order.expectedArrivalDate, today)
+    if (arrival) return { field: 'expectedArrivalDate', message: arrival }
+    if (order.note !== null && order.note.length > NOTE_MAX) return { field: 'note', message: `메모는 ${NOTE_MAX}자 이하여야 합니다.` }
+    if (order.lines.length === 0 || order.lines.length > DRAFT_MAX_LINES)
+        return { field: 'lines', message: `확정하려면 품목이 1~${DRAFT_MAX_LINES}줄이어야 합니다.` }
+    if (!isActiveHqWarehouse(order.targetWarehouseCode)) return { field: 'targetWarehouseCode', message: '활성 본사 납품 창고를 선택해 주세요.' }
+    const itemProblem = newItemProblem(order.lines, new Set())
+    if (itemProblem) return itemProblem
+    if (!findActiveVendor(order.vendorCode)) return { field: 'vendorCode', message: '활성 공급사를 선택해 주세요.' }
+    return null
+}
 
 // 새 줄: 부품의 지금 이름, 단위, 단가를 주문에 복사(거래 시점 값 보존, FR-PO-07, AC-06)
 function newLine(lineNo: number, line: DraftLine): MockPurchaseOrderLine {
@@ -413,16 +404,16 @@ export const purchaseOrdersHandlers = [
         if (!user) return error
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
         if (!order) return notFound()
-        if (order.status !== 'DRAFT') return statusConflict()
+        if (order.status !== 'DRAFT') return statusConflict('초안 상태의 구매 주문만 확정할 수 있습니다.')
         const today = seoulToday()
-        const problem = confirmProblem(order, today)
-        if (problem) return fail(400, 'VALIDATION_ERROR', problem.message, problem.details)
+        const confirmIssue = confirmProblem(order, today)
+        if (confirmIssue) return problem(confirmIssue.field, confirmIssue.message)
         order.status = 'CONFIRMED'
         order.version += 1
         order.confirmedBy = user.employeeNumber
         order.confirmedDate = today
         order.confirmedAt = seoulDateTime()
-        return actionResult(order)
+        return ok(toDetail(order)) // 서버처럼 상세 전체(화면은 쓰지 않고 다시 받음)
     }),
 
     // 취소: ADMIN, HQ_MANAGER만(HQ_STAFF는 403, AC-03), 임시저장이나 확정에서(아니면 409). 사유 없음, 재고 변화 없음(FR-PO-09).
@@ -430,13 +421,14 @@ export const purchaseOrdersHandlers = [
     http.post(`${PURCHASE_ORDERS}/:poNumber/cancel`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
-        if (!(HQ_MANAGERS as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '구매 주문을 취소할 권한이 없습니다.')
+        if (!(HQ_MANAGERS as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.')
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
         if (!order) return notFound()
-        if (order.status !== 'DRAFT' && order.status !== 'CONFIRMED') return statusConflict()
+        // 서버는 입고가 진행 중이거나 결과 미확인이어도 같은 코드로 막음(문구 다름). 목 입고는 한 번에 끝나 그 상태가 없음
+        if (order.status !== 'DRAFT' && order.status !== 'CONFIRMED') return statusConflict('초안 또는 확정 상태의 구매 주문만 취소할 수 있습니다.')
         order.status = 'CANCELED'
         order.version += 1
-        return actionResult(order)
+        return ok(toDetail(order))
     }),
 
     // 입고: 본사 세 역할, 확정만(아니면 409, 이미 입고 완료면 여기서 막혀 두 번 더해지지 않음, AC-05). 본문은 가정
@@ -479,7 +471,7 @@ export const purchaseOrdersHandlers = [
             })
         }
         if (Object.keys(details).length > 0) {
-            // 맨 위 문구: 수량 문제면 이유를 넣음(입고 모달은 수량 칸이 없어 토스트로 보여서, 확정 거부와 같은 판단)
+            // 맨 위 문구: 수량 문제면 이유를 넣음(입고 모달은 수량 칸이 없어 토스트로 message를 보여서). 서버 입고가 나오면 대조(목 가정)
             const message = partial ? '주문 수량 전부만 입고할 수 있습니다. 일부만 들어왔다면 공급사와 확인해 주세요.' : '요청 값이 올바르지 않습니다.'
             return fail(400, 'VALIDATION_ERROR', message, details)
         }
