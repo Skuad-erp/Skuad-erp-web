@@ -121,19 +121,20 @@ export function useVendor(vendorCode: string | null) {
 // 성공이면 목록과 활성 선택지를 무효화하고 다시 받을 때까지 기다림(모달은 그동안 '저장 중…', 닫힐 때 목록이 바뀌어 있음).
 // 상세는 무효화하지 않음: 열린 수정 모달의 상세 쿼리가 수정 전 코드로 다시 불려 코드를 바꿨으면 404가 남. 상세는 모달을 열 때마다
 // 새로 받으므로(useVendor) 남은 캐시를 쓰지 않음.
-// 실패면 결과를 모를 때(응답 없음, 503)와 그 공급사가 없어졌을 때(404)만 목록을 다시 받음. 코드 중복 409와 400은 서버가 받지 않았다고
-// 확정한 답이라 다시 받지 않음(입력값을 둔 채 칸 아래 문구, 12/3)
+// 실패면 결과를 모를 때(응답 없음, 503)와 그 공급사가 없어졌을 때(404)만 성공과 같은 범위를 다시 받음: 결과를 모르면 서버엔 반영됐을 수
+// 있어 목록만 받으면 활성 선택지(PO-01, PO-02)와 구매 주문 캐시가 옛 값으로 남음(PR #96 리뷰). 404는 그사이 다른 사람이 코드를 바꾼
+// 것이라 같이 받음. 코드 중복 409와 400은 서버가 받지 않았다고 확정한 답이라 다시 받지 않음(입력값을 둔 채 칸 아래 문구, 12/3)
 function useVendorSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
     const queryClient = useQueryClient()
+    const refreshAffected = () =>
+        Promise.all(
+            [vendorKeys.lists, vendorKeys.activeOptions, ...alsoInvalidate].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        )
     return useMutation({
         mutationFn: request,
-        onSuccess: () =>
-            Promise.all(
-                [vendorKeys.lists, vendorKeys.activeOptions, ...alsoInvalidate].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-            ),
+        onSuccess: refreshAffected,
         onError: (error) => {
-            if (isOutcomeUnknown(error) || (error instanceof ApiError && error.status === 404))
-                void queryClient.invalidateQueries({ queryKey: vendorKeys.lists })
+            if (isOutcomeUnknown(error) || (error instanceof ApiError && error.status === 404)) void refreshAffected()
         },
     })
 }
@@ -148,12 +149,16 @@ export function useUpdateVendor() {
     return useVendorSave(vendorsApi.update, [purchaseOrderKeys.all])
 }
 
-// 활성 변경(VD-05): 실패면 오류 코드와 상관없이 목록을 다시 받음(처리 요청 공통 규칙 12/2: 서버 문구 토스트 + 재조회)
+// 활성 변경(VD-05): 성공이든 실패든 공급사 캐시 전체(목록, 활성 선택지)를 다시 받음. 실패도 오류 코드와 상관없이(처리 요청 공통 규칙 12/2),
+// 결과를 모를 때 서버엔 반영됐을 수 있어 선택지도 같이(PR #96 리뷰).
+// 성공은 다시 받을 때까지 기다리고(확인 모달은 그동안 '처리 중…'), 실패는 기다리지 않음: 연결이 끊겨 실패했으면 다시 받기가 연결이
+// 돌아올 때까지 멈춰(paused) 모달이 '처리 중…'에 머묾
 export function useSetVendorActive() {
     const queryClient = useQueryClient()
+    const refreshAll = () => queryClient.invalidateQueries({ queryKey: vendorKeys.all })
     return useMutation({
         mutationFn: vendorsApi.setActive,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: vendorKeys.all }),
-        onError: () => void queryClient.invalidateQueries({ queryKey: vendorKeys.lists }),
+        onSuccess: refreshAll,
+        onError: () => void refreshAll(),
     })
 }

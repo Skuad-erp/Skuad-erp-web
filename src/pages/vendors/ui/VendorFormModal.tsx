@@ -27,9 +27,11 @@ const UNKNOWN_OUTCOME = '저장 결과를 확인하지 못했습니다. 목록�
 export function VendorFormModal({ open, target, onClose }: VendorFormModalProps) {
     const editCode = target.mode === 'edit' ? target.vendorCode : null
     const detail = useVendor(open ? editCode : null)
-    // 양식을 채울 상세: 다시 받는 중이 끝난 값을 한 번만 잡아 둠(PO-02 수정과 같은 방식). 그 뒤 다시 받아도(창 포커스, 저장 중) 입력이 바뀌지 않음
+    // 양식을 채울 상세: 모달을 연 뒤 받아 온 값을 한 번만 잡아 둠(PO-02 수정과 같은 방식). 그 뒤 다시 받아도(창 포커스, 저장 중) 입력이 바뀌지 않음.
+    // isFetchedAfterMount: 오프라인이면 조회가 멈춰(paused) isFetching이 false인 채 전에 받은 캐시가 남아 있어, 그 옛 값으로 채우지 않게
+    // (PR #96 리뷰). 연결이 돌아와 받아 온 뒤에 채움
     const [opened, setOpened] = useState<VendorDetail | null>(null)
-    if (opened === null && detail.data && !detail.isFetching && !detail.isError) setOpened(detail.data)
+    if (opened === null && detail.data && detail.isFetchedAfterMount && !detail.isFetching && !detail.isError) setOpened(detail.data)
 
     const create = useCreateVendor()
     const update = useUpdateVendor()
