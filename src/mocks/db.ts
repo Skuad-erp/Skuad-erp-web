@@ -486,5 +486,11 @@ function userOfRealAccess(accessToken: string): MockUser | null {
                 '그 도메인도 VITE_MOCK_OFF에 넣거나, 목 시드에 같은 사번을 추가해 주세요.',
         )
     }
-    return user
+    if (!user) return null
+    // 상태는 목 값을 쓰지 않고 ACTIVE로 봄(복사본을 돌려주고 원본은 그대로, #91). 목 상태는 실서버와 이어져 있지 않아
+    // (실서버에서 비밀번호를 바꿔도 목은 처음 값), 실서버에서 ACTIVE인 사번이 목에서 PENDING이면 PENDING을 검사하는
+    // 목 API가 모두 403을 줘 강제 변경 화면에서 빠져나올 수 없음. 실제 PENDING은 실서버가 판단함(재발급 응답의
+    // passwordChangeRequired로 웹이 강제 변경 화면에 두고, 실서버 API는 서버가 403). 목 로그인(목 토큰)은 위 currentUser에서
+    // 원본을 그대로 써서 PENDING이면 지금처럼 403(AU-02를 목으로 시험)
+    return { ...user, status: 'ACTIVE', passwordChangeRequired: false }
 }
