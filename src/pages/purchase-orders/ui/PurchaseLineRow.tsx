@@ -5,16 +5,17 @@ import { Controller, useWatch, type Control } from 'react-hook-form'
 import { IconX } from '@tabler/icons-react'
 import { ItemPicker } from '@/features/item-picker'
 import { formatNumber, lineAmount } from '@/shared/lib'
-import { toPricedLine, type PurchaseOrderForm } from '../model/purchaseOrderForm'
+import { toPricedLine, withSavedPrice, type PurchaseOrderForm } from '../model/purchaseOrderForm'
 
 type PurchaseLineRowProps = {
     index: number
     control: Control<PurchaseOrderForm>
     pickedSkus: readonly string[] // 모든 줄에서 고른 SKU: 부품 검색 상자가 다른 줄 것을 '담김'으로(같은 SKU 한 번, 화면 명세 PO-02)
+    savedPrices?: ReadonlyMap<string, number> // 수정 모드: 주문에 저장된 단가(이미 담긴 부품을 다시 고르면 이 단가로)
     onRemove: () => void
 }
 
-export function PurchaseLineRow({ index, control, pickedSkus, onRemove }: PurchaseLineRowProps) {
+export function PurchaseLineRow({ index, control, pickedSkus, savedPrices, onRemove }: PurchaseLineRowProps) {
     const item = useWatch({ control, name: `lines.${index}.item` })
     const orderedQuantity = useWatch({ control, name: `lines.${index}.orderedQuantity` })
     const amount = lineAmount(toPricedLine({ item, orderedQuantity }))
@@ -31,7 +32,7 @@ export function PurchaseLineRow({ index, control, pickedSkus, onRemove }: Purcha
                         <ItemPicker
                             ref={field.ref}
                             value={field.value}
-                            onChange={field.onChange}
+                            onChange={(picked) => field.onChange(withSavedPrice(picked, savedPrices))}
                             pickedSkus={pickedSkus}
                             label={`${no}번째 줄 부품`}
                             invalid={fieldState.invalid}
@@ -79,7 +80,8 @@ export function PurchaseLineRow({ index, control, pickedSkus, onRemove }: Purcha
                     )}
                 />
             </td>
-            {/* 단가: 고른 부품의 단가(고칠 수 없음, 화면 명세 PO-02). 저장할 때 서버가 그때 부품 단가로 정함(FR-PO-07) */}
+            {/* 단가: 고른 부품의 단가(고칠 수 없음, 화면 명세 PO-02). 새로 담는 부품은 저장할 때 서버가 그때 부품 단가로 정하고,
+                이미 담긴 부품은 저장된 단가 그대로(FR-PO-07) */}
             <td className={`text-right text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
             {/* 아주 큰 금액이 삭제 버튼과 겹치지 않게 말줄임(화면 읽기 프로그램은 전체를 읽음). 수량이 빈칸이나 0이면 "—" */}
             <td className="truncate pr-4 text-right">
