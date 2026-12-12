@@ -22,3 +22,10 @@ export function isValidDate(value: string) {
     const date = new Date(Date.UTC(year, month - 1, day))
     return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
+
+// 1년 뒤 같은 날(서버 LocalDate.plusYears(1)과 같음). 다음 해에 없는 2월 29일은 2월 28일. addDays(365)로 하면 2월 29일을 끼는 해에
+// 하루 어긋남. PO-02 도착 예정일의 끝(오늘부터 1년, FR-PO-06)과 목 서버가 씀
+export function oneYearLater(date: string) {
+    const [year, month, day] = date.split('-')
+    return `${Number(year) + 1}-${month}-${month === '02' && day === '29' ? '28' : day}`
+}

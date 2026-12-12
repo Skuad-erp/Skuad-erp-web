@@ -265,6 +265,7 @@ export type MockPurchaseOrder = {
     vendorName: string // 주문할 때 공급사 이름(스냅샷)
     targetWarehouseCode: string // 납품 본사 창고
     status: MockPurchaseOrderStatus
+    version: number // 저장(수정, 확정, 취소, 입고)할 때마다 1 올림. 시드는 0(서버 적재 기본값)
     expectedArrivalDate: string | null
     note: string | null
     createdBy: string // 사번
@@ -300,6 +301,7 @@ const purchaseOrders: MockPurchaseOrder[] = seed.purchaseOrders.map((row, index)
         vendorName: vendor.name,
         targetWarehouseCode: row.target_warehouse_code,
         status,
+        version: 0,
         // 백엔드 적재는 임시저장 주문의 예정일과 확정 정보를 비우고, 메모의 '승인 대기'를 '작성 중'으로 바꿔 넣음(승인 단계가 없어서)
         expectedArrivalDate: draft ? null : row.expected_arrival,
         note: draft ? row.note.replace('승인 대기', '작성 중') : row.note,

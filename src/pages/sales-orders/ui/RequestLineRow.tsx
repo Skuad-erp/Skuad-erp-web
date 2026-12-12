@@ -4,8 +4,8 @@ import { Controller, useWatch, type Control } from 'react-hook-form'
 import { IconX } from '@tabler/icons-react'
 import { ItemPicker } from '@/features/item-picker'
 import { useSingleStock } from '@/shared/api'
-import { formatNumber } from '@/shared/lib'
-import { lineAmount, type RequestForm } from '../model/requestForm'
+import { formatNumber, lineAmount } from '@/shared/lib'
+import { toPricedLine, type RequestForm } from '../model/requestForm'
 
 type RequestLineRowProps = {
     index: number
@@ -28,7 +28,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
     // 화면 명세 SO-05 — 현재고 < 안전재고면 주황 숫자, 현재고 + 요청 수량 < 안전재고면 회색 안내. 둘 다 막지 않음(FR-ST-05)
     const low = known && current < safety
     const recover = known && current + (Number(quantity) || 0) < safety
-    const amount = lineAmount({ item, quantity })
+    const amount = lineAmount(toPricedLine({ item, quantity }))
 
     return (
         <tr className="h-14 border-b border-divider">

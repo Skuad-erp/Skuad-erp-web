@@ -9,18 +9,18 @@ import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
 import { Button, ConfirmModal, useToast } from '@/shared/ui'
-import { addDays, formatNumber, seoulToday } from '@/shared/lib'
+import { addDays, estimatedAmount, formatNumber, seoulToday } from '@/shared/lib'
 import {
     DESIRED_DATE_MAX_DAYS,
     MAX_LINES,
     MEMO_MAX,
     URGENCY_OPTIONS,
     emptyLine,
-    estimatedAmount,
     formatTotals,
     requestFormDefaults,
     requestFormSchema,
     toFieldName,
+    toPricedLine,
     toRequestBody,
     totalsByUnit,
     type RequestFieldName,
@@ -60,7 +60,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
     const today = seoulToday() // 서울 기준 — 이 PC 시간대와 상관없음
     const pickedSkus = lines.flatMap((line) => (line.item ? [line.item.sku] : []))
     const totals = totalsByUnit(lines)
-    const amount = estimatedAmount(lines)
+    const amount = estimatedAmount(lines.map(toPricedLine))
     // 줄 묶음 오류 — 화면 검증(고른 품목 0줄)은 errors.lines.root(zodResolver가 줄 묶음 오류를 root에 둠), 서버 오류는 setError('lines')라
     // errors.lines. 화면 검증 쪽은 부품을 고르면 바로 숨김 — RHF는 바뀐 칸(lines.N.item)만 다시 검사해 root 오류가 다음 제출까지 남아서
     const linesError = errors.lines?.message ?? (pickedSkus.length === 0 ? errors.lines?.root?.message : undefined)

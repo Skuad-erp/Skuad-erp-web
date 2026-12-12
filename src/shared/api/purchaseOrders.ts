@@ -1,6 +1,7 @@
-// 구매 주문(PO, Procurement): 목록(PO-API-02, PO-01), 위쪽 숫자(PO-01), 상세(PO-API-03, PO-03), 확정, 취소, 입고(PO-03, PO-01 행 메뉴).
-// 이름과 모양은 Procurement 레포 main(d9a9c29, 12/11)의 DTO 그대로 씀(발주 #73과 같은 방식): Network 탭 응답과 화면 코드가
-// 같은 이름이고, 400 details 키를 그대로 칸에 붙임. 확정, 취소, 입고는 서버에 아직 없어 주소와 본문은 가정
+// 구매 주문(PO, Procurement): 목록(PO-API-01, PO-01), 위쪽 숫자(PO-API-02, PO-01), 상세(PO-API-03, PO-03), 초안 작성과 수정(PO-API-04, 05, PO-02),
+// 확정, 취소, 입고(PO-API-06~08, PO-03, PO-01 행 메뉴). 번호는 API 명세 요약(docs/specs/api-main.md 55~62행).
+// 이름과 모양은 Procurement 레포 main의 DTO 그대로 씀(조회와 작성 d9a9c29, 수정 883a71c, 발주 #73과 같은 방식): Network 탭 응답과
+// 화면 코드가 같은 이름이고, 400 details 키를 그대로 칸에 붙임. 확정, 취소, 입고는 서버에 아직 없어 주소와 본문은 가정
 // (설계 docs/designs/po-purchase-orders.md 2장)
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
@@ -79,13 +80,16 @@ export type PurchaseOrderLine = {
 
 // 구매 주문 상세(서버 PurchaseOrderDetailResponse). 담당자는 사번 문자열(이름 칸 없음), 일시는 LocalDateTime(서울)이라
 // 화면은 formatDateTime으로 보임. 시드 주문은 받은 값만 있고 나머지는 null(D-11 '시드에 없는 처리 정보 임의 보완 금지').
-// version 칸이 없어 수정 요청에 version을 넣지 않음, 취소한 사람과 시각 칸도 없어 표시하지 않음(설계 2장)
+// 취소한 사람과 시각 칸은 없어 표시하지 않음(설계 2장)
 export type PurchaseOrderDetail = {
     poNumber: string
     vendorCode: string
     vendorName: string
     targetWarehouseCode: string // 납품 창고 코드(본사 창고). 이름 칸이 없어 화면이 창고 선택지에서 찾음(설계 5장 ⑨)
     status: PurchaseOrderStatus
+    // 주문 버전: 저장할 때마다 서버가 올림. 수정 요청에 화면에서 본 값을 그대로 넣어, 그사이 다른 저장이 있었으면 서버가
+    // 409 PO_VERSION_CONFLICT로 거절(공통 규칙 '수정 요청에는 version', 883a71c에서 생김, 12/11 설계 때는 없었음)
+    version: number
     expectedArrivalDate: string | null
     note: string | null
     createdBy: string // 작성자 사번
@@ -99,6 +103,29 @@ export type PurchaseOrderDetail = {
     totalAmount: number
     lines: PurchaseOrderLine[]
 }
+
+// 초안 작성 본문(서버 PurchaseOrderCreateRequest). 단가는 보내지 않음: 서버가 Item에서 지금 단가를 가져와 주문에 저장(FR-PO-07, AC-06).
+// 서버 검사: 공급사는 활성, 납품 창고는 활성 본사, 도착 예정일은 넣었다면 서울 오늘부터 1년 뒤까지, 메모 500자, 품목 100줄까지,
+// 같은 SKU 한 번, 활성 부품만, 수량은 1 이상 정수. 어긋나면 400 VALIDATION_ERROR + details(칸 이름 그대로, 품목은 lines[보낸 순서].sku)
+export type PurchaseOrderDraftLine = { sku: string; orderedQuantity: number }
+export type CreatePurchaseOrderBody = {
+    vendorCode: string
+    targetWarehouseCode: string
+    expectedArrivalDate: string | null // yyyy-MM-dd. 초안은 비워도 됨(null), 확정할 때 필요(FR-PO-08)
+    note: string | null
+    lines: PurchaseOrderDraftLine[] // 초안은 비어도 됨
+}
+
+// 초안 작성 성공(201): 새 번호와 DRAFT. 화면은 이 번호의 상세(PO-03)로 감
+export type CreatePurchaseOrderResult = {
+    poNumber: string
+    status: PurchaseOrderStatus
+}
+
+// 초안 수정 본문(서버 PurchaseOrderUpdateRequest, 883a71c): version은 꼭 넣고, 나머지 칸은 안 보내면 그대로, 보내면 바꿈.
+// 예정일과 메모는 null을 보내면 비움, 공급사와 창고는 보냈는데 비었으면 400. lines는 보내면 남길 품목 전체: 이미 담긴 SKU는 저장 단가를
+// 그대로 쓰고(수량만 바뀜) 새 SKU만 지금 단가로 담음(FR-PO-07, AC-06). 임시저장(DRAFT)만 고칠 수 있음(아니면 409 PO_STATUS_CONFLICT)
+export type UpdatePurchaseOrderBody = { version: number } & Partial<CreatePurchaseOrderBody>
 
 // 입고 본문(서버에 아직 없어 가정, 발주 도착 본문과 같은 꼴, 설계 2장과 7장 ④): 실제 입고일과 줄마다 입고 수량.
 // 전량만 받아(D-02, AC-14 일부 수량은 전체 거절) 입고 수량 = 주문 수량. 화면이 본 수량을 그대로 보내므로 그사이 주문이 바뀌었으면 서버가 거절
@@ -129,6 +156,11 @@ export const purchaseOrdersApi = {
     // 주소의 번호를 그대로 경로에 넣으므로 인코딩('/', '?'가 섞인 주소로 다른 API를 부르지 않게, 발주 상세와 같음)
     detail: (poNumber: string, signal?: AbortSignal) =>
         http.get<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, { signal }).then((res) => res.data),
+    // 초안 작성(PO-02 등록). 응답은 번호와 상태만
+    create: (body: CreatePurchaseOrderBody) => http.post<CreatePurchaseOrderResult>('/api/purchase-orders', body).then((res) => res.data),
+    // 초안 수정(PO-02 수정 모드). 응답은 수정된 상세지만 화면은 쓰지 않고 다시 받음(확정, 취소와 같은 흐름)
+    update: ({ poNumber, body }: { poNumber: string; body: UpdatePurchaseOrderBody }) =>
+        http.patch<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, body).then((res) => res.data),
     // 본문 없음(취소는 사유 없음, FR-PO-09)
     confirm: (poNumber: string) =>
         http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
@@ -239,10 +271,38 @@ function usePurchaseOrderAction<V>(
     })
 }
 
-// 확정(PO-API-05 가정): 임시저장만. 확정하려면 품목 1줄 이상, 도착 예정일(오늘부터 1년 안), 모든 품목이 활성(FR-PO-06, PO-02 오류 처리)
+// 초안 작성(PO-02 [임시저장], [확정]의 첫 요청): 다시 보내지 않음(queryClient 기본값). 같은 요청의 중복 반영을 막는 장치가 명세에 없어
+// 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있음(발주 제출 useCreateSalesOrder와 같은 판단).
+// 성공하면 구매 주문 캐시 전체(목록, 숫자)를 무효화하고 기다림: 화면이 PO-03으로 갈 때 PO-01 목록과 숫자도 새 주문을 셈.
+// 실패해도 무효화(기다리지 않음): 결과를 모르면(응답 없음, 503) 화면이 '구매 목록에서 확인'으로 보내는데, 30초 캐시가 남아 있으면
+// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음)
+export function useCreatePurchaseOrder() {
+    const queryClient = useQueryClient()
+    const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
+    return useMutation({
+        mutationFn: purchaseOrdersApi.create,
+        onSuccess: () => invalidateAll(),
+        onError: () => void invalidateAll(),
+    })
+}
+
+// 초안 수정(PO-02 수정 모드): 작성과 같이 다시 보내지 않음. 성공이든 실패든 구매 주문 캐시 전체를 무효화:
+// 성공이면 바뀐 상세, 목록 금액과 예정일을 다시 받고, 실패(409 그사이 확정, 취소, 다른 저장)면 화면이 PO-03으로 가서 지금 상태를 보여 줌(명세 PO-02 오류 처리).
+// 성공 때만 다시 받기를 기다림(PO-03에 바뀐 값이 그려진 채로 도착), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음)
+export function useUpdatePurchaseOrder() {
+    const queryClient = useQueryClient()
+    const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
+    return useMutation({
+        mutationFn: purchaseOrdersApi.update,
+        onSuccess: () => invalidateAll(),
+        onError: () => void invalidateAll(),
+    })
+}
+
+// 확정(PO-API-06 가정): 임시저장만. 확정하려면 품목 1줄 이상, 도착 예정일(오늘부터 1년 안), 모든 품목이 활성(FR-PO-06, PO-02 오류 처리)
 export const useConfirmPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.confirm, (poNumber: string) => poNumber)
-// 취소(PO-API-06 가정): 임시저장이나 확정에서, ADMIN과 HQ_MANAGER만(HQ_STAFF는 403, AC-03). 사유 없음, 재고 변화 없음(FR-PO-09)
+// 취소(PO-API-07 가정): 임시저장이나 확정에서, ADMIN과 HQ_MANAGER만(HQ_STAFF는 403, AC-03). 사유 없음, 재고 변화 없음(FR-PO-09)
 export const useCancelPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.cancel, (poNumber: string) => poNumber)
-// 입고(PO-API-07 가정): 본사 세 역할, 확정만, 주문당 한 번, 전량만(FR-PO-10, AC-05, AC-14). 입고일이 틀리면 400 VALIDATION_ERROR +
+// 입고(PO-API-08 가정): 본사 세 역할, 확정만, 주문당 한 번, 전량만(FR-PO-10, AC-05, AC-14). 입고일이 틀리면 400 VALIDATION_ERROR +
 // details { receivedDate: 문구 }, 이미 입고됐거나 확정이 아니면 409, 같은 처리가 이미 반영됐으면 422 STOCK_CHANGE_KEY_MISMATCH(가정, 7장 ④)
 export const useReceivePurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.receive, ({ poNumber }) => poNumber, [stockKeys.all])

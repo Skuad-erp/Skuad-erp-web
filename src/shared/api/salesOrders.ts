@@ -299,9 +299,13 @@ export function useFetchSalesOrder() {
 // (출고 때 본사 차감 · 도착 때 지점 가산 — AC-17)
 export function useCreateSalesOrder() {
     const queryClient = useQueryClient()
+    const invalidateAll = () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
     return useMutation({
         mutationFn: salesOrdersApi.create,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all }),
+        onSuccess: () => invalidateAll(),
+        // 실패해도 무효화(기다리지 않음): 결과를 모르면 SO-05가 '발주 목록에서 확인'으로 보내는데, 캐시가 남아 있으면 옛 목록이
+        // 보여 다시 제출할 수 있어서(구매 등록과 같은 이유, PR #86 리뷰)
+        onError: () => void invalidateAll(),
     })
 }
 

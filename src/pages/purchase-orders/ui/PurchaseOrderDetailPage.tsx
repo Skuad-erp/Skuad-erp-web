@@ -88,9 +88,15 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
                         주문 취소
                     </Button>
                 )}
-                {/* PO-02 수정 모드(설계 3-4). 화면은 PO-02 이슈에서 만듦 */}
+                {/* PO-02 수정 모드(설계 3-4). 상세에서 왔다고 알려(state.from) 저장 뒤, [취소] 때 뒤로 돌아오게: 상세로 바꿔 열면 기록에 상세가
+                    두 번 남아 상세의 뒤로가 한 번 헛돎(SO-02 → SO-03 출고 처리와 같은 이유, useReturnToDetail) */}
                 {actions?.edit && (
-                    <Button variant="secondary" locked={locked} onClick={() => navigate(`/purchase-orders/${poNumber}/edit`)} className="w-24">
+                    <Button
+                        variant="secondary"
+                        locked={locked}
+                        onClick={() => navigate(`/purchase-orders/${poNumber}/edit`, { state: { from: 'detail' } })}
+                        className="w-24"
+                    >
                         수정
                     </Button>
                 )}
