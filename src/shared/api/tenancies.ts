@@ -2,13 +2,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { http } from './http'
 
-// 상세 명세 대기 — 가정: 필드 이름. FR-TN-01은 '유형 · 코드 · 이름 · 활성 여부'까지만 정함 → User/Auth와 같은 이름을 씀
+// 12/12 백엔드 확정(이슈 #87): 항목은 code, type, name, active. 사용자 정보의 tenancyCode 값과 이 code를 비교해 이름을 찾음.
+// 줄인 이름(칩용 '강남지점')은 주지 않음
 export type Tenancy = {
-    tenancyType: 'HQ' | 'BRANCH'
-    tenancyCode: string // 본사 HQ, 지점은 지점 창고 코드
+    type: 'HQ' | 'BRANCH'
+    code: string // 본사 HQ, 지점은 지점 창고 코드. 본사 창고(WH-HQ-*)는 소속이 아니라 목록에 없음
     name: string // 본사 '본사', 지점은 창고명(예: 서울 강남지점)
     active: boolean
 }
+
+// 응답 data: 팀 목록 규칙의 { items, totalCount }, 페이지 없음(건수가 적어 한 번에 다 줌). 정렬은 HQ 먼저, 지점은 코드 오름차순
+type TenancyListResponse = { items: Tenancy[]; totalCount: number }
 
 // 비활성 포함은 이름 바꾸기용(폐점 지점 소속 사용자 — MY-01 · US-01), 활성만은 고르기용(US-02 소속 칸)
 type TenancyListParams = { includeInactive: boolean }
@@ -18,11 +22,11 @@ export const tenancyKeys = {
 }
 
 export const tenanciesApi = {
-    // 페이지 없이 전체 배열(FR-TN-01). 상세 명세 대기 — 가정: 파라미터 이름 includeInactive, 활성만이면 빼고 보냄
+    // 비활성 포함은 includeInactive=true, 활성만이면 빼고 보냄(서버 기본값이 활성만). 화면은 items만 씀(totalCount는 쓰는 곳 없음)
     list: ({ includeInactive }: TenancyListParams, signal?: AbortSignal) =>
         http
-            .get<Tenancy[]>('/api/tenancies', { params: includeInactive ? { includeInactive: true } : undefined, signal })
-            .then((res) => res.data),
+            .get<TenancyListResponse>('/api/tenancies', { params: includeInactive ? { includeInactive: true } : undefined, signal })
+            .then((res) => res.data.items),
 }
 
 // 403이어도 화면 전체를 CM-01로 바꾸지 않음(app/queryClient 기본값 throwOnError를 끔) — 소속 목록은 코드를 이름으로
@@ -42,5 +46,5 @@ export function useTenancies(params: TenancyListParams) {
 // MY-01에만 있던 것을 SO-05(요청 지점 · 받는 창고)도 쓰게 되어 여기로 옮김(pages끼리는 import할 수 없음)
 export function useTenancyName(tenancyCode: string) {
     const { data, isPending } = useTenancies({ includeInactive: true })
-    return data?.find((t) => t.tenancyCode === tenancyCode)?.name ?? (isPending ? '' : '—')
+    return data?.find((t) => t.code === tenancyCode)?.name ?? (isPending ? '' : '—')
 }
