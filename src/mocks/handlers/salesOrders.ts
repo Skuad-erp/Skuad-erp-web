@@ -415,7 +415,7 @@ export const salesOrdersHandlers = [
     // 출고 창고와 수령 지점이 활성인지 보고(FR-SO-09. 코드는 내부 IV-API-01의 400 WAREHOUSE_INACTIVE를 빌린 가정 — ⑩),
     // 모든 줄의 출고 창고 현재고를 먼저 검사해 하나라도 모자라면 아무것도 바꾸지 않고 409(FR-IF-02 전체 거부).
     // 통과하면 줄마다 출고 창고 재고를 빼고 version을 올리고(출고 전에 연 IV-02 조정이 409로 알게 — FR-AD-04) 이동 기록(출고, 음수)을 남김.
-    // 지점 재고는 도착 확인 때(AC-17). 이동 기록의 출처 SO 번호, 변동 후 수량은 IV-03을 만들 때 더함
+    // 지점 재고는 도착 확인 때(AC-17). 이동 기록에는 사유 SO_SHIPMENT와 출처 SO 번호를 남김(변동 후 수량은 IV-03 응답 항목에 없어 남기지 않음, FR-MV-03)
     http.post(`${SALES_ORDERS}/:soNumber/ship`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -451,6 +451,10 @@ export const salesOrdersHandlers = [
                 warehouseCode: order.fromWarehouseCode,
                 type: 'OUTBOUND',
                 quantity: -line.orderedQuantity,
+                reason: 'SO_SHIPMENT',
+                sourceType: 'SO',
+                sourceNo: order.soNumber,
+                actorEmployeeNo: user.employeeNumber,
                 actorName: user.name,
                 movedAt,
             })
@@ -541,7 +545,18 @@ export const salesOrdersHandlers = [
             }
             stock.currentQuantity += quantity
             stock.version += 1
-            db.movements.push({ sku: line.sku, warehouseCode: order.toWarehouseCode, type: 'INBOUND', quantity, actorName: user.name, movedAt })
+            db.movements.push({
+                sku: line.sku,
+                warehouseCode: order.toWarehouseCode,
+                type: 'INBOUND',
+                quantity,
+                reason: 'SO_ARRIVAL',
+                sourceType: 'SO',
+                sourceNo: order.soNumber,
+                actorEmployeeNo: user.employeeNumber,
+                actorName: user.name,
+                movedAt,
+            })
         }
         order.status = 'RECEIVED'
         order.receivedDate = date

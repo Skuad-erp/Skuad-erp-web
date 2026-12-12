@@ -2,6 +2,7 @@ import { env } from '@/shared/config'
 import { authHandlers } from './auth'
 import { inventoryHandlers } from './inventory'
 import { itemsHandlers } from './items'
+import { movementsHandlers } from './movements'
 import { purchaseOrdersHandlers } from './purchaseOrders'
 import { salesOrdersHandlers } from './salesOrders'
 import { tenanciesHandlers } from './tenancies'
@@ -21,6 +22,8 @@ const byDomain = {
     warehouses: warehousesHandlers,
     items: itemsHandlers,
     inventory: inventoryHandlers,
+    // 이동 이력은 재고와 같은 Inventory 서비스지만 실서버가 여는 날이 달라(재고 12/16, 이력 12/17) 따로 끔
+    movements: movementsHandlers,
     salesOrders: salesOrdersHandlers,
     // 공급사 선택지와 구매 주문은 같은 Procurement 서비스지만 주소가 달라 따로 끔(auth, users와 같은 방식)
     vendors: vendorsHandlers,

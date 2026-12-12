@@ -6,8 +6,8 @@ export { useMe, userKeys } from './users'
 export type { UserDetail } from './users'
 export { useTenancies, useTenancyName } from './tenancies'
 export type { Tenancy } from './tenancies'
-export { useWarehouseOptions, warehouseKeys } from './warehouses'
-export type { WarehouseOption } from './warehouses'
+export { useEveryWarehouse, useWarehouseOptions, warehouseKeys } from './warehouses'
+export type { WarehouseListParams, WarehouseOption, WarehouseRow } from './warehouses'
 export { useActiveVendorOptions, vendorKeys } from './vendors'
 export type { VendorOption } from './vendors'
 export { itemKeys, useItemSearch } from './items'
@@ -36,6 +36,17 @@ export type {
     StockSummary,
     StockWarehouseRow,
 } from './inventory'
+export {
+    MOVEMENT_DEFAULT_DAYS,
+    MOVEMENT_DEFAULT_PAGE_SIZE,
+    MOVEMENT_MAX_DAYS,
+    MOVEMENT_PAGE_SIZES,
+    MOVEMENT_REASONS,
+    MOVEMENT_SORT_FIELDS,
+    movementKeys,
+    useMovements,
+} from './movements'
+export type { MovementListParams, MovementReason, MovementRow, MovementSortField, MovementSourceType } from './movements'
 export {
     cancelSalesOrderRefetches,
     SALES_ORDER_DEFAULT_DAYS,

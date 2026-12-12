@@ -1,5 +1,12 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션과 Refresh 쿠키 통만 localStorage(아래 이유)
-import type { MovementType, SalesOrderDifferenceReason, SalesOrderRejectReason, Tenancy } from '@/shared/api'
+import type {
+    MovementReason,
+    MovementSourceType,
+    MovementType,
+    SalesOrderDifferenceReason,
+    SalesOrderRejectReason,
+    Tenancy,
+} from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { env } from '@/shared/config'
 import { HQ, type Role } from '@/shared/lib'
@@ -113,12 +120,17 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
     }
 })
 
-// 이동 이력(원장, FR-MV-01) — 지금은 IV-01 상세 패널의 최근 이동 5건에만 씀. IV-02 조정 · 출고 · 도착 · 입고가 붙으면 여기에 쌓음
+// 이동 이력(원장, FR-MV-01) — IV-01 상세 패널의 최근 이동 5건과 IV-03 목록이 읽음. 입고, 출고, 도착이 여기에 쌓음(조정은 IV-02 때).
+// 서버처럼 쌓기만 함(고치거나 지우지 않음) — 배열 순서 + 1을 원장 id로 씀(movements 핸들러)
 export type MockMovement = {
     sku: string
     warehouseCode: string
     type: MovementType
     quantity: number // 부호 포함
+    reason: MovementReason
+    sourceType: MovementSourceType
+    sourceNo: string | null // 초기 재고는 null
+    actorEmployeeNo: string // 초기 재고는 'SYSTEM'
     actorName: string
     movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
 }
@@ -126,7 +138,7 @@ export type MockMovement = {
 // 시드 적재 시각 — 목 전용 가정(팀 시드에 적재 시각이 없음). 서버는 실제 적재 때 시각을 씀
 const SEED_LOADED_AT = '2026-11-20 09:00'
 
-// 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건, 사유 '초기 재고', 실행자 SYSTEM(화면 표시는 Figma처럼 '시스템' — 가정)
+// 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건. 사유, 출처, 실행자는 Inventory main 시드 적재(InventorySeedRunner)와 같은 값
 const movements: MockMovement[] = stocks
     .filter((s) => s.currentQuantity > 0)
     .map((s) => ({
@@ -134,6 +146,10 @@ const movements: MockMovement[] = stocks
         warehouseCode: s.warehouseCode,
         type: 'ADJUST',
         quantity: s.currentQuantity,
+        reason: 'INITIAL_STOCK',
+        sourceType: 'SEED',
+        sourceNo: null,
+        actorEmployeeNo: 'SYSTEM',
         actorName: '시스템',
         movedAt: SEED_LOADED_AT,
     }))
