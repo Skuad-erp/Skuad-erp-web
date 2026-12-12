@@ -85,16 +85,21 @@ export {
     purchaseOrderKeys,
     useCancelPurchaseOrder,
     useConfirmPurchaseOrder,
+    useCreatePurchaseOrder,
     useFetchPurchaseOrder,
     usePurchaseOrder,
     useReceivePurchaseOrder,
     usePurchaseOrders,
     usePurchaseOrderSummary,
+    useUpdatePurchaseOrder,
 } from './purchaseOrders'
 export type {
+    CreatePurchaseOrderBody,
+    CreatePurchaseOrderResult,
     PurchaseOrderActionOutcome,
     PurchaseOrderActionResult,
     PurchaseOrderDetail,
+    PurchaseOrderDraftLine,
     PurchaseOrderLine,
     PurchaseOrderListParams,
     PurchaseOrderRow,
@@ -102,4 +107,5 @@ export type {
     PurchaseOrderStatus,
     PurchaseOrderSummary,
     ReceivePurchaseOrderBody,
+    UpdatePurchaseOrderBody,
 } from './purchaseOrders'

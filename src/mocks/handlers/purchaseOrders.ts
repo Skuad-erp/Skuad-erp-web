@@ -4,6 +4,7 @@ import {
     PURCHASE_ORDER_MAX_DAYS,
     PURCHASE_ORDER_SORT_FIELDS,
     PURCHASE_ORDER_STATUSES,
+    type CreatePurchaseOrderResult,
     type PurchaseOrderActionResult,
     type PurchaseOrderDetail,
     type PurchaseOrderRow,
@@ -13,13 +14,18 @@ import {
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { addDays, HQ, HQ_MANAGERS, isValidDate, seoulToday, type Role } from '@/shared/lib'
-import { currentUser, db, seoulDateTime, seoulNow, type MockPurchaseOrder } from '../db'
+import { currentUser, db, seoulDateTime, seoulNow, type MockPurchaseOrder, type MockPurchaseOrderLine } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
 const PAGE_SIZES = ['10', '20', '50'] // 서버 PurchaseOrderListRequest와 같음
 const DEFAULT_STATUSES: readonly PurchaseOrderStatus[] = ['DRAFT', 'CONFIRMED', 'RECEIVED'] // 상태를 안 보내면 취소 제외(서버와 같음)
-const MAX_EXPECTED_DAYS = 365 // 도착 예정일은 오늘부터 1년 안(FR-PO-06). '1년'을 365일로 본 건 목 가정
+
+// 도착 예정일의 끝: 서울 오늘에서 1년 뒤 같은 날(서버 LocalDate.plusYears(1)). 2월 29일이면 다음 해 2월 28일(자바와 같음)
+function oneYearLater(today: string) {
+    const [year, month, day] = today.split('-')
+    return `${Number(year) + 1}-${month}-${month === '02' && day === '29' ? '28' : day}`
+}
 
 // 보호 API 공통 앞부분(Gateway 흉내): 로그인, 비밀번호 변경 필요, 본사 역할만(구매는 HQ 세 역할, 설계 2장 라우트 표).
 // 백엔드 main 컨트롤러에는 역할 검사가 없어, 지점 사용자를 어디서 막는지(Gateway인지 서비스인지)는 상세 명세 대기. 목은 403
@@ -99,7 +105,7 @@ function confirmProblem(order: MockPurchaseOrder, today: string) {
             details: { expectedArrivalDate: '확정하려면 도착 예정일을 입력해 주세요.' },
         }
     }
-    if (expected < today || expected > addDays(today, MAX_EXPECTED_DAYS)) {
+    if (expected < today || expected > oneYearLater(today)) {
         return {
             message: '도착 예정일이 오늘부터 1년 안이 아니라 확정할 수 없습니다. 주문을 수정해 예정일을 다시 골라 주세요.',
             details: { expectedArrivalDate: '도착 예정일은 오늘부터 1년 안이어야 합니다.' },
@@ -111,6 +117,99 @@ function confirmProblem(order: MockPurchaseOrder, today: string) {
     })
     if (Object.keys(inactive).length > 0) return { message: '비활성 부품이 있어 확정할 수 없습니다. 주문을 수정해 빼 주세요.', details: inactive }
     return null
+}
+
+// ── 초안 작성과 수정(PO-02). 순서와 문구는 서버(PurchaseOrderCreateRequest, PurchaseOrderUpdateRequest, PurchaseOrderService, 883a71c).
+// 서버는 두 번에 나눠 막음: ① 본문 형식(Jackson, Bean Validation): 못 읽는 값은 400 REQUEST_INVALID_FORMAT(칸 없음), 나머지는
+// 칸마다 모아 400 VALIDATION_ERROR ② 업무 검사(서비스): 앞에서부터 처음 걸린 칸 하나만 400. 목도 같은 두 단계 ──
+
+const SKU_PATTERN = /^[A-Z0-9-]{1,50}$/
+const DRAFT_MAX_LINES = 100
+const NOTE_MAX = 500
+
+const formatError = () => fail(400, 'REQUEST_INVALID_FORMAT', '요청 형식이 올바르지 않습니다.')
+const problem = (field: string, message: string) => invalid({ [field]: message })
+// 수정의 409 두 가지(코드와 문구는 서버 예외 그대로). 화면은 둘 다 문구 토스트 + PO-03(이슈 #85 12/12 결정)
+const draftOnly = () => fail(409, 'PO_STATUS_CONFLICT', '초안 상태의 구매 주문만 수정할 수 있습니다.')
+const versionConflict = () => fail(409, 'PO_VERSION_CONFLICT', '다른 변경이 이미 저장되었습니다. 구매 주문을 다시 조회해 주세요.')
+
+type DraftLineInput = { sku?: unknown; orderedQuantity?: unknown } | null
+type DraftLine = { sku: string; orderedQuantity: number }
+type FieldProblem = { field: string; message: string }
+
+const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
+
+// ① 본문 형식. has(칸): 작성은 모든 칸을, 수정은 보낸 칸만 봄. 못 읽는 값(날짜 꼴이 아닌 예정일, 배열이 아닌 품목, 정수가 아닌 수량)이면
+// 'format', 아니면 칸별 문구(없으면 빈 객체). 공급사와 창고가 비었는지는 작성만 여기서 봄(수정은 보냈을 때 업무 검사에서)
+function draftFormatProblem(body: Record<string, unknown>, has: (field: string) => boolean, create: boolean): 'format' | Record<string, string> {
+    const { vendorCode, targetWarehouseCode, expectedArrivalDate, note, lines } = body
+    if (has('expectedArrivalDate') && expectedArrivalDate != null && !(typeof expectedArrivalDate === 'string' && isValidDate(expectedArrivalDate)))
+        return 'format'
+    if (has('lines') && lines != null && !Array.isArray(lines)) return 'format'
+    const list: DraftLineInput[] = Array.isArray(lines) ? lines : []
+    if (list.some((line) => line?.orderedQuantity != null && !Number.isSafeInteger(line.orderedQuantity))) return 'format'
+
+    const details: Record<string, string> = {}
+    if (create && isBlank(vendorCode)) details.vendorCode = '공급사 코드를 입력해 주세요.'
+    if (create && isBlank(targetWarehouseCode)) details.targetWarehouseCode = '납품 창고 코드를 입력해 주세요.'
+    else if (typeof targetWarehouseCode === 'string' && targetWarehouseCode.length > 32) details.targetWarehouseCode = '납품 창고 코드는 32자 이하여야 합니다.'
+    if (typeof note === 'string' && note.length > NOTE_MAX) details.note = `메모는 ${NOTE_MAX}자 이하여야 합니다.`
+    if (list.length > DRAFT_MAX_LINES) details.lines = `품목은 최대 ${DRAFT_MAX_LINES}줄까지 입력할 수 있습니다.`
+    list.forEach((line, i) => {
+        if (line === null) {
+            details[`lines[${i}]`] = '빈 품목은 입력할 수 없습니다.'
+            return
+        }
+        if (isBlank(line.sku)) details[`lines[${i}].sku`] = '부품 코드를 입력해 주세요.'
+        else if ((line.sku as string).length > 64) details[`lines[${i}].sku`] = '부품 코드는 64자 이하여야 합니다.'
+        if (line.orderedQuantity == null) details[`lines[${i}].orderedQuantity`] = '주문 수량을 입력해 주세요.'
+        else if ((line.orderedQuantity as number) <= 0) details[`lines[${i}].orderedQuantity`] = '주문 수량은 1 이상이어야 합니다.'
+    })
+    return details
+}
+
+// 예정일(넣었을 때만): 서울 오늘부터 1년 뒤 같은 날까지(서버 validateDraftExpectedArrivalDate)
+const arrivalDateProblem = (date: string | null, today: string) =>
+    date !== null && (date < today || date > oneYearLater(today)) ? '도착 예정일은 오늘부터 1년 뒤까지 입력할 수 있습니다.' : null
+
+// 품목: SKU 앞뒤 공백을 빼고 대문자로 바꾼 뒤 꼴과 중복을 봄(서버 normalizeDraftLines). 처음 걸린 줄 하나만
+function normalizeLines(lines: DraftLineInput[]): { lines: DraftLine[] } | FieldProblem {
+    const seen = new Set<string>()
+    const result: DraftLine[] = []
+    for (const [i, line] of lines.entries()) {
+        const sku = String(line?.sku).trim().toUpperCase()
+        if (!SKU_PATTERN.test(sku)) return { field: `lines[${i}].sku`, message: '부품 코드는 영문 대문자, 숫자, 하이픈으로 1~50자여야 합니다.' }
+        if (seen.has(sku)) return { field: `lines[${i}].sku`, message: '같은 부품은 주문에 한 번만 추가할 수 있습니다.' }
+        seen.add(sku)
+        result.push({ sku, orderedQuantity: line?.orderedQuantity as number })
+    }
+    return { lines: result }
+}
+
+// 새로 담는 부품만 봄(이미 담긴 SKU는 건너뜀, 비활성이 됐어도 그대로 둘 수 있음): 없는 부품, 비활성 부품(서버 lookupDraftItems)
+function newItemProblem(lines: readonly DraftLine[], savedSkus: ReadonlySet<string>): FieldProblem | null {
+    for (const [i, line] of lines.entries()) {
+        if (savedSkus.has(line.sku)) continue
+        const item = db.items.find((it) => it.sku === line.sku)
+        if (!item) return { field: `lines[${i}].sku`, message: '존재하지 않는 부품 코드입니다.' }
+        if (!item.active) return { field: `lines[${i}].sku`, message: '활성 부품만 주문할 수 있습니다.' }
+    }
+    return null
+}
+
+const isActiveHqWarehouse = (code: string) => db.warehouses.some((w) => w.warehouseCode === code && w.type === 'HQ' && w.active)
+const findActiveVendor = (code: string) => db.vendors.find((v) => v.vendorCode === code && v.active)
+
+// 새 줄: 부품의 지금 이름, 단위, 단가를 주문에 복사(거래 시점 값 보존, FR-PO-07, AC-06)
+function newLine(lineNo: number, line: DraftLine): MockPurchaseOrderLine {
+    const item = db.items.find((it) => it.sku === line.sku)!
+    return { lineNo, sku: item.sku, itemName: item.name, unit: item.unit, unitPrice: item.unitPrice, orderedQuantity: line.orderedQuantity, receivedQuantity: 0 }
+}
+
+// 다음 PO 번호: 지금 가장 큰 일련번호 + 1(시드 0001~0008 → 새 주문은 0009부터), 연도는 서울 올해(서버는 DB 시퀀스)
+function nextPoNumber() {
+    const max = Math.max(0, ...db.purchaseOrders.map((o) => Number(o.poNumber.split('-')[2])))
+    return `PO-${seoulToday().slice(0, 4)}-${String(max + 1).padStart(4, '0')}`
 }
 
 export const purchaseOrdersHandlers = [
@@ -202,12 +301,115 @@ export const purchaseOrdersHandlers = [
         })
     }),
 
+    // 초안 작성(PO-API-04): 본사 세 역할. 형식 → 예정일 → 품목 꼴과 중복 → 납품 창고 → 새 부품 → 공급사 순으로 막음(서버 createDraft 순서).
+    // 통과하면 임시저장으로 만들고 201 { poNumber, status }. 공급사 이름은 그때 이름을 주문에 저장(FR-PO-06)
+    http.post(PURCHASE_ORDERS, async ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const format = draftFormatProblem(body, () => true, true)
+        if (format === 'format') return formatError()
+        if (Object.keys(format).length > 0) return invalid(format)
+
+        const expectedArrivalDate = (body.expectedArrivalDate ?? null) as string | null
+        const dateProblem = arrivalDateProblem(expectedArrivalDate, seoulToday())
+        if (dateProblem) return problem('expectedArrivalDate', dateProblem)
+        const normalized = normalizeLines((body.lines ?? []) as DraftLineInput[])
+        if ('field' in normalized) return problem(normalized.field, normalized.message)
+        const warehouseCode = body.targetWarehouseCode as string
+        if (!isActiveHqWarehouse(warehouseCode)) return problem('targetWarehouseCode', '활성 본사 납품 창고를 선택해 주세요.')
+        const itemProblem = newItemProblem(normalized.lines, new Set())
+        if (itemProblem) return problem(itemProblem.field, itemProblem.message)
+        const vendor = findActiveVendor(body.vendorCode as string)
+        if (!vendor) return problem('vendorCode', '활성 공급사를 선택해 주세요.')
+
+        const order: MockPurchaseOrder = {
+            poNumber: nextPoNumber(),
+            vendorCode: vendor.vendorCode,
+            vendorName: vendor.name,
+            targetWarehouseCode: warehouseCode,
+            status: 'DRAFT',
+            version: 0,
+            expectedArrivalDate,
+            note: (body.note ?? null) as string | null,
+            createdBy: user.employeeNumber,
+            createdAt: seoulDateTime(),
+            confirmedBy: null,
+            confirmedDate: null,
+            confirmedAt: null,
+            receivedBy: null,
+            receivedDate: null,
+            receivedAt: null,
+            lines: normalized.lines.map((line, i) => newLine(i + 1, line)),
+        }
+        db.purchaseOrders.push(order)
+        return ok<CreatePurchaseOrderResult>({ poNumber: order.poNumber, status: order.status }, 201)
+    }),
+
     // 상세: 없는 번호는 404 PO_NOT_FOUND(코드는 서버 ApiExceptionHandler, 문구는 서버 예외 문구를 못 봐서 목 가정)
     http.get(`${PURCHASE_ORDERS}/:poNumber`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
         if (!order) return notFound()
+        return ok(toDetail(order))
+    }),
+
+    // 초안 수정(PO-API-05): 본사 세 역할, 본문에 version 필수. 보낸 칸만 바꾸고 안 보낸 칸은 그대로(서버 updateDraft).
+    // 순서: 형식 → 없는 번호 404 → 임시저장이 아니면 409 PO_STATUS_CONFLICT → version이 다르면 409 PO_VERSION_CONFLICT → 보낸 공급사나
+    // 창고가 비었는지 → 예정일 → 품목 꼴과 중복 → 납품 창고(안 보냈으면 저장된 창고가 아직 활성 본사인지) → 새 부품 →
+    // 공급사(안 보냈으면 저장된 공급사가 아직 활성인지, 그래서 비활성이 된 공급사로는 저장할 수 없음, 설계 5장 ⑧).
+    // 품목은 보내면 남길 품목 전체: 이미 담긴 SKU는 저장 단가 그대로 수량만, 새 SKU는 지금 단가로 끝 줄 번호 다음에, 빠진 SKU는 지움.
+    // 공급사 이름은 저장할 때의 이름으로 다시 씀(공급사를 바꾸면 새 이름, FR-PO-06). 응답은 수정된 상세
+    http.patch(`${PURCHASE_ORDERS}/:poNumber`, async ({ request, params }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        const has = (field: string) => field in body
+        const { version } = body
+        if (version != null && !Number.isSafeInteger(version)) return formatError()
+        const format = draftFormatProblem(body, has, false)
+        if (format === 'format') return formatError()
+        if (version == null) format.version = '주문 버전을 입력해 주세요.'
+        else if ((version as number) < 0) format.version = '주문 버전은 0 이상이어야 합니다.'
+        if (Object.keys(format).length > 0) return invalid(format)
+
+        const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
+        if (!order) return notFound()
+        if (order.status !== 'DRAFT') return draftOnly()
+        if (order.version !== version) return versionConflict()
+
+        if (has('vendorCode') && isBlank(body.vendorCode)) return problem('vendorCode', '공급사 코드를 입력해 주세요.')
+        if (has('targetWarehouseCode') && isBlank(body.targetWarehouseCode)) return problem('targetWarehouseCode', '납품 창고 코드를 입력해 주세요.')
+        const expectedArrivalDate = has('expectedArrivalDate') ? ((body.expectedArrivalDate ?? null) as string | null) : order.expectedArrivalDate
+        const dateProblem = has('expectedArrivalDate') ? arrivalDateProblem(expectedArrivalDate, seoulToday()) : null
+        if (dateProblem) return problem('expectedArrivalDate', dateProblem)
+        if (has('lines') && body.lines === null) return problem('lines', '품목은 배열로 입력해 주세요.')
+        const normalized = normalizeLines(has('lines') ? (body.lines as DraftLineInput[]) : [])
+        if ('field' in normalized) return problem(normalized.field, normalized.message)
+        const warehouseCode = has('targetWarehouseCode') ? (body.targetWarehouseCode as string) : order.targetWarehouseCode
+        if (!isActiveHqWarehouse(warehouseCode)) return problem('targetWarehouseCode', '활성 본사 납품 창고를 선택해 주세요.')
+        const itemProblem = newItemProblem(normalized.lines, new Set(order.lines.map((line) => line.sku)))
+        if (itemProblem) return problem(itemProblem.field, itemProblem.message)
+        const vendor = findActiveVendor(has('vendorCode') ? (body.vendorCode as string) : order.vendorCode)
+        if (!vendor) return problem('vendorCode', '활성 공급사를 선택해 주세요.')
+
+        order.vendorCode = vendor.vendorCode
+        order.vendorName = vendor.name
+        order.targetWarehouseCode = warehouseCode
+        order.expectedArrivalDate = expectedArrivalDate
+        if (has('note')) order.note = (body.note ?? null) as string | null
+        if (has('lines')) {
+            let lastLineNo = Math.max(0, ...order.lines.map((line) => line.lineNo))
+            order.lines = normalized.lines
+                .map((line) => {
+                    const saved = order.lines.find((l) => l.sku === line.sku)
+                    return saved ? { ...saved, orderedQuantity: line.orderedQuantity } : newLine(++lastLineNo, line)
+                })
+                .sort((x, y) => x.lineNo - y.lineNo)
+        }
+        // 서버는 값이 바뀌었을 때만 올림(JPA 버전). 목은 저장할 때마다 올림(목 가정, 화면은 늘 응답 뒤 상세를 다시 받아 차이 없음)
+        order.version += 1
         return ok(toDetail(order))
     }),
 
@@ -222,6 +424,7 @@ export const purchaseOrdersHandlers = [
         const problem = confirmProblem(order, today)
         if (problem) return fail(400, 'VALIDATION_ERROR', problem.message, problem.details)
         order.status = 'CONFIRMED'
+        order.version += 1
         order.confirmedBy = user.employeeNumber
         order.confirmedDate = today
         order.confirmedAt = seoulDateTime()
@@ -238,6 +441,7 @@ export const purchaseOrdersHandlers = [
         if (!order) return notFound()
         if (order.status !== 'DRAFT' && order.status !== 'CONFIRMED') return statusConflict()
         order.status = 'CANCELED'
+        order.version += 1
         return actionResult(order)
     }),
 
@@ -306,6 +510,7 @@ export const purchaseOrdersHandlers = [
             })
         }
         order.status = 'RECEIVED'
+        order.version += 1
         order.receivedBy = user.employeeNumber
         order.receivedDate = receivedDate as string
         order.receivedAt = seoulDateTime()
