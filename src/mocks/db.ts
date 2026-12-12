@@ -262,9 +262,24 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
 // ── 공급사, 구매 주문(PO, Procurement): 팀 시드 CSV를 백엔드 적재(Procurement V4__seed_purchase_orders.sql)와 같게 옮김.
 // 칸 이름은 서버 상세(PurchaseOrderDetailResponse)와 같게 저장해 목 응답이 그대로 서버 모양이 되게 함(발주와 같은 방식).
 // 금액처럼 서버가 계산하는 칸은 응답 때 셈(handlers/purchaseOrders.ts) ──
-export type MockVendor = { vendorCode: string; name: string; active: boolean }
+// 칸 이름은 서버 상세(VendorDetailResponse)와 같게. 선택 칸(담당자, 전화번호, 주소)이 시드에서 비면 null(서버 DB와 같음)
+export type MockVendor = {
+    vendorCode: string
+    name: string
+    contactPerson: string | null
+    phone: string | null
+    address: string | null
+    active: boolean
+}
 
-const vendors: MockVendor[] = seed.vendors.map((row) => ({ vendorCode: row.code, name: row.name, active: row.active === 'true' }))
+const vendors: MockVendor[] = seed.vendors.map((row) => ({
+    vendorCode: row.code,
+    name: row.name,
+    contactPerson: row.contact_person || null,
+    phone: row.phone || null,
+    address: row.address || null,
+    active: row.active === 'true',
+}))
 
 export type MockPurchaseOrderStatus = 'DRAFT' | 'CONFIRMED' | 'RECEIVED' | 'CANCELED'
 export type MockPurchaseOrderLine = {
