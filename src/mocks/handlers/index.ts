@@ -22,7 +22,9 @@ const byDomain = {
     warehouses: warehousesHandlers,
     items: itemsHandlers,
     inventory: inventoryHandlers,
-    // 이동 이력은 재고와 같은 Inventory 서비스지만 실서버가 여는 날이 달라(재고 12/16, 이력 12/17) 따로 끔
+    // 이동 이력은 재고와 같은 Inventory 서비스지만 실서버가 여는 날이 달라(재고 12/16, 이력 12/17) 따로 끔.
+    // 목과 실서버는 원장이 달라 한쪽에서 한 입고, 출고, 도착이 다른 쪽 재고와 이력에 안 나옴. 흐름을 확인할 때는
+    // inventory, movements, purchaseOrders, salesOrders를 같은 쪽(모두 목이나 모두 실서버)으로 둘 것
     movements: movementsHandlers,
     salesOrders: salesOrdersHandlers,
     // 공급사 선택지와 구매 주문은 같은 Procurement 서비스지만 주소가 달라 따로 끔(auth, users와 같은 방식)

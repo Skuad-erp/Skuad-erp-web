@@ -49,9 +49,14 @@ export function MovementHistoryPage() {
     const movements = useMovements({ page, size, sort, direction, keyword, warehouseCodes, types, startDate: period.from, endDate: period.to })
     useLastPageFallback(list, movements)
 
-    // [새로고침], [다시 시도]: 이동 이력만(창고 후보는 그대로)
+    // [새로고침], [다시 시도]: 이동 이력. 창고 후보는 실패해 있을 때만 같이 다시 받음(받은 후보는 그대로 씀).
+    // 후보가 실패한 채면 창고 칸이 잠기고 주소의 모르는 코드를 거르지 못해, 이력 조회가 404로 계속 실패할 수 있어서.
+    // 후보를 받으면 모르는 코드가 빠져 조건이 바뀌므로 이력도 그 조건으로 다시 받음
     const queryClient = useQueryClient()
-    const refresh = () => void queryClient.invalidateQueries({ queryKey: movementKeys.all })
+    const refresh = () => {
+        void queryClient.invalidateQueries({ queryKey: movementKeys.all })
+        if (warehouses.isError) void warehouses.refetch()
+    }
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석, 바깥은 flex h-screen flex-col)

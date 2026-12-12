@@ -6,11 +6,15 @@ import { fail, ok, unauthorized } from '../respond'
 
 const PAGE_SIZES = ['10', '20', '50'] // 창고 목록은 최대 50(WH-API-02)
 
+// 두 API 모두 비밀번호 변경 전(PENDING)은 403(다른 목 도메인과 같음). 화면은 라우트 가드가 막지만 목도 서버처럼 거절
+const PASSWORD_CHANGE_REQUIRED = () => fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.')
+
 export const warehousesHandlers = [
     // WH-API-06 재고 조회용 창고 선택 — 전원, 활성 창고만, 지점은 자기 지점만. 코드 순(본사 WH-HQ-* → 지점 WH-BR-*)
     http.get(`${env.apiBaseUrl}/api/warehouses/options`, ({ request }) => {
         const user = currentUser(request)
         if (!user) return unauthorized()
+        if (user.status === 'PENDING') return PASSWORD_CHANGE_REQUIRED()
         const options = db.warehouses
             .filter((w) => w.active && (user.tenancyType === 'HQ' || w.warehouseCode === user.tenancyCode))
             .sort((a, b) => b.type.localeCompare(a.type) || a.warehouseCode.localeCompare(b.warehouseCode))
@@ -23,6 +27,7 @@ export const warehousesHandlers = [
     http.get(`${env.apiBaseUrl}/api/warehouses`, ({ request }) => {
         const user = currentUser(request)
         if (!user) return unauthorized()
+        if (user.status === 'PENDING') return PASSWORD_CHANGE_REQUIRED()
         const q = new URL(request.url).searchParams
         const page = Number(q.get('page') ?? '1')
         const size = q.get('size') ?? '20'
