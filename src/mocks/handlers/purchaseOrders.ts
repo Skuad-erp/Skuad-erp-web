@@ -443,7 +443,7 @@ export const purchaseOrdersHandlers = [
     // { receivedDate, lines: [{ lineNo, receivedQuantity }] }(설계 2장): 입고일은 서울 기준 오늘 또는 지난 날(아래 한계 없음, 7장 ④),
     // 모든 줄을 한 번씩 주문 수량 그대로(전량만, 하나라도 다르면 전체 거절, D-02, AC-14).
     // 통과하면 줄마다 납품 창고 재고를 더하고(행이 없으면 0으로 만들어 더함, AC-04 서울 창고 릴레이), version을 올리고, 이동 기록(입고)을 남김
-    // (출처 PO 번호는 발주 출고처럼 IV-03을 만들 때 더함).
+    // (사유 PO_RECEIPT, 출처 PO 번호. IV-03 목록이 읽음).
     // 순서는 발주 도착 목과 같음: 본문을 맨 먼저 읽어, 상태 검사와 반영 사이에 await가 없게(겹쳐 온 두 요청이 둘 다 확정을 보고 두 번 더하지 않게).
     // 같은 처리 재전송의 422(STOCK_CHANGE_KEY_MISMATCH)는 흉내 내지 않음(발주 출고 목과 같음, 재전송은 409)
     http.post(`${PURCHASE_ORDERS}/:poNumber/receive`, async ({ request, params }) => {
@@ -499,6 +499,10 @@ export const purchaseOrdersHandlers = [
                 warehouseCode: order.targetWarehouseCode,
                 type: 'INBOUND',
                 quantity: line.orderedQuantity,
+                reason: 'PO_RECEIPT',
+                sourceType: 'PO',
+                sourceNo: order.poNumber,
+                actorEmployeeNo: user.employeeNumber,
                 actorName: user.name,
                 movedAt,
             })
