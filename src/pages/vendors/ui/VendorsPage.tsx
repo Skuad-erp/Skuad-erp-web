@@ -90,12 +90,14 @@ export function VendorsPage() {
             />
 
             {form && <VendorFormModal key={form.key} open={form.open} target={form.target} onClose={closeForm} />}
-            {/* 되돌릴 수 있는 동작이라 빨강 채움이 아닌 주 버튼(ConfirmModal 규칙). 대상 줄은 조사 없이 코드와 이름(이름 끝 받침에 따라 을/를이 갈려서) */}
+            {/* 되돌릴 수 있는 동작이라 빨강 채움이 아닌 주 버튼(ConfirmModal 규칙). 대상 줄은 조사 없이 코드와 이름(이름 끝 받침에 따라 을/를이 갈려서).
+                결과 줄: 서버는 초안 저장과 확정 때 공급사가 활성인지 봐서(Procurement cc5e74a updateDraft, confirmDraft) 이 공급사로 임시저장한
+                주문은 막힘. '이미 만든 주문은 그대로'라고만 하면 계속 처리된다고 읽혀서 막히는 것을 같이 적음(PR #96 리뷰) */}
             <ConfirmModal
                 open={deactivating !== null}
                 title="공급사 비활성"
                 target={deactivating ? `${deactivating.vendorCode} ${deactivating.name}` : ''}
-                result="비활성으로 바꾸면 새 구매 주문의 공급사 후보에서 빠집니다. 이미 만든 구매 주문은 그대로입니다."
+                result="비활성으로 바꾸면 새 구매 주문의 공급사 후보에서 빠집니다. 이 공급사로 임시저장한 주문은 다시 활성으로 바꾸거나 공급사를 바꿔야 저장, 확정할 수 있습니다."
                 confirmLabel="비활성"
                 pending={deactivate.isPending}
                 onConfirm={() => deactivating && changeActive(deactivate, deactivating, false, () => setDeactivating(null))}
