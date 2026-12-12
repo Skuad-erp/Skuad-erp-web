@@ -50,12 +50,13 @@ function tenancyCodeOf(tenancyType: string, tenancyName: string) {
     return branch.code
 }
 
-// 소속(FR-TN-01) — 본사 1건 + 지점 창고. 본사 창고(WH-HQ-*)는 소속이 아니라 뺌
+// 소속(FR-TN-01) — 본사 1건 + 지점 창고. 본사 창고(WH-HQ-*)는 소속이 아니라 뺌. 순서는 서버와 같이 HQ 먼저, 지점은 코드 오름차순
+// (시드 창고가 이미 코드 순). 건수도 서버와 같음: 활성만 80(HQ + 지점 79), 비활성 포함 81(이슈 #87)
 const tenancies: Tenancy[] = [
-    { tenancyType: 'HQ', tenancyCode: 'HQ', name: '본사', active: true },
+    { type: 'HQ', code: 'HQ', name: '본사', active: true },
     ...seed.warehouses
         .filter((w) => w.type === 'BRANCH')
-        .map((w): Tenancy => ({ tenancyType: 'BRANCH', tenancyCode: w.code, name: w.name, active: w.active === 'true' })),
+        .map((w): Tenancy => ({ type: 'BRANCH', code: w.code, name: w.name, active: w.active === 'true' })),
 ]
 
 // ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──

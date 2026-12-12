@@ -38,7 +38,7 @@ export function HqSalesOrderList() {
     const urlWarehouseCode = list.params.warehouseCode
     const branchOptions = useMemo<SelectOption[]>(() => {
         if (!tenancies.data) return urlWarehouseCode ? [{ value: urlWarehouseCode, label: urlWarehouseCode }] : []
-        return tenancies.data.filter((t) => t.tenancyType === 'BRANCH').map((t) => ({ value: t.tenancyCode, label: t.name }))
+        return tenancies.data.filter((t) => t.type === 'BRANCH').map((t) => ({ value: t.code, label: t.name }))
     }, [tenancies.data, urlWarehouseCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
     const warehouseCode = tenancies.data && urlWarehouseCode && !branchNames.has(urlWarehouseCode) ? undefined : urlWarehouseCode
