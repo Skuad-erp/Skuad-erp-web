@@ -491,7 +491,9 @@ type OptionSelectProps = SelectFieldProps & {
 
 // 공급사, 납품 창고 칸: 브라우저 기본 <select>(RejectModal 사유 칸과 같은 이유: 필터 줄 Select는 '전체'가 있는 필터용).
 // 값을 RHF가 쥐는 제어 칸(Controller): 선택지가 늦게 와도 고른 값(수정 모드에서는 저장된 값)이 그 줄에 맞춰 보이게.
-// 선택지를 못 받으면 0곳으로 보이지 않게 칸 아래 실패 문구와 [다시 시도](공통 규칙 '조회 실패를 0건으로 보이지 않음')
+// 선택지를 못 받으면 0곳으로 보이지 않게 칸 아래 실패 문구와 [다시 시도](공통 규칙 '조회 실패를 0건으로 보이지 않음').
+// 칸 오류와 실패 안내는 따로 보임: 선택지를 받기 전에 저장을 눌러 '선택해 주세요'가 뜬 뒤 조회가 실패하면, 칸 오류만 보여서는
+// 고를 선택지도 [다시 시도]도 없어 막힘(PR #86 리뷰)
 function OptionSelect({
     name,
     value,
@@ -509,10 +511,10 @@ function OptionSelect({
     loadErrorMessage,
     emptyMessage,
 }: OptionSelectProps) {
-    const messageId = `${name}-message`
     const problem = error ?? (inactive !== null && value === inactive ? inactiveMessage : undefined) // 빨간 칸과 문구
     const empty = options !== undefined && options.length === 0
-    const hasMessage = problem !== undefined || loadFailed || empty
+    const showEmpty = empty && problem === undefined // 0곳 안내는 칸 오류가 없을 때만(오류 문구가 같은 내용을 더 구체적으로 말함)
+    const describedBy = [problem && `${name}-error`, loadFailed && `${name}-load-error`, showEmpty && `${name}-empty`].filter(Boolean).join(' ') || undefined
     return (
         <div className="flex flex-col gap-1.5">
             <FieldHead label={label} htmlFor={name} required />
@@ -526,7 +528,7 @@ function OptionSelect({
                     onBlur={onBlur}
                     aria-required
                     aria-invalid={problem ? true : undefined}
-                    aria-describedby={hasMessage ? messageId : undefined}
+                    aria-describedby={describedBy}
                     className={`h-10 w-full cursor-pointer appearance-none rounded-md border bg-white pr-9 pl-3.5 text-body outline-none ${
                         value === '' ? 'text-text-hint' : 'text-text'
                     } ${problem ? 'border-danger' : 'border-border-input focus:border-primary'}`}
@@ -543,20 +545,20 @@ function OptionSelect({
                 </select>
                 <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
             </div>
-            {problem ? (
-                <FieldError id={messageId} message={problem} />
-            ) : loadFailed ? (
-                <p id={messageId} className="flex items-center gap-2 text-caption text-danger">
+            <FieldError id={`${name}-error`} message={problem} />
+            {loadFailed && (
+                <p id={`${name}-load-error`} className="flex items-center gap-2 text-caption text-danger">
                     {loadErrorMessage}
                     <button type="button" onClick={onRetry} className="cursor-pointer text-caption-strong text-primary underline">
                         다시 시도
                     </button>
                 </p>
-            ) : empty ? (
-                <p id={messageId} className="text-caption text-text-hint">
+            )}
+            {showEmpty && (
+                <p id={`${name}-empty`} className="text-caption text-text-hint">
                     {emptyMessage}
                 </p>
-            ) : null}
+            )}
         </div>
     )
 }

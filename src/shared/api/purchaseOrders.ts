@@ -274,12 +274,15 @@ function usePurchaseOrderAction<V>(
 // 초안 작성(PO-02 [임시저장], [확정]의 첫 요청): 다시 보내지 않음(queryClient 기본값). 같은 요청의 중복 반영을 막는 장치가 명세에 없어
 // 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있음(발주 제출 useCreateSalesOrder와 같은 판단).
 // 성공하면 구매 주문 캐시 전체(목록, 숫자)를 무효화하고 기다림: 화면이 PO-03으로 갈 때 PO-01 목록과 숫자도 새 주문을 셈.
-// 재고는 그대로(작성은 재고를 바꾸지 않음)
+// 실패해도 무효화(기다리지 않음): 결과를 모르면(응답 없음, 503) 화면이 '구매 목록에서 확인'으로 보내는데, 30초 캐시가 남아 있으면
+// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음)
 export function useCreatePurchaseOrder() {
     const queryClient = useQueryClient()
+    const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
         mutationFn: purchaseOrdersApi.create,
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all }),
+        onSuccess: () => invalidateAll(),
+        onError: () => void invalidateAll(),
     })
 }
 
