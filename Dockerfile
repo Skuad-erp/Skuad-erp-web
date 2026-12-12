@@ -17,14 +17,18 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
 # 2단계: 정적 파일과 /api 프록시만 하는 nginx. unprivileged 이미지는 root가 아닌 nginx 사용자로 뜨고,
-# 1024 아래 포트(80)는 root만 열 수 있어 8080을 씀(팀 서비스 컨테이너 포트와 같음)
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# 1024 아래 포트(80)는 root만 열 수 있어 8080을 씀(팀 서비스 컨테이너 포트와 같음).
+# 경로는 nginx/: 옛 경로 nginxinc/는 Docker Hub에서 보관(archived) 처리돼 보안 패치가 더 올라오지 않음(PR #84 리뷰)
+FROM nginx/nginx-unprivileged:stable-alpine
 
 # 공식 이미지는 시작할 때 /etc/nginx/templates/*.template 안의 ${환경 변수}를 채워 /etc/nginx/conf.d에 설정을 만듦.
 # Gateway 주소를 빌드가 아니라 실행 때 넣어서, 같은 이미지를 Compose, EC2, ECS에서 그대로 씀
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 # Gateway 주소 기본값: Infra Compose의 서비스 이름과 컨테이너 포트. 다른 곳에서는 실행할 때 덮어씀(끝에 / 없이)
 ENV API_UPSTREAM=http://gateway:8080
+# 시작할 때 컨테이너의 /etc/resolv.conf에서 DNS 서버 주소를 꺼내 NGINX_LOCAL_RESOLVERS로 설정 틀에 채움(공식 이미지의
+# 15-local-resolvers.envsh). nginx가 Gateway 이름을 요청 때 다시 찾는 데 씀. 주소를 직접 쓰지 않아 Compose와 ECS에서 같은 이미지
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 

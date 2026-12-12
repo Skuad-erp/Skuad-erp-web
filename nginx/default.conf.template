@@ -1,5 +1,5 @@
-# 웹 nginx 설정 틀(#83). 컨테이너가 시작할 때 ${API_UPSTREAM}을 환경 변수 값으로 채워 /etc/nginx/conf.d/default.conf가 됨.
-# 정의된 환경 변수 이름만 바뀌어서 $uri, $host 같은 nginx 변수는 그대로 남음
+# 웹 nginx 설정 틀(#83). 컨테이너가 시작할 때 ${API_UPSTREAM}, ${NGINX_LOCAL_RESOLVERS}를 환경 변수 값으로 채워
+# /etc/nginx/conf.d/default.conf가 됨. 정의된 환경 변수 이름만 바뀌어서 $uri, $host 같은 nginx 변수는 그대로 남음
 server {
     listen 8080;
     server_name _;
@@ -10,6 +10,10 @@ server {
     # nginx가 스스로 하는 이동(예: /api → /api/)의 Location을 상대 주소로: 절대 주소면 컨테이너 안쪽 포트(8080)가 들어가
     # 바깥 포트(80, 18180 등)와 달라짐
     absolute_redirect off;
+
+    # Gateway 이름을 요청 때 다시 찾을 DNS 서버. 값은 시작할 때 컨테이너의 /etc/resolv.conf에서 채움(Dockerfile 참고,
+    # Compose는 Docker 내장 DNS 127.0.0.11). valid=10s: 찾은 IP를 10초만 쓰고 다시 물어봄
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 
     # 보안 헤더(모든 응답, always는 4xx와 5xx에도). 아래 location에서는 add_header를 쓰지 않음:
     # location에 add_header가 하나라도 있으면 여기 것을 물려받지 않아서, 캐시는 add_header 대신 expires로 정함
@@ -26,9 +30,13 @@ server {
     gzip_min_length 1024;
     gzip_types text/css application/javascript application/json image/svg+xml;
 
-    # API는 Gateway로(같은 출처 /api, 웹 인증 쿠키 설계 ①). proxy_pass에 경로가 없어 /api/... 주소를 그대로 넘김
+    # API는 Gateway로(같은 출처 /api, 웹 인증 쿠키 설계 ①)
     location /api/ {
-        proxy_pass ${API_UPSTREAM};
+        # 주소를 proxy_pass에 바로 쓰면 nginx가 시작할 때 이름을 한 번만 IP로 바꿔 계속 씀. 그러면 Gateway 컨테이너를
+        # 새로 만들어 IP가 바뀌었을 때 옛 IP로 보냄(PR #84 리뷰). 변수로 넘기면 요청 때 위 resolver로 이름을 찾음.
+        # 주소에 경로가 없어 /api/... 주소와 쿼리를 그대로 넘김
+        set $api_upstream "${API_UPSTREAM}";
+        proxy_pass $api_upstream;
         # 브라우저가 보낸 Host를 그대로(포트 포함): 브라우저는 같은 출처여도 POST에 Origin을 붙이는데, Host가 Gateway 주소로
         # 바뀌면 Gateway가 Origin과 달라 교차 출처 요청으로 보고 CORS 허용 목록으로 판단함
         proxy_set_header Host $http_host;

@@ -26,7 +26,7 @@ npm run dev                  # http://localhost:5173
 ### 환경 변수
 | 이름 | 넣는 때 | 기본값 | 설명 |
 | --- | --- | --- | --- |
-| `API_UPSTREAM` | 실행(`docker run -e`, Compose `environment`) | `http://gateway:8080` | `/api` 요청을 넘길 Gateway 주소. 끝에 `/`를 붙이지 않는다(붙이면 `/api`가 빠진 주소로 넘어감) |
+| `API_UPSTREAM` | 실행(`docker run -e`, Compose `environment`) | `http://gateway:8080` | `/api` 요청을 넘길 Gateway 주소. 끝에 `/`를 붙이지 않는다(붙이면 모든 요청이 `/`로 넘어감) |
 | `VITE_API_BASE_URL` | 빌드(`docker build --build-arg`) | 빈 값 | 비우면 같은 출처 `/api`로 부른다. 번들에 문자열로 박히므로 비밀 값 금지. 보통 바꾸지 않는다 |
 
 `.env`, `.env.local`은 이미지 빌드에 들어가지 않는다(`.dockerignore`). 로컬 개발 설정이 운영 번들에 섞이지 않게 하려고.
@@ -39,7 +39,8 @@ docker run --rm -p 127.0.0.1:18081:8080 -e API_UPSTREAM=http://host.docker.inter
 ```
 - 화면: http://localhost:18081 (http에서는 localhost와 127.0.0.1에서만 Secure 쿠키가 저장된다)
 - 상태 확인: http://localhost:18081/healthz → `ok`
-- `API_UPSTREAM`의 호스트 이름을 찾지 못하면 nginx가 시작하지 못하고 컨테이너가 멈춘다(`host not found in upstream`).
+- nginx는 `API_UPSTREAM`의 호스트 이름을 요청 때 DNS로 찾는다(찾은 IP는 10초만 씀). 찾지 못하면 컨테이너는 뜨지만 `/api` 요청이 502이고, 로그에 `could not be resolved`가 남는다.
+- 그래서 `/etc/hosts`에만 있는 이름(`docker run --add-host`, Compose `extra_hosts`)은 찾지 못한다. DNS 이름이나 IP를 쓴다.
 
 ### CI와 이미지
 - main으로 가는 PR: 린트, 타입 검사와 빌드, 이미지가 만들어지는지 확인(GHCR에 올리지 않음)
@@ -65,6 +66,6 @@ Compose 파일은 Infra 레포에 있다. 아래는 그 파일의 `gateway` 서�
       start_period: 10s
     restart: unless-stopped
 ```
-- `depends_on`: nginx는 시작할 때 `gateway` 이름을 찾으므로 Gateway가 먼저 떠 있어야 한다.
-- `healthcheck`: 주소를 `localhost`가 아니라 `127.0.0.1`로 쓴다. nginx 설정이 IPv4(8080)만 열어서, 컨테이너 안에서 `localhost`가 IPv6(`::1`)로 먼저 풀리면 연결이 거절될 수 있다.
+- `depends_on`: Gateway가 준비된 뒤 웹을 띄워 첫 요청부터 `/api`가 통하게 한다. 웹은 Gateway 이름을 요청 때 다시 찾으므로, Gateway만 새로 만들어도(버전 교체) 웹을 다시 시작하지 않아도 된다.
+- `healthcheck`: 주소를 `localhost`가 아니라 `127.0.0.1`로 쓴다. nginx 설정이 IPv4(8080)만 열어서, 컨테이너 안에서 `localhost`가 IPv6(`::1`)로 먼저 풀리면 연결이 거절될 수 있다. `/healthz`는 웹(nginx) 자체만 확인하고, Gateway 상태는 `gateway`의 healthcheck가 본다.
 - 웹을 localhost가 아닌 http 주소(예: EC2 IP)로 열면 브라우저가 Secure Refresh 쿠키를 저장하지 않아 새로고침하면 로그인이 풀린다. 그런 환경은 HTTPS로 열거나, 서버 쿠키 설정(`AUTH_REFRESH_COOKIE_SECURE`)을 Infra와 맞춘다.
