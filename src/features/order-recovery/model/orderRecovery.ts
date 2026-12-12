@@ -36,6 +36,20 @@ export function failureOf(error: unknown): 'unknown' | 'silent' | 'refused' {
     return 'refused'
 }
 
+// 본문 없는 처리(확정, 승인, 취소)의 거절 토스트 문구: 서버 message. 다만 400 VALIDATION_ERROR는 맨 위 message가 늘
+// '요청 값이 올바르지 않습니다.'이고 이유는 details에만 있어서(Procurement 확정 cc5e74a, #93) details의 첫 서버 문구를 보임.
+// 이 처리들은 붙일 칸이 없어서. 줄 오류(lines[i]...)는 앞에 'N번째 줄: '(PO-02 양식의 줄 오류 토스트와 같은 꼴).
+// 다른 안: 화면이 칸 이름으로 이유 문구를 새로 씀 — 서버 문구를 그대로 쓰는 규칙(12/2)과 어긋나고 서버가 칸을 늘리면 따라가야 함
+export function refusalMessage(error: ApiError): string {
+    const details = error.details
+    if (error.code !== 'VALIDATION_ERROR' || typeof details !== 'object' || details === null || Array.isArray(details)) return error.message
+    const first = Object.entries(details).find(([, message]) => typeof message === 'string' && message !== '')
+    if (!first) return error.message
+    const [field, message] = first as [string, string]
+    const line = /^lines\[(\d+)\]/.exec(field)
+    return line ? `${Number(line[1]) + 1}번째 줄: ${message}` : message
+}
+
 // 결과 확인을 시작한 이유 — 띠 문구와 '아직 처리 전'일 때의 판정이 다름
 export type LockCause = 'unknown' | 'applied' // 응답 없음, 503 / 422 이미 반영됨
 
