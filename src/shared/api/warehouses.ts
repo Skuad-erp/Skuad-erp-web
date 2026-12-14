@@ -1,6 +1,11 @@
-// 창고 — 재고 조회용 선택 목록(WH-API-06)과 창고 목록(WH-API-02). 창고 관리(WH-01)의 검색, 정렬, 등록, 수정은 그 화면을 만들 때 여기에 더함
-import { useQuery } from '@tanstack/react-query'
-import { http, type PageData } from './http'
+// 창고(Inventory). 재고 조회용 선택 목록(WH-API-06)은 IV-01, PO-01~03이, 창고 목록(WH-API-02)의 비활성 포함 전체는 IV-03 창고 필터가,
+// 관리(목록, 상세, 등록, 수정, 활성 변경, WH-API-01~05)는 WH-01이 씀. 설계 docs/designs/wh-warehouses.md.
+// 서버 창고 관리 API가 아직 없어(Inventory main 80579a0) 칸 이름과 파라미터는 메인 API 명세와 엔티티(Warehouse)를 보고 정한 가정
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import type { SortDirection } from '@/shared/lib'
+import { ApiError, http, type PageData } from './http'
+import { stockKeys } from './inventory'
+import { tenancyKeys } from './tenancies'
 
 // 상세 명세 대기 — 가정: 필드 이름. 메인 API 명세는 '활성 창고 코드 · 이름 목록'까지만 정함 → 소속(Tenancy)과 같은 모양
 export type WarehouseOption = {
@@ -8,47 +13,109 @@ export type WarehouseOption = {
     name: string // 서울 창고 · 서울 강남지점
 }
 
-// 창고 목록 한 행(FR-WH-02). 지금은 IV-03 창고 필터가 쓰는 칸만. 담당 창고, 주소는 WH-01을 만들 때 더함.
-// 상세 명세 대기 — 가정: 필드 이름(선택 목록과 같은 warehouseCode, name)
+// 서버 enum WarehouseType 순서 그대로(본사 권역 창고, 지점 창고)
+export const WAREHOUSE_TYPES = ['HQ', 'BRANCH'] as const
+export type WarehouseType = (typeof WAREHOUSE_TYPES)[number]
+
+// 정렬: 코드, 창고명, 유형, 상태(FR-WH-02). 값은 부품 목록 서버처럼 칸 이름(상태는 active) — 가정
+export const WAREHOUSE_SORT_FIELDS = ['warehouseCode', 'name', 'type', 'active'] as const
+export type WarehouseSortField = (typeof WAREHOUSE_SORT_FIELDS)[number]
+
+// 상태 조건. FR-WH-02가 '기본 활성'이라 빼면 활성만 온다고 보고, 전체는 ALL을 보냄(부품 서버 Item main과 같은 방식, #97 결정 A).
+// 웹 규칙 '전체는 파라미터를 뺀다'와 다르게 이 목록만 늘 값을 보내므로 칸을 필수로 둠(빼먹어 활성만 받는 일이 없게)
+export type WarehouseStatusFilter = 'ACTIVE' | 'INACTIVE' | 'ALL'
+
+// 창고 목록 한 행(FR-WH-02: 코드, 창고명, 유형, 담당 창고(코드, 이름, 지점만), 주소, 활성 여부).
+// 상세 명세 대기 — 가정: 필드 이름(선택 목록과 같은 warehouseCode, name, 담당 창고는 엔티티의 supplyWarehouseCode + 이름)
 export type WarehouseRow = {
     warehouseCode: string
     name: string
-    type: 'HQ' | 'BRANCH'
-    active: boolean // 비활성이면 필터 줄 이름 뒤 "(비활성)"
+    type: WarehouseType
+    supplyWarehouseCode: string | null // 지점이 발주할 때 출고하는 담당 본사 창고(D-08). 본사 창고는 null
+    supplyWarehouseName: string | null
+    address: string | null
+    active: boolean // 비활성이면 IV-03 필터 줄 이름 뒤 "(비활성)"
 }
 
-// 상태는 빼면 전체(부품 목록 items.ts, User/Auth 상세 명세 사용자 목록과 같은 규칙, ALL 값 금지). 상세 명세 대기 — 가정: 파라미터 이름
+// 상세: 목록 값 + 수정용 version(FR-WH-02 '상세에는 version을 더한다')
+export type WarehouseDetail = WarehouseRow & { version: number }
+
 export type WarehouseListParams = {
     page: number
-    size: number
-    status?: 'ACTIVE' | 'INACTIVE'
+    size: number // 10, 20, 50(최대 50, WH-API-02)
+    status: WarehouseStatusFilter
+    type?: WarehouseType // 빼면 전체(유형은 기본값이 없음)
+    keyword?: string // 창고명, 코드
+    sort?: WarehouseSortField // 빼면 서버 기본 순서(숫자 상자, IV-03 필터처럼 순서가 상관없는 곳)
+    direction?: SortDirection
+}
+
+// 등록(FR-WH-01). 담당 창고는 지점이면 필수(활성 본사 창고), 본사면 null. 주소는 선택(빈칸이면 null). 새 창고는 서버가 활성으로 만듦
+export type CreateWarehouseBody = {
+    warehouseCode: string
+    name: string
+    type: WarehouseType
+    supplyWarehouseCode: string | null
+    address: string | null
+}
+
+// 수정(FR-WH-03): 코드와 유형은 못 바꿈(D-09). 바꿀 수 있는 세 칸을 늘 보내고(가정: 전체 교체), 연 순간의 version으로 동시 수정을 막음(409)
+export type UpdateWarehouseBody = {
+    name: string
+    supplyWarehouseCode: string | null
+    address: string | null
+    version: number
+}
+
+// 활성 변경: 요청 재료와 응답이 같은 꼴(가정: 공급사 VD-05와 같음, handoff 7장 길선아 12/3)
+export type WarehouseActivation = {
+    warehouseCode: string
+    active: boolean // 바꿀 값(뒤집기가 아님)
 }
 
 // 창고 목록의 페이지 크기 최대값(WH-API-02, handoff 6장)
 const WAREHOUSE_MAX_PAGE_SIZE = 50
 
+// 쿼리 키: [도메인, 종류, 조건]. 창고를 바꾸면 관리 목록, 숫자 상자, 선택지, IV-03 필터용 전체 목록을 함께 무효화하므로 all을 둠
 export const warehouseKeys = {
+    all: ['warehouses'] as const,
     options: ['warehouses', 'options'] as const,
     everyStatus: ['warehouses', 'every-status'] as const,
+    lists: ['warehouses', 'list'] as const,
+    list: (params: WarehouseListParams) => ['warehouses', 'list', params] as const,
+    detail: (warehouseCode: string) => ['warehouses', 'detail', warehouseCode] as const,
 }
+
+// 코드를 경로에 넣으므로 인코딩(손으로 고친 주소 등 다른 값이 와도 경로가 깨지지 않게, 공급사와 같음)
+const warehousePath = (warehouseCode: string) => `/api/warehouses/${encodeURIComponent(warehouseCode)}`
 
 export const warehousesApi = {
     // 활성 창고만, 지점 사용자는 자기 지점 창고만(서버가 거름). 페이지 없이 배열(상세 명세 대기 — 가정)
     options: (signal?: AbortSignal) => http.get<WarehouseOption[]>('/api/warehouses/options', { signal }).then((res) => res.data),
     list: (params: WarehouseListParams, signal?: AbortSignal) =>
         http.get<PageData<WarehouseRow>>('/api/warehouses', { params, signal }).then((res) => res.data),
-    // 비활성까지 모든 창고(상태를 빼고, 모든 페이지를 합침). 페이지 크기가 최대 50이라 첫 페이지의 totalPages를 보고
+    // 비활성까지 모든 창고(상태 ALL, 모든 페이지를 합침). 페이지 크기가 최대 50이라 첫 페이지의 totalPages를 보고
     // 나머지 페이지를 한꺼번에 부름(시드 85곳이면 두 번). 페이지 사이에 창고가 추가되면 한 줄이 두 페이지에 걸쳐 올 수 있어 코드로 한 번만 남김
     everyStatus: async (signal?: AbortSignal) => {
-        const size = WAREHOUSE_MAX_PAGE_SIZE
-        const first = await warehousesApi.list({ page: 1, size }, signal)
+        const base = { size: WAREHOUSE_MAX_PAGE_SIZE, status: 'ALL' } as const
+        const first = await warehousesApi.list({ ...base, page: 1 }, signal)
         const rest = await Promise.all(
-            Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, i) => warehousesApi.list({ page: i + 2, size }, signal)),
+            Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, i) => warehousesApi.list({ ...base, page: i + 2 }, signal)),
         )
         const rows = [first, ...rest].flatMap((p) => p.items)
         return [...new Map(rows.map((w) => [w.warehouseCode, w])).values()]
     },
+    detail: (warehouseCode: string, signal?: AbortSignal) =>
+        http.get<WarehouseDetail>(warehousePath(warehouseCode), { signal }).then((res) => res.data),
+    create: (body: CreateWarehouseBody) => http.post<WarehouseDetail>('/api/warehouses', body).then((res) => res.data),
+    update: ({ warehouseCode, body }: { warehouseCode: string; body: UpdateWarehouseBody }) =>
+        http.patch<WarehouseDetail>(warehousePath(warehouseCode), body).then((res) => res.data),
+    setActive: ({ warehouseCode, active }: WarehouseActivation) =>
+        http.patch<WarehouseActivation>(`${warehousePath(warehouseCode)}/activation`, { active }).then((res) => res.data),
 }
+
+// 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
+const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
 // 창고 이름이 바뀔 일이 드물어 30초보다 길게 둬도 되지만, 기본값(staleTime 30초)과 다르게 둘 근거가 없어 그대로
 export function useWarehouseOptions() {
@@ -58,4 +125,98 @@ export function useWarehouseOptions() {
 // 비활성까지 모든 창고 — IV-03 창고 필터(FR-MV-03 '비활성 창고 포함', handoff 5장 12/2). 선택 목록(options)은 활성만이라 못 씀
 export function useEveryWarehouse() {
     return useQuery({ queryKey: warehouseKeys.everyStatus, queryFn: ({ signal }) => warehousesApi.everyStatus(signal) })
+}
+
+// 창고 관리 목록(WH-01): 조건을 바꾸는 동안 이전 목록을 그대로 보여 줌(다른 목록과 같음)
+export function useWarehouses(params: WarehouseListParams) {
+    return useQuery({
+        queryKey: warehouseKeys.list(params),
+        queryFn: ({ signal }) => warehousesApi.list(params, signal),
+        placeholderData: keepPreviousData,
+    })
+}
+
+// 숫자 상자 하나(WH-01): 그 조건의 목록을 크기 10으로 한 번 받아 totalCount만 씀(화면 명세 WH-01 '숫자 상자용 창고 목록 ×3')
+export function useWarehouseCount(condition: { type?: WarehouseType; status: WarehouseStatusFilter }) {
+    const params: WarehouseListParams = { page: 1, size: 10, ...condition }
+    return useQuery({
+        queryKey: warehouseKeys.list(params),
+        queryFn: ({ signal }) => warehousesApi.list(params, signal),
+        select: (data) => data.totalCount,
+    })
+}
+
+// 담당 본사 창고 후보(WH-01 모달): 활성 본사 창고. 시드 5곳이라 한 페이지(최대 50)로 충분하다고 봄
+const ACTIVE_HQ_PARAMS: WarehouseListParams = {
+    page: 1,
+    size: WAREHOUSE_MAX_PAGE_SIZE,
+    type: 'HQ',
+    status: 'ACTIVE',
+    sort: 'warehouseCode',
+    direction: 'asc',
+}
+export function useActiveHqWarehouses() {
+    return useQuery({
+        queryKey: warehouseKeys.list(ACTIVE_HQ_PARAMS),
+        queryFn: ({ signal }) => warehousesApi.list(ACTIVE_HQ_PARAMS, signal),
+        select: (data) => data.items,
+    })
+}
+
+// 창고 상세(WH-01 수정 모달). 모달을 열 때마다 서버 값을 다시 받음(staleTime 0): 옛 version으로 채우면 저장이 409가 됨.
+// 닫혀 있으면(코드 없음) 부르지 않음
+export function useWarehouse(warehouseCode: string | null) {
+    const queryClient = useQueryClient()
+    return useQuery({
+        queryKey: warehouseKeys.detail(warehouseCode ?? ''),
+        queryFn: ({ signal }) =>
+            warehousesApi.detail(warehouseCode ?? '', signal).catch((error: unknown) => {
+                // 404: 목록에 있던 창고가 없어짐. 목록을 새로 받음(저장 404와 같음)
+                if (error instanceof ApiError && error.status === 404) void queryClient.invalidateQueries({ queryKey: warehouseKeys.lists })
+                throw error
+            }),
+        enabled: warehouseCode !== null,
+        staleTime: 0,
+    })
+}
+
+// 창고를 바꾸면 다시 받을 것: 창고 키 전체(관리 목록, 숫자 상자, 선택지, IV-03 필터용 전체 목록)와 소속 목록(지점 소속의 이름과
+// 활성이 창고 마스터에서 옴, D-02). 수정은 이름이 바뀔 수 있어 재고 키도(재고 목록, 상세, 이동 이력이 창고 이름을 보여 줌)
+function useRefreshWarehouses(alsoInvalidate: readonly QueryKey[] = []) {
+    const queryClient = useQueryClient()
+    return () =>
+        Promise.all([warehouseKeys.all, tenancyKeys.all, ...alsoInvalidate].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+}
+
+// 등록, 수정 공통: 다시 보내지 않음(queryClient 기본값). 성공이면 다시 받을 때까지 기다림(모달은 그동안 '저장 중…', 닫힐 때 목록이
+// 바뀌어 있음). 실패는 결과를 모를 때(응답 없음, 503), 창고가 없어졌을 때(404), version 충돌(409)만 다시 받고 기다리지 않음
+// (연결이 끊겼으면 다시 받기가 멈춰 모달이 '저장 중…'에 머묾, PR #96 리뷰). 400은 서버가 받지 않았다고 확정한 답이라 다시 받지 않음
+function useWarehouseSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
+    const refresh = useRefreshWarehouses(alsoInvalidate)
+    return useMutation({
+        mutationFn: request,
+        onSuccess: refresh,
+        onError: (error) => {
+            if (isOutcomeUnknown(error) || (error instanceof ApiError && (error.status === 404 || error.status === 409))) void refresh()
+        },
+    })
+}
+
+export function useCreateWarehouse() {
+    return useWarehouseSave(warehousesApi.create)
+}
+
+export function useUpdateWarehouse() {
+    return useWarehouseSave(warehousesApi.update, [stockKeys.all])
+}
+
+// 활성 변경(WH-API-05): 성공이든 실패든 다시 받음(처리 요청 공통 규칙 12/2). 성공은 기다리고(확인 모달은 그동안 '처리 중…'),
+// 실패는 기다리지 않음(공급사 활성 변경과 같은 이유)
+export function useSetWarehouseActive() {
+    const refresh = useRefreshWarehouses()
+    return useMutation({
+        mutationFn: warehousesApi.setActive,
+        onSuccess: refresh,
+        onError: () => void refresh(),
+    })
 }

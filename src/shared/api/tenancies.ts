@@ -17,7 +17,9 @@ type TenancyListResponse = { items: Tenancy[]; totalCount: number }
 // 비활성 포함은 이름 바꾸기용(폐점 지점 소속 사용자 — MY-01 · US-01), 활성만은 고르기용(US-02 소속 칸)
 type TenancyListParams = { includeInactive: boolean }
 
+// all: 창고를 바꾸면(WH-01) 지점 소속의 이름과 활성이 바뀌어 두 목록(비활성 포함, 활성만)을 함께 무효화
 export const tenancyKeys = {
+    all: ['tenancies'] as const,
     list: (params: TenancyListParams) => ['tenancies', 'list', params] as const,
 }
 
