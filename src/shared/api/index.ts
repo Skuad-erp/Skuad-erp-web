@@ -6,8 +6,32 @@ export { useMe, userKeys } from './users'
 export type { UserDetail } from './users'
 export { useTenancies, useTenancyName } from './tenancies'
 export type { Tenancy } from './tenancies'
-export { useEveryWarehouse, useWarehouseOptions, warehouseKeys } from './warehouses'
-export type { WarehouseListParams, WarehouseOption, WarehouseRow } from './warehouses'
+export {
+    WAREHOUSE_SORT_FIELDS,
+    WAREHOUSE_TYPES,
+    useActiveHqWarehouses,
+    useCreateWarehouse,
+    useEveryWarehouse,
+    useSetWarehouseActive,
+    useUpdateWarehouse,
+    useWarehouse,
+    useWarehouseCount,
+    useWarehouseOptions,
+    useWarehouses,
+    warehouseKeys,
+} from './warehouses'
+export type {
+    CreateWarehouseBody,
+    UpdateWarehouseBody,
+    WarehouseActivation,
+    WarehouseDetail,
+    WarehouseListParams,
+    WarehouseOption,
+    WarehouseRow,
+    WarehouseSortField,
+    WarehouseStatusFilter,
+    WarehouseType,
+} from './warehouses'
 export { useActiveVendorOptions, useCreateVendor, useSetVendorActive, useUpdateVendor, useVendor, useVendors, vendorKeys } from './vendors'
 export type { CreatedVendor, VendorActivation, VendorBody, VendorDetail, VendorListParams, VendorOption, VendorRow } from './vendors'
 export { itemKeys, useItemSearch } from './items'

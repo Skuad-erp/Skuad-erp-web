@@ -475,6 +475,12 @@ export const purchaseOrdersHandlers = [
             const message = partial ? '주문 수량 전부만 입고할 수 있습니다. 일부만 들어왔다면 공급사와 확인해 주세요.' : '요청 값이 올바르지 않습니다.'
             return fail(400, 'VALIDATION_ERROR', message, details)
         }
+        // 납품 창고가 비활성이면 거절(FR-IF-02 'PO_RECEIVE: 활성 HQ 창고'). 확정 때 본 활성은 그 뒤 WH-01에서 바뀔 수 있어(FR-WH-04의
+        // 비활성 거절 조건에 입고 대기 주문은 없음) 입고 때 다시 봄(PR #98 리뷰). 순서는 발주 도착 목과 같음: 칸 검사 → 창고 활성 → 반영.
+        // 코드는 공통 규칙의 400 WAREHOUSE_INACTIVE, 문구는 목 가정. 입고 모달은 거절로 보고 닫은 뒤 서버 문구 토스트
+        if (!db.warehouses.find((w) => w.warehouseCode === order.targetWarehouseCode)?.active) {
+            return fail(400, 'WAREHOUSE_INACTIVE', '납품 창고가 비활성이라 입고할 수 없습니다.', { warehouseCode: order.targetWarehouseCode })
+        }
 
         const movedAt = seoulNow()
         for (const line of order.lines) {

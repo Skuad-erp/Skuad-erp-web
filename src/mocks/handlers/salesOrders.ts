@@ -298,9 +298,14 @@ export const salesOrdersHandlers = [
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
         // 수령 창고 = 로그인 소속 지점(지점 소속 코드 = 지점 창고 코드), 출고 창고 = 그 지점의 담당 본사 창고(FR-SO-08).
-        // 비활성 지점 거부는 흉내 내지 않음 — 하나뿐인 비활성 지점(WH-BR-016)에 속한 목 사용자가 없어 부딪힐 일이 없음
+        // 수령 지점이 비활성이면 거절(FR-SO-01 '수령 창고는 자기 지점의 활성 창고'). WH-01에서 사용자가 있는 지점도 비활성으로 바꿀 수
+        // 있게 돼 흉내 냄(PR #98 리뷰). 코드는 같은 Sales의 자동 발주 API 오류 표와 공통 규칙의 400 WAREHOUSE_INACTIVE를 빌린 가정,
+        // 칸 검사 뒤에 두는 순서와 문구도 목 가정. 화면(SO-05)은 VALIDATION_ERROR가 아니면 서버 문구 토스트
         const branch = db.warehouses.find((w) => w.warehouseCode === user.tenancyCode)
         if (!branch?.supplyWarehouseCode) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') // 목 시드가 깨졌을 때만
+        if (!branch.active) {
+            return fail(400, 'WAREHOUSE_INACTIVE', '지점 창고가 비활성이라 발주를 요청할 수 없습니다.', { warehouseCode: branch.warehouseCode })
+        }
 
         // 요청 본문 이름(desiredArrivalDate, memo, quantity)은 가정 그대로 받고, 저장은 서버 상세 이름으로(제출 API는 서버에 아직 없음)
         const order: MockSalesOrder = {
@@ -346,8 +351,11 @@ export const salesOrdersHandlers = [
         db.salesOrders.push(order)
         return ok<CreateSalesOrderResult>({ soNumber: order.soNumber, status: 'REQUESTED' }, 201)
     }),
-    // SO-API-05 본사 승인 — 관리 권한(ADMIN, HQ_MANAGER) + 요청됨(FR-SO-06). 승인 직전에 출고 창고 재고를 다시 봐서 한 품목이라도
-    // 모자라면 409 STOCK_INSUFFICIENT + details.items(12/1 Sales 합의). 승인은 재고를 바꾸지 않음(무예약 — D-18)
+    // SO-API-05 본사 승인 — 관리 권한(ADMIN, HQ_MANAGER) + 요청됨(FR-SO-06). 승인 직전에 수령 지점과 담당 출고 창고가 활성인지 보고
+    // (FR-SO-06 '창고 활성 조건을 충족하지 않으면 REQUESTED 유지'. WH-01로 요청 뒤에 창고가 비활성이 될 수 있어 흉내 냄, PR #98 리뷰.
+    // 코드와 문구는 출고 목과 같은 400 WAREHOUSE_INACTIVE 가정), 출고 창고 재고를 다시 봐서 한 품목이라도
+    // 모자라면 409 STOCK_INSUFFICIENT + details.items(12/1 Sales 합의). 순서는 출고 목과 같음: 상태 → 창고 활성 → 재고.
+    // 승인은 재고를 바꾸지 않음(무예약 — D-18)
     http.post(`${SALES_ORDERS}/:soNumber/approve`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -355,6 +363,10 @@ export const salesOrdersHandlers = [
         const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
         if (!order) return notFound()
         if (order.status !== 'REQUESTED') return statusConflict()
+        const inactive = [order.fromWarehouseCode, order.toWarehouseCode].find(
+            (code) => !db.warehouses.find((w) => w.warehouseCode === code)?.active,
+        )
+        if (inactive) return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고가 있어 승인할 수 없습니다.', { warehouseCode: inactive })
         const items = shortageItems(order)
         if (items.length > 0) {
             return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 승인할 수 없습니다.', { items } satisfies StockInsufficientDetails)
