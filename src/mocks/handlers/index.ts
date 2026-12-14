@@ -19,6 +19,9 @@ const byDomain = {
     auth: authHandlers,
     users: usersHandlers,
     tenancies: tenanciesHandlers,
+    // 창고 상태(이름, 활성, 담당 본사)는 소속 목록, 재고, 발주 제출과 출고, 도착, 구매 확정과 입고 검사가 모두 읽음. 목과 실서버는
+    // 원장이 달라 WH-01에서 바꾼 창고가 다른 쪽에 안 보임. 창고를 바꾸고 그 결과를 확인할 때는 warehouses, tenancies, inventory,
+    // salesOrders, purchaseOrders를 같은 쪽으로 둘 것(PR #98 리뷰)
     warehouses: warehousesHandlers,
     items: itemsHandlers,
     inventory: inventoryHandlers,
