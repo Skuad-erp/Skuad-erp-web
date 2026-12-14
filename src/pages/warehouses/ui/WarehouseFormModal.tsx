@@ -3,7 +3,7 @@
 // 수정은 모달을 열며 상세를 받아 한 번만 채움, 모달을 열어 두는 오류는 모달 안에(토스트가 dim 아래에 가려짐).
 // 공급사와 다른 점: 코드와 유형은 수정 불가(D-09), 담당 본사 창고 칸(지점만), 수정은 version을 보내 409(동시 수정)가 날 수 있음
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { useForm, useWatch, type UseFormReturn } from 'react-hook-form'
+import { useController, useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
@@ -222,7 +222,7 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                 </fieldset>
             )}
             {type === 'BRANCH' && (
-                <SupplyField id={`${fieldId}-supply`} saved={saved} error={errors.supplyWarehouseCode?.message} field={register('supplyWarehouseCode')} />
+                <SupplyField id={`${fieldId}-supply`} saved={saved} error={errors.supplyWarehouseCode?.message} control={control} />
             )}
             <TextField label="주소" maxLength={200} error={errors.address?.message} {...register('address')} />
         </form>
@@ -233,13 +233,19 @@ type SupplyFieldProps = {
     id: string
     saved: WarehouseDetail | null
     error: string | undefined
-    field: ReturnType<UseFormReturn<WarehouseForm>['register']>
+    control: Control<WarehouseForm>
 }
 
 // 담당 본사 창고(지점만, 필수). 후보는 활성 본사 창고(FR-WH-01, 03). 브라우저 기본 <select>(거절 모달 사유 칸과 같은 이유 —
 // 필터 줄 Select는 '전체'가 있는 필터용). 수정하는 지점의 지금 담당 창고가 비활성이면(비활성 지점만 가능) 칸이 비어 보이지 않게
-// 후보 끝에 '(비활성)'으로 넣음 — 그대로 저장해도 되는지는 서버가 정함
-function SupplyField({ id, saved, error, field }: SupplyFieldProps) {
+// 후보 끝에 '(비활성)'으로 넣음 — 그대로 저장해도 되는지는 서버가 정함.
+// 값을 RHF가 쥐는 제어 칸(Controller, PO-02 공급사 칸과 같음): 후보는 칸이 생긴 뒤에 오는데, register(비제어)는 칸이 붙을 때
+// 값을 한 번만 넣어 맞는 줄이 없으면 브라우저가 첫 후보를 고른 것처럼 보임(저장은 원래 값으로 감, PR #98 리뷰).
+// field를 바로 풀어 씀: field 객체째 두고 field.value를 읽으면 ref가 든 객체라 React 린트(react-hooks/refs)가 ref 읽기로 봄
+function SupplyField({ id, saved, error, control }: SupplyFieldProps) {
+    const {
+        field: { ref, name, value, onChange, onBlur },
+    } = useController({ control, name: 'supplyWarehouseCode' })
     const hqs = useActiveHqWarehouses()
     const current = saved?.supplyWarehouseCode ?? null
     const options = (hqs.data ?? []).map((w) => ({ value: w.warehouseCode, label: `${w.name} (${w.warehouseCode})` }))
@@ -254,8 +260,12 @@ function SupplyField({ id, saved, error, field }: SupplyFieldProps) {
             </label>
             <div className="relative">
                 <select
-                    {...field}
+                    ref={ref}
                     id={id}
+                    name={name}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    onBlur={onBlur}
                     aria-required
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error || hqs.isError ? messageId : undefined}
