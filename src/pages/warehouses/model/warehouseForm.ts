@@ -1,0 +1,92 @@
+// WH-01 창고 추가, 수정 양식. 칸 이름 = API 요청 필드 이름(서버 400 details 키를 그대로 칸에 붙임).
+// 화면 검증은 빨리 알려 주기 위한 것이고 최종 판단은 서버(FR-WH-01, 03 규칙을 그대로 옮김). 서버 문구가 아직 없어 문구는 목과 같게(가정)
+import { z } from 'zod'
+import type { CreateWarehouseBody, UpdateWarehouseBody, WarehouseDetail, WarehouseType } from '@/shared/api'
+
+export const WAREHOUSE_FORM_FIELDS = ['warehouseCode', 'name', 'type', 'supplyWarehouseCode', 'address'] as const
+
+export const WAREHOUSE_TYPE_LABEL: Record<WarehouseType, string> = { HQ: '본사', BRANCH: '지점' }
+
+// 길이 제한(FR-WH-01, 03, 엔티티 Warehouse 칸 길이와 같음)
+export const WAREHOUSE_CODE_MAX = 20
+export const WAREHOUSE_NAME_MAX = 50
+export const WAREHOUSE_ADDRESS_MAX = 200
+
+// 입력 중에는 모두 문자열(유형은 고르기 전 '', 담당 창고와 주소의 null은 빈칸으로)
+export type WarehouseForm = {
+    warehouseCode: string
+    name: string
+    type: WarehouseType | ''
+    supplyWarehouseCode: string
+    address: string
+}
+
+export const EMPTY_WAREHOUSE_FORM: WarehouseForm = { warehouseCode: '', name: '', type: '', supplyWarehouseCode: '', address: '' }
+
+// 수정: 모달을 열며 받은 상세로 채움
+export const warehouseFormOf = (warehouse: WarehouseDetail): WarehouseForm => ({
+    warehouseCode: warehouse.warehouseCode,
+    name: warehouse.name,
+    type: warehouse.type,
+    supplyWarehouseCode: warehouse.supplyWarehouseCode ?? '',
+    address: warehouse.address ?? '',
+})
+
+// 신규 코드: 'WH-HQ-' 또는 'WH-BR-' + 숫자 3자리 이상, 접두어가 유형과 맞아야 함(FR-WH-01. 예 WH-BR-1000)
+const CODE_PREFIX: Record<WarehouseType, string> = { HQ: 'WH-HQ-', BRANCH: 'WH-BR-' }
+const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,}$/
+export const codePlaceholderOf = (type: WarehouseType | '') => (type === '' ? 'WH-HQ-000 또는 WH-BR-000' : `${CODE_PREFIX[type]}000`)
+
+// 유형과 엮인 검사(코드 접두어, 담당 창고)는 칸 하나짜리 규칙으로 못 써서 superRefine으로 한꺼번에.
+// 수정은 코드와 유형이 읽기 전용이라 코드 검사를 하지 않음(이미 저장된 옛 코드가 새 규칙에 안 맞아도 막지 않게, FR-WH-01 '기존 코드 보존')
+export function warehouseFormSchema(editing: boolean) {
+    return z
+        .object({
+            warehouseCode: z.string(),
+            name: z.string(),
+            type: z.enum(['HQ', 'BRANCH', '']),
+            supplyWarehouseCode: z.string(),
+            address: z.string(),
+        })
+        .superRefine((values, ctx) => {
+            const issue = (path: keyof WarehouseForm, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+            const code = values.warehouseCode.trim()
+            if (!editing) {
+                if (code === '') issue('warehouseCode', '창고 코드를 입력해 주세요.')
+                else if (code.length > WAREHOUSE_CODE_MAX) issue('warehouseCode', `창고 코드는 ${WAREHOUSE_CODE_MAX}자 이하여야 합니다.`)
+                else if (!CODE_PATTERN.test(code)) issue('warehouseCode', '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상이어야 합니다.')
+                else if (values.type !== '' && !code.startsWith(CODE_PREFIX[values.type]))
+                    issue('warehouseCode', '창고 코드 접두어가 창고 유형과 맞지 않습니다.')
+                if (values.type === '') issue('type', '창고 유형을 선택해 주세요.')
+            }
+            const name = values.name.trim()
+            if (name === '') issue('name', '창고명을 입력해 주세요.')
+            else if (name.length > WAREHOUSE_NAME_MAX) issue('name', `창고명은 ${WAREHOUSE_NAME_MAX}자 이하여야 합니다.`)
+            if (values.type === 'BRANCH' && values.supplyWarehouseCode === '') issue('supplyWarehouseCode', '담당 본사 창고를 선택해 주세요.')
+            if (values.address.trim().length > WAREHOUSE_ADDRESS_MAX) issue('address', `주소는 ${WAREHOUSE_ADDRESS_MAX}자 이하여야 합니다.`)
+        })
+}
+
+const optional = (value: string) => (value.trim() === '' ? null : value.trim())
+
+// 보낼 본문: 앞뒤 공백을 지우고 주소가 비면 null. 담당 창고는 지점만(본사는 null — 서버가 본사의 담당 창고를 거절함)
+export function toCreateBody(values: WarehouseForm): CreateWarehouseBody {
+    const type = values.type as WarehouseType // 스키마가 '' 를 막음
+    return {
+        warehouseCode: values.warehouseCode.trim(),
+        name: values.name.trim(),
+        type,
+        supplyWarehouseCode: type === 'BRANCH' ? values.supplyWarehouseCode : null,
+        address: optional(values.address),
+    }
+}
+
+// 수정: 바꿀 수 있는 세 칸 + 모달을 연 순간의 version(FR-WH-03)
+export function toUpdateBody(values: WarehouseForm, version: number): UpdateWarehouseBody {
+    return {
+        name: values.name.trim(),
+        supplyWarehouseCode: values.type === 'BRANCH' ? values.supplyWarehouseCode : null,
+        address: optional(values.address),
+        version,
+    }
+}
