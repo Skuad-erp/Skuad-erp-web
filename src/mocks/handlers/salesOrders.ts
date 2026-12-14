@@ -351,8 +351,11 @@ export const salesOrdersHandlers = [
         db.salesOrders.push(order)
         return ok<CreateSalesOrderResult>({ soNumber: order.soNumber, status: 'REQUESTED' }, 201)
     }),
-    // SO-API-05 본사 승인 — 관리 권한(ADMIN, HQ_MANAGER) + 요청됨(FR-SO-06). 승인 직전에 출고 창고 재고를 다시 봐서 한 품목이라도
-    // 모자라면 409 STOCK_INSUFFICIENT + details.items(12/1 Sales 합의). 승인은 재고를 바꾸지 않음(무예약 — D-18)
+    // SO-API-05 본사 승인 — 관리 권한(ADMIN, HQ_MANAGER) + 요청됨(FR-SO-06). 승인 직전에 수령 지점과 담당 출고 창고가 활성인지 보고
+    // (FR-SO-06 '창고 활성 조건을 충족하지 않으면 REQUESTED 유지'. WH-01로 요청 뒤에 창고가 비활성이 될 수 있어 흉내 냄, PR #98 리뷰.
+    // 코드와 문구는 출고 목과 같은 400 WAREHOUSE_INACTIVE 가정), 출고 창고 재고를 다시 봐서 한 품목이라도
+    // 모자라면 409 STOCK_INSUFFICIENT + details.items(12/1 Sales 합의). 순서는 출고 목과 같음: 상태 → 창고 활성 → 재고.
+    // 승인은 재고를 바꾸지 않음(무예약 — D-18)
     http.post(`${SALES_ORDERS}/:soNumber/approve`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -360,6 +363,10 @@ export const salesOrdersHandlers = [
         const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
         if (!order) return notFound()
         if (order.status !== 'REQUESTED') return statusConflict()
+        const inactive = [order.fromWarehouseCode, order.toWarehouseCode].find(
+            (code) => !db.warehouses.find((w) => w.warehouseCode === code)?.active,
+        )
+        if (inactive) return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고가 있어 승인할 수 없습니다.', { warehouseCode: inactive })
         const items = shortageItems(order)
         if (items.length > 0) {
             return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 승인할 수 없습니다.', { items } satisfies StockInsufficientDetails)
