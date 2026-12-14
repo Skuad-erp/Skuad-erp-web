@@ -27,7 +27,9 @@ const byDomain = {
     // inventory, movements, purchaseOrders, salesOrders를 같은 쪽(모두 목이나 모두 실서버)으로 둘 것
     movements: movementsHandlers,
     salesOrders: salesOrdersHandlers,
-    // 공급사 선택지와 구매 주문은 같은 Procurement 서비스지만 주소가 달라 따로 끔(auth, users와 같은 방식)
+    // 공급사와 구매 주문은 같은 Procurement 서비스지만 주소가 달라 따로 끔(auth, users와 같은 방식).
+    // 목과 실서버는 저장소가 달라 한쪽에서 한 공급사 추가, 코드 변경, 활성 변경이 다른 쪽 구매 주문 검사에 안 보임. 공급사를 바꾸고
+    // 구매 주문에서 확인할 때는 vendors, purchaseOrders를 같은 쪽으로 둘 것(PR #96 리뷰)
     vendors: vendorsHandlers,
     purchaseOrders: purchaseOrdersHandlers,
 }
