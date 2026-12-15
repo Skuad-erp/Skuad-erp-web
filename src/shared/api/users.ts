@@ -156,6 +156,9 @@ function useRefreshUsers() {
 
 // 등록, 수정 공통: 다시 보내지 않음(queryClient 기본값). 성공이면 다시 받을 때까지 기다림(모달은 그동안 '저장 중…').
 // 기다림은 3초까지만: 다시 받기가 받는 중에 끊겨 연결을 기다리면 저장 결과(임시 비밀번호 포함)를 붙잡지 않게(refreshWait, PR #105 리뷰).
+// networkMode 'always': 오프라인이어도 바로 보내 바로 실패(상태 0, 결과 모름 안내)시킴. 기본값('online')은 연결될 때까지 첫 전송을
+// 미뤘다가 연결되면 보내서, 그사이 화면을 떠나면 결과(임시 비밀번호)를 보여 줄 곳 없이 등록이나 초기화가 됨(PR #105 리뷰).
+// 처리 요청을 자동으로 다시 보내지 않는다는 규칙(US-08, queryClient 기본값)과 같은 뜻
 // 실패는 결과를 모를 때(응답 없음, 소속 확인 503을 뺀 503)와 그 사용자가 없을 때(404)만 다시 받고 기다리지 않음(창고와 같은 이유).
 // 400 USER_TENANCY_INVALID는 그새 지점이 비활성이 됐을 수 있어 소속 목록을 다시 받음(소속 칸 선택지에서 빠지게). 그 밖의 400은
 // 서버가 받지 않았다고 확정한 답이라 다시 받지 않음(입력값을 둔 채 칸 아래 문구).
@@ -166,6 +169,7 @@ function useUserSave<V, R>(request: (variables: V) => Promise<R>) {
     const refresh = useRefreshUsers()
     return useMutation({
         mutationFn: request,
+        networkMode: 'always',
         gcTime: 0,
         onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
@@ -185,12 +189,13 @@ export function useUpdateUser() {
 
 // 정지, 정지 해제, 비밀번호 초기화(행 메뉴와 상세 패널 공용): 성공이든 실패든 다시 받음(처리 요청 공통 규칙 12/2, 실패는 오류 코드와
 // 상관없이 서버 문구 토스트 + 상세 재조회). 성공은 기다리고(확인 모달은 그동안 '처리 중…'), 실패는 기다리지 않음(공급사 활성 변경과 같은 이유).
-// 성공의 기다림도 3초까지만(등록, 수정과 같은 이유. 초기화의 임시 비밀번호를 붙잡지 않게)
+// 성공의 기다림도 3초까지만, 오프라인이면 미루지 않고 바로 실패(등록, 수정과 같은 이유. 초기화의 임시 비밀번호를 잃지 않게)
 // 낙관적 업데이트 없음: 해제 뒤 상태는 서버가 정해 화면이 미리 알 수 없음
 function useUserAction<R>(request: (employeeNumber: string) => Promise<R>, options: { gcTime?: number } = {}) {
     const refresh = useRefreshUsers()
     return useMutation({
         mutationFn: request,
+        networkMode: 'always',
         ...options,
         onSuccess: () => waitForRefresh(refresh()),
         onError: () => void refresh(),
