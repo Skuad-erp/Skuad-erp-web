@@ -8,8 +8,7 @@ import { IconLock } from '@tabler/icons-react'
 import { useLogoutAction } from '@/features/logout'
 import { ApiError, useChangePassword, useIsChangingPassword, useIsLoggingOut } from '@/shared/api'
 import { changePasswordSchema, PASSWORD_RULES_ERROR, type ChangePasswordForm } from '@/shared/lib'
-import { Button, TextField, useToast } from '@/shared/ui'
-import { PasswordRules } from './PasswordRules'
+import { Button, PasswordRules, TextField, useToast } from '@/shared/ui'
 
 type Mode = 'forced' | 'self'
 
@@ -119,7 +118,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
                     error={errors.newPasswordConfirm?.message}
                     {...register('newPasswordConfirm')}
                 />
-                <PasswordRules id={rulesId} newPassword={newPassword} newPasswordConfirm={newPasswordConfirm} submitted={isSubmitted} />
+                <PasswordRules id={rulesId} password={newPassword} confirm={newPasswordConfirm} submitted={isSubmitted} />
                 {/* 버튼은 비활성으로 두지 않음 — 누르면 검사해 틀린 곳을 알려 줌(화면 명세 AU-02) */}
                 <Button type="submit" pending={changePassword.isPending} className="mt-1 w-full">
                     변경

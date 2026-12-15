@@ -1,7 +1,7 @@
 // 공통 버튼 — Figma 00 웹 컴포넌트 Button. 높이 40, 모서리 6. 누를 수 없는 때는 둘뿐: 처리 중(pending)과 잠금(locked)
 import type { ComponentProps, MouseEvent } from 'react'
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'danger-text'
+type Variant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'danger-text' | 'primary-text'
 
 type ButtonProps = Omit<ComponentProps<'button'>, 'disabled'> & {
     variant?: Variant
@@ -19,6 +19,8 @@ const VARIANT: Record<Variant, string> = {
     // 흰 바탕에 빨간 글자 — 상세 머리의 [거절](Figma SO-02 btn/reject). 실제 실행은 모달 안의 빨간 채움 버튼
     'danger-outline': 'border border-border-input bg-white px-5 text-body-strong text-danger',
     'danger-text': 'px-3 text-body text-danger',
+    // 바탕 없는 남색 글자: US-03 패널 왼쪽 아래 [정지 해제](화면 명세 'color/primary'). 정지는 위 danger-text
+    'primary-text': 'px-3 text-body text-primary',
 }
 const INACTIVE = 'cursor-default bg-divider px-5 text-body-strong text-text-secondary'
 
