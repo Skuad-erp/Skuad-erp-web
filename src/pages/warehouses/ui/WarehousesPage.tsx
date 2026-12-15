@@ -68,12 +68,12 @@ export function WarehousesPage() {
     const changeActive = (request: typeof deactivate, row: WarehouseRow, active: boolean, done?: () => void) => {
         // 결과는 mutateAsync의 약속으로 받음(그사이 사용자가 바뀌었으면 버림, 공급사와 같음). 목록 재조회는 훅이 함
         const session = sessionGeneration()
-        void request.mutateAsync({ warehouseCode: row.warehouseCode, active }).then(
+        void request.mutateAsync({ code: row.code, active }).then(
             (result) => {
                 if (sessionGeneration() !== session) return
                 done?.()
-                // 문구는 보낸 값이 아니라 응답의 active로(서버가 저장한 값)
-                showToast({ message: `${result.warehouseCode} 창고를 ${result.active ? '활성' : '비활성'}으로 바꿨습니다.` })
+                // 상태는 보낸 값이 아니라 응답의 active로(서버가 저장한 값). 코드는 응답 칸 이름이 공유 전이라 요청에 쓴 행의 코드
+                showToast({ message: `${row.code} 창고를 ${result.active ? '활성' : '비활성'}으로 바꿨습니다.` })
             },
             (error: unknown) => {
                 if (sessionGeneration() !== session) return
@@ -87,7 +87,7 @@ export function WarehousesPage() {
     }
 
     const menuItems = (row: WarehouseRow): RowMenuItem[] => [
-        { label: '수정', onSelect: () => openForm({ mode: 'edit', warehouseCode: row.warehouseCode }) },
+        { label: '수정', onSelect: () => openForm({ mode: 'edit', code: row.code }) },
         row.active
             ? { label: '비활성', danger: true, dividerBefore: true, onSelect: () => setDeactivating(row) }
             : { label: '재활성', dividerBefore: true, onSelect: () => changeActive(reactivate, row, true) },
@@ -179,7 +179,7 @@ export function WarehousesPage() {
             <DataTable
                 label="창고 목록"
                 columns={makeColumns(canManage ? menuItems : null)}
-                rowKey={(row) => row.warehouseCode}
+                rowKey={(row) => row.code}
                 data={warehouses.data}
                 isError={warehouses.isError}
                 onRefresh={refresh}
@@ -199,7 +199,7 @@ export function WarehousesPage() {
             <ConfirmModal
                 open={deactivating !== null}
                 title="창고 비활성"
-                target={deactivating ? `${deactivating.warehouseCode} ${deactivating.name}` : ''}
+                target={deactivating ? `${deactivating.code} ${deactivating.name}` : ''}
                 result="비활성으로 바꾸면 새 입고, 출고, 재고 조정에서 빠지고 지금까지의 재고와 이력은 계속 볼 수 있습니다. 재고가 남아 있거나 출고 중, 도착 대기인 발주가 있으면 바꿀 수 없습니다."
                 confirmLabel="비활성"
                 pending={deactivate.isPending}
@@ -214,15 +214,15 @@ export function WarehousesPage() {
 // 너비는 주소만 비워 남은 폭을 갖게 함(DataTable table-fixed). 긴 주소는 말줄임, 마우스를 올리면 전체(화면 명세)
 function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
     const columns: Column<WarehouseRow, WarehouseSortField>[] = [
-        { key: 'warehouseCode', header: '창고 코드', sortField: 'warehouseCode', tone: 'strong', className: 'w-36', render: (row) => row.warehouseCode },
+        { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', className: 'w-36', render: (row) => row.code },
         { key: 'name', header: '창고명', sortField: 'name', className: 'w-48', render: (row) => row.name },
         { key: 'type', header: '유형', sortField: 'type', className: 'w-24', render: (row) => WAREHOUSE_TYPE_LABEL[row.type] },
         {
             key: 'supply',
             header: '담당 창고',
             className: 'w-36',
-            // 지점만 담당 본사 창고가 있음(FR-WH-02). 이름을 못 받았으면 코드
-            render: (row) => (row.type === 'BRANCH' ? (row.supplyWarehouseName ?? row.supplyWarehouseCode ?? '—') : '—'),
+            // 지점만 담당 본사 창고가 있음(FR-WH-02, 본사는 null)
+            render: (row) => row.supplyWarehouse?.name ?? '—',
         },
         {
             key: 'address',
@@ -254,7 +254,7 @@ function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): 
             header: '',
             align: 'right',
             className: 'w-14',
-            render: (row) => <RowMenu label={`${row.warehouseCode} 메뉴`} items={menuItems(row)} />,
+            render: (row) => <RowMenu label={`${row.code} 메뉴`} items={menuItems(row)} />,
         })
     return columns
 }

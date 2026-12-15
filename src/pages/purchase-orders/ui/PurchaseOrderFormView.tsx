@@ -98,7 +98,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
         order ? { value: order.vendorCode, label: order.vendorName } : null,
     )
     const warehouse = withSavedOption(
-        warehouses.data && hqWarehouses(warehouses.data).map((w) => ({ value: w.warehouseCode, label: w.name })),
+        warehouses.data && hqWarehouses(warehouses.data).map((w) => ({ value: w.code, label: w.name })),
         order ? { value: order.targetWarehouseCode, label: order.targetWarehouseCode } : null,
     )
 

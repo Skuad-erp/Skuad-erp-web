@@ -2,7 +2,6 @@ import { http } from 'msw/http'
 import {
     WAREHOUSE_SORT_FIELDS,
     WAREHOUSE_TYPES,
-    type WarehouseActivation,
     type WarehouseDetail,
     type WarehouseOption,
     type WarehouseRow,
@@ -14,8 +13,9 @@ import { HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, type MockWarehouse } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
-// 창고(Inventory). 서버 창고 관리 API(WH-API-01~05)가 아직 없어(Inventory main 80579a0) 파라미터, 본문, 검사 순서, 문구, 명세 표에 없는
-// 오류 코드는 목 가정(설계 docs/designs/wh-warehouses.md 4장). 화면은 오류 코드를 보지 않고 서버 문구와 details 키만 씀
+// 창고(Inventory). 칸 이름, 파라미터, 코드 중복(400 WAREHOUSE_CODE_DUPLICATED), 수정 409와 IMMUTABLE_FIELD, '보낸 칸만 바뀜'은
+// 길선아 12/15 공유대로. 검사 순서, 문구, 활성 변경 본문과 거절 코드는 아직 목 가정(설계 docs/designs/wh-warehouses.md 4장).
+// 목 DB(MockWarehouse)는 다른 목과 같이 warehouseCode로 두고 응답만 서버 칸 이름(code)으로 바꿈
 const WAREHOUSES = `${env.apiBaseUrl}/api/warehouses`
 const PAGE_SIZES = ['10', '20', '50'] // 창고 목록은 최대 50(WH-API-02)
 const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,}$/ // 신규 코드: 접두어 + 숫자 3자리 이상(FR-WH-01)
@@ -40,11 +40,12 @@ const isActiveHq = (code: string) => db.warehouses.some((w) => w.warehouseCode =
 
 function toRow({ warehouseCode, name, type, supplyWarehouseCode, address, active }: MockWarehouse): WarehouseRow {
     return {
-        warehouseCode,
+        code: warehouseCode,
         name,
         type,
-        supplyWarehouseCode,
-        supplyWarehouseName: supplyWarehouseCode ? (findWarehouse(supplyWarehouseCode)?.name ?? null) : null,
+        supplyWarehouse: supplyWarehouseCode
+            ? { code: supplyWarehouseCode, name: findWarehouse(supplyWarehouseCode)?.name ?? supplyWarehouseCode }
+            : null,
         address,
         active,
     }
@@ -56,28 +57,32 @@ const toDetail = (warehouse: MockWarehouse): WarehouseDetail => ({ ...toRow(ware
 function compare(a: MockWarehouse, b: MockWarehouse, field: WarehouseSortField) {
     if (field === 'type') return WAREHOUSE_TYPES.indexOf(a.type) - WAREHOUSE_TYPES.indexOf(b.type)
     if (field === 'active') return Number(a.active) - Number(b.active)
-    return a[field].localeCompare(b[field], 'ko')
+    if (field === 'code') return a.warehouseCode.localeCompare(b.warehouseCode)
+    return a.name.localeCompare(b.name, 'ko')
 }
-// 정렬을 안 보내면 선택 목록과 같은 순서(본사 → 지점, 코드 순). IV-03 창고 필터가 이 순서로 보여 줌
-const defaultOrder = (a: MockWarehouse, b: MockWarehouse) => b.type.localeCompare(a.type) || a.warehouseCode.localeCompare(b.warehouseCode)
+// 선택 목록 순서: 본사 창고 먼저, 코드 오름차순(12/15 공유)
+const optionOrder = (a: MockWarehouse, b: MockWarehouse) => b.type.localeCompare(a.type) || a.warehouseCode.localeCompare(b.warehouseCode)
 
 // ── 등록, 수정 본문 ──
 const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
 const optionalText = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value : null)
 
 // 이름, 주소, 담당 창고 검사(등록, 수정 공통). 담당 창고는 지점이면 필수(활성 본사 창고), 본사면 금지(FR-WH-01, 03).
-// 유형을 모르면(등록에서 유형이 빠짐) 담당 창고는 보지 않음. checkSupply가 false여도 보지 않음: 수정에서 안 바꾼 담당 창고
-// (비활성 지점의 비활성 본사 창고 등)까지 막지 않게(목 가정)
-function editableProblems(record: Record<string, unknown>, type: WarehouseType | null, checkSupply: boolean) {
+// 수정(current 있음)은 보낸 칸만 봄('보낸 칸만 바뀜'). 담당 창고를 지금 값 그대로 보내면 활성 검사를 하지 않음: 비활성 지점의
+// 비활성 본사 창고처럼 안 바꾼 값까지 막지 않게(목 가정). 등록에서 유형을 모르면(유형이 빠짐) 담당 창고는 보지 않음
+function editableProblems(record: Record<string, unknown>, type: WarehouseType | null, current: MockWarehouse | null) {
+    const sent = (field: string) => current === null || field in record
     const details: Record<string, string> = {}
-    if (isBlank(record.name)) details.name = '창고명을 입력해 주세요.'
-    else if ((record.name as string).length > 50) details.name = '창고명은 50자 이하여야 합니다.'
+    if (sent('name')) {
+        if (isBlank(record.name)) details.name = '창고명을 입력해 주세요.'
+        else if ((record.name as string).length > 50) details.name = '창고명은 50자 이하여야 합니다.'
+    }
     if (typeof record.address === 'string' && record.address.length > 200) details.address = '주소는 200자 이하여야 합니다.'
     const supply = optionalText(record.supplyWarehouseCode)
     if (type === 'HQ' && supply !== null) details.supplyWarehouseCode = '본사 창고는 담당 창고를 지정할 수 없습니다.'
-    if (type === 'BRANCH' && checkSupply) {
+    if (type === 'BRANCH' && sent('supplyWarehouseCode')) {
         if (supply === null) details.supplyWarehouseCode = '담당 본사 창고를 선택해 주세요.'
-        else if (!isActiveHq(supply)) details.supplyWarehouseCode = '활성 본사 창고를 선택해 주세요.'
+        else if (supply !== current?.supplyWarehouseCode && !isActiveHq(supply)) details.supplyWarehouseCode = '활성 본사 창고를 선택해 주세요.'
     }
     return details
 }
@@ -91,19 +96,19 @@ async function readObject(request: Request, textFields: readonly string[]): Prom
 }
 
 export const warehousesHandlers = [
-    // WH-API-06 재고 조회용 창고 선택 — 전원, 활성 창고만, 지점은 자기 지점만. 코드 순(본사 WH-HQ-* → 지점 WH-BR-*)
+    // WH-API-06 재고 조회용 창고 선택 — 전원, 활성 창고만, 지점은 자기 지점만. 본사 먼저 코드 순. data는 소속 목록과 같은 { items, totalCount }
     http.get(`${WAREHOUSES}/options`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
-        const options = db.warehouses
+        const items = db.warehouses
             .filter((w) => w.active && (user.tenancyType === 'HQ' || w.warehouseCode === user.tenancyCode))
-            .sort(defaultOrder)
-            .map((w): WarehouseOption => ({ warehouseCode: w.warehouseCode, name: w.name }))
-        return ok(options)
+            .sort(optionOrder)
+            .map((w): WarehouseOption => ({ code: w.warehouseCode, name: w.name, type: w.type }))
+        return ok({ items, totalCount: items.length })
     }),
 
     // WH-API-02 창고 목록 — 전원(메인 API 명세. 지점도 자기 지점만으로 줄이지 않음).
-    // 검색(창고명, 코드 부분 일치), 유형, 상태(빼면 활성, ALL이면 전체 — #97 결정 A), 정렬, 페이지
+    // 검색(창고명, 코드 부분 일치), 유형, 상태(빼면 활성, ALL이면 전체 — #97 결정 A), 정렬(빼면 코드 오름차순), 페이지
     http.get(WAREHOUSES, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -129,11 +134,7 @@ export const warehousesHandlers = [
             .filter((w) => status === 'ALL' || w.active === (status === 'ACTIVE'))
             .filter((w) => type === null || w.type === type)
             .filter((w) => !keyword || w.name.toLowerCase().includes(keyword) || w.warehouseCode.toLowerCase().includes(keyword))
-            .sort((a, b) =>
-                sort === null
-                    ? defaultOrder(a, b)
-                    : sign * compare(a, b, sort as WarehouseSortField) || a.warehouseCode.localeCompare(b.warehouseCode),
-            )
+            .sort((a, b) => sign * compare(a, b, (sort ?? 'code') as WarehouseSortField) || a.warehouseCode.localeCompare(b.warehouseCode))
             .map(toRow)
         const pageSize = Number(size)
         return ok({
@@ -151,22 +152,23 @@ export const warehousesHandlers = [
         return warehouse ? ok(toDetail(warehouse)) : notFound()
     }),
 
-    // WH-API-01 창고 등록 — 관리 권한. 형식 → 칸 검사 → 코드 중복 순. 코드 중복과 길이 초과도 400(FR-WH-01), 칸 아래에 붙게 details로
+    // WH-API-01 창고 등록 — 관리 권한. 형식 → 칸 검사(details) → 코드 중복 순. 코드 중복은 400 WAREHOUSE_CODE_DUPLICATED(12/15 공유,
+    // details 없음 — 있는지 모름. 웹은 코드로 칸을 찾음)
     http.post(WAREHOUSES, async ({ request }) => {
         const { user, error } = guard(request, HQ_MANAGERS)
         if (!user) return error
-        const record = await readObject(request, ['warehouseCode', 'name', 'type', 'supplyWarehouseCode', 'address'])
+        const record = await readObject(request, ['code', 'name', 'type', 'supplyWarehouseCode', 'address'])
         if (!record) return formatError()
         const type = (WAREHOUSE_TYPES as readonly unknown[]).includes(record.type) ? (record.type as WarehouseType) : null
-        const details = editableProblems(record, type, true)
+        const details = editableProblems(record, type, null)
         if (!type) details.type = '창고 유형을 선택해 주세요.'
-        const code = typeof record.warehouseCode === 'string' ? record.warehouseCode.trim() : ''
-        if (!code) details.warehouseCode = '창고 코드를 입력해 주세요.'
-        else if (code.length > 20) details.warehouseCode = '창고 코드는 20자 이하여야 합니다.'
-        else if (!CODE_PATTERN.test(code)) details.warehouseCode = '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상이어야 합니다.'
-        else if (type && !code.startsWith(PREFIX[type])) details.warehouseCode = '창고 코드 접두어가 창고 유형과 맞지 않습니다.'
-        else if (findWarehouse(code)) details.warehouseCode = '이미 등록된 창고 코드입니다.'
+        const code = typeof record.code === 'string' ? record.code.trim() : ''
+        if (!code) details.code = '창고 코드를 입력해 주세요.'
+        else if (code.length > 20) details.code = '창고 코드는 20자 이하여야 합니다.'
+        else if (!CODE_PATTERN.test(code)) details.code = '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상이어야 합니다.'
+        else if (type && !code.startsWith(PREFIX[type])) details.code = '창고 코드 접두어가 창고 유형과 맞지 않습니다.'
         if (Object.keys(details).length > 0 || !type) return invalid(details)
+        if (findWarehouse(code)) return refused('WAREHOUSE_CODE_DUPLICATED', '이미 등록된 창고 코드입니다.')
 
         const warehouse: MockWarehouse = {
             warehouseCode: code,
@@ -181,29 +183,33 @@ export const warehousesHandlers = [
         return ok(toDetail(warehouse), 201)
     }),
 
-    // WH-API-04 창고 정보 수정 — 관리 권한. 창고명, 주소, 담당 창고(지점만). 코드와 유형은 못 바꿈(D-09, 본문에 와도 무시).
-    // 404 → 형식 → 칸 검사 → version(다르면 409, 목 가정 코드 — 명세 표의 ITEM_VERSION_CONFLICT와 같은 꼴) 순
+    // WH-API-04 창고 정보 수정 — 관리 권한. 보낸 칸만 바뀜(창고명, 주소, 담당 창고(지점만)) + version 필수(12/15 공유).
+    // 코드나 유형을 보내면 400 IMMUTABLE_FIELD(D-09). 404 → 형식 → 바꿀 수 없는 칸 → version 빠짐 → 칸 검사 → version 충돌(409,
+    // details.currentVersion) 순은 목 가정. 주소 null은 지움으로 봄(가정, handoff 7장 길선아)
     http.patch(`${WAREHOUSES}/:code`, async ({ request, params }) => {
         const { user, error } = guard(request, HQ_MANAGERS)
         if (!user) return error
         const warehouse = findWarehouse(String(params.code))
         if (!warehouse) return notFound()
         const record = await readObject(request, ['name', 'supplyWarehouseCode', 'address'])
-        if (!record || typeof record.version !== 'number') return formatError()
-        const supplyChanged = optionalText(record.supplyWarehouseCode) !== warehouse.supplyWarehouseCode
-        const details = editableProblems(record, warehouse.type, supplyChanged)
+        if (!record) return formatError()
+        if ('code' in record || 'type' in record) return refused('IMMUTABLE_FIELD', '창고 코드와 유형은 바꿀 수 없습니다.')
+        if (typeof record.version !== 'number') return invalid({ version: 'version을 보내 주세요.' })
+        const details = editableProblems(record, warehouse.type, warehouse)
         if (Object.keys(details).length > 0) return invalid(details)
         if (record.version !== warehouse.version) {
-            return fail(409, 'WAREHOUSE_VERSION_CONFLICT', '다른 사용자가 먼저 수정했습니다. 최신 정보를 확인한 뒤 다시 수정해 주세요.')
+            return fail(409, 'WAREHOUSE_VERSION_CONFLICT', '다른 사용자가 먼저 수정했습니다. 최신 정보를 확인한 뒤 다시 수정해 주세요.', {
+                currentVersion: warehouse.version,
+            })
         }
-        warehouse.name = record.name as string
-        warehouse.address = optionalText(record.address)
-        if (warehouse.type === 'BRANCH') warehouse.supplyWarehouseCode = optionalText(record.supplyWarehouseCode)
+        if ('name' in record) warehouse.name = record.name as string
+        if ('address' in record) warehouse.address = optionalText(record.address)
+        if ('supplyWarehouseCode' in record) warehouse.supplyWarehouseCode = optionalText(record.supplyWarehouseCode) // 본사는 위에서 거름
         warehouse.version += 1
         return ok(toDetail(warehouse))
     }),
 
-    // WH-API-05 활성 변경 — 관리 권한. 본문 { active }(바꿀 값). 지금 값과 같으면 그대로 성공.
+    // WH-API-05 활성 변경 — 관리 권한. 본문 { active }(바꿀 값). 지금 값과 같으면 그대로 성공. 응답 { code, active }는 가정(공유 전).
     // 비활성 거절 순서(FR-WH-04, AC-12): 재고 남음(400 WAREHOUSE_HAS_STOCK) → 지점으로 출고된 도착 대기 → 활성 지점의 담당 본사 창고
     // → 마지막 활성 본사 창고. 지점 재활성은 담당 본사 창고가 활성일 때만. 명세가 코드를 정하지 않은 거절은 목 가정 코드.
     // 출고 처리 중 보류(409 WAREHOUSE_DEACTIVATION_PENDING)는 목에 '처리 중' 상태가 없어 재현하지 않음(점검은 응답 바꿔치기로)
@@ -217,7 +223,7 @@ export const warehousesHandlers = [
         if (typeof active !== 'boolean') return formatError()
         const warehouse = findWarehouse(String(params.code))
         if (!warehouse) return notFound()
-        const done = () => ok({ warehouseCode: warehouse.warehouseCode, active: warehouse.active } satisfies WarehouseActivation)
+        const done = () => ok({ code: warehouse.warehouseCode, active: warehouse.active })
         if (warehouse.active === active) return done()
 
         const code = warehouse.warehouseCode

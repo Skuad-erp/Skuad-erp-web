@@ -30,7 +30,7 @@ export function MovementHistoryPage() {
     // 지점은 칸이 자기 지점으로 잠겨 이름을 보이는 데만 씀(창고 목록 WH-API-02는 전원 조회)
     const warehouses = useEveryWarehouse()
     const warehouseOptions = useMemo<SelectOption[]>(
-        () => (warehouses.data ?? []).map((w) => ({ value: w.warehouseCode, label: w.active ? w.name : `${w.name} (비활성)` })),
+        () => (warehouses.data ?? []).map((w) => ({ value: w.code, label: w.active ? w.name : `${w.name} (비활성)` })),
         [warehouses.data],
     )
     // 보낼 창고 조건. 지점은 서버가 자기 지점으로 거르니 보내지 않음(주소에 다른 창고가 있어도 404가 나지 않게, IV-01과 같음).
@@ -40,7 +40,7 @@ export function MovementHistoryPage() {
     const warehouseCodes = useMemo(() => {
         if (isBranch) return undefined
         if (!warehouses.data || !urlCodes) return urlCodes
-        const known = urlCodes.filter((code) => warehouses.data.some((w) => w.warehouseCode === code))
+        const known = urlCodes.filter((code) => warehouses.data.some((w) => w.code === code))
         return known.length > 0 ? known : undefined
     }, [isBranch, warehouses.data, urlCodes])
 

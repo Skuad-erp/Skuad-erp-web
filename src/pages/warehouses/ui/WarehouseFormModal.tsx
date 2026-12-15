@@ -21,7 +21,7 @@ import {
     type WarehouseForm,
 } from '../model/warehouseForm'
 
-export type WarehouseFormTarget = { mode: 'create' } | { mode: 'edit'; warehouseCode: string }
+export type WarehouseFormTarget = { mode: 'create' } | { mode: 'edit'; code: string }
 
 type WarehouseFormModalProps = {
     open: boolean
@@ -34,7 +34,7 @@ type WarehouseFormModalProps = {
 const UNKNOWN_OUTCOME = '저장 결과를 확인하지 못했습니다. 목록에서 확인한 뒤 다시 저장해 주세요.'
 
 export function WarehouseFormModal({ open, target, onClose }: WarehouseFormModalProps) {
-    const editCode = target.mode === 'edit' ? target.warehouseCode : null
+    const editCode = target.mode === 'edit' ? target.code : null
     const detail = useWarehouse(open ? editCode : null)
     // 양식을 채울 상세: 모달을 연 뒤 받아 온 값을 한 번만 잡아 둠(공급사 모달과 같은 조건, PR #96 리뷰). 저장은 이 값의 version으로
     const [opened, setOpened] = useState<WarehouseDetail | null>(null)
@@ -68,8 +68,14 @@ export function WarehouseFormModal({ open, target, onClose }: WarehouseFormModal
             }
             const refused = error as ApiError
             const details = (typeof refused.details === 'object' && refused.details !== null ? refused.details : {}) as Record<string, unknown>
-            // 400은 오류 코드와 상관없이 details를 칸 아래에: 코드 중복과 길이 초과도 400이고 코드 이름은 명세에 없음(FR-WH-01)
+            // 400은 오류 코드와 상관없이 details를 칸 아래에(칸 검사 VALIDATION_ERROR, 길이 초과 등)
             if (refused.status === 400 && showFieldErrors(details)) return
+            // 코드 중복(400 WAREHOUSE_CODE_DUPLICATED, 12/15 공유)은 details가 있다는 말이 없어 코드 칸 아래에 서버 문구(공급사 코드 중복과 같음)
+            if (refused.code === 'WAREHOUSE_CODE_DUPLICATED') {
+                form.setError('code', { type: 'server', message: refused.message })
+                form.setFocus('code')
+                return
+            }
             if (refused.status === 409 || refused.status === 404) {
                 // 409: 그사이 다른 사람이 먼저 수정(version 충돌), 404: 창고가 없어짐. 이 모달로는 더 할 게 없어 닫고 서버 문구로 알림.
                 // 목록은 훅이 다시 받고, 다시 열면 새 상세(version)로 채움(화면 명세 '수정 version 충돌 409: 재조회')
@@ -83,10 +89,10 @@ export function WarehouseFormModal({ open, target, onClose }: WarehouseFormModal
         const session = sessionGeneration()
         const request =
             editCode === null || opened === null
-                ? create.mutateAsync(toCreateBody(values)).then((created) => `${created.warehouseCode} 창고를 추가했습니다.`)
+                ? create.mutateAsync(toCreateBody(values)).then((created) => `${created.code} 창고를 추가했습니다.`)
                 : update
-                      .mutateAsync({ warehouseCode: editCode, body: toUpdateBody(values, opened.version) })
-                      .then((saved) => `${saved.warehouseCode} 창고 정보를 저장했습니다.`)
+                      .mutateAsync({ code: editCode, body: toUpdateBody(values, opened.version) })
+                      .then((saved) => `${saved.code} 창고 정보를 저장했습니다.`)
         void request.then(
             (message) => {
                 if (sessionGeneration() !== session) return
@@ -170,7 +176,7 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
     useEffect(() => {
         if (editing) setFocus('name')
     }, [editing, setFocus])
-    const code = register('warehouseCode')
+    const code = register('code')
     const fieldId = useId()
 
     return (
@@ -187,7 +193,7 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     maxLength={20}
                     placeholder={codePlaceholderOf(type)}
                     hint="저장한 뒤에는 코드와 유형을 바꿀 수 없습니다."
-                    error={errors.warehouseCode?.message}
+                    error={errors.code?.message}
                     {...code}
                     ref={(el) => {
                         code.ref(el)
@@ -247,10 +253,10 @@ function SupplyField({ id, saved, error, control }: SupplyFieldProps) {
         field: { ref, name, value, onChange, onBlur },
     } = useController({ control, name: 'supplyWarehouseCode' })
     const hqs = useActiveHqWarehouses()
-    const current = saved?.supplyWarehouseCode ?? null
-    const options = (hqs.data ?? []).map((w) => ({ value: w.warehouseCode, label: `${w.name} (${w.warehouseCode})` }))
-    if (current && hqs.data && !options.some((o) => o.value === current))
-        options.push({ value: current, label: `${saved?.supplyWarehouseName ?? current} (${current}, 비활성)` })
+    const current = saved?.supplyWarehouse ?? null
+    const options = (hqs.data ?? []).map((w) => ({ value: w.code, label: `${w.name} (${w.code})` }))
+    if (current && hqs.data && !options.some((o) => o.value === current.code))
+        options.push({ value: current.code, label: `${current.name} (${current.code}, 비활성)` })
     const messageId = `${id}-message`
 
     return (
