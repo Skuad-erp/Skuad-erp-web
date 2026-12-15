@@ -18,6 +18,8 @@ export type Column<T, S extends string = string> = {
     // 열 너비 등 — 머리칸 · 칸에 함께. 표가 고정 배치(table-fixed)라 너비(w-*)를 준 열은 그 너비 그대로,
     // 안 준 열들이 남은 폭을 나눠 가짐 — 보통 가장 긴 글자 열(부품명 등) 하나만 비워 둠
     className?: string
+    // 줄 고르기 버튼(키보드, 화면 읽기 프로그램용)을 둘 칸. 없으면 첫 칸. US-01은 이름 칸(화면 명세 '이름은 버튼으로')
+    rowButton?: boolean
 }
 
 type DataTableProps<T, S extends string> = {
@@ -33,6 +35,7 @@ type DataTableProps<T, S extends string> = {
     emptyAction?: ReactNode // 정상 0건 — 권한 있으면 등록 버튼
     emptyHint?: string // 정상 0건 아래 줄 — 기본 조건 자체가 범위를 좁히는 목록(SO 최근 90일)이 '정말 없음'으로 읽히지 않게
     noResultHint?: string // 검색 결과 없음(CM-03) 아래 줄 — 필터가 화면마다 달라 화면이 Figma 문구를 줌
+    countUnit?: string // 위 줄 건수 단위. 기본 '건', 사용자 목록은 '명'(목록 표 공통 1)
     // 줄 고르기(오른쪽 상세 패널이 있는 목록 — IV-01 · US-01). 고른 줄은 연회색 + 왼쪽 3px 남색 막대(Figma IV-01)
     onRowClick?: (row: T) => void
     isRowSelected?: (row: T) => boolean
@@ -60,18 +63,23 @@ export function DataTable<T, S extends string>({
     emptyAction,
     emptyHint,
     noResultHint,
+    countUnit = '건',
     onRowClick,
     isRowSelected,
 }: DataTableProps<T, S>) {
     const { page, size, sort, direction } = list.params
     const view = viewOf(data, isError, list.hasFilters)
+    const buttonColumn = Math.max(
+        columns.findIndex((col) => col.rowButton),
+        0,
+    )
 
     return (
         // 높이: 행만큼(flex-initial — 행이 적으면 상자가 줄고 아래 줄이 마지막 행 바로 아래), 화면을 넘으면
         // 남은 높이까지만 줄고(min-h-0) 본문만 스크롤(목록 표 공통 3). 쓰는 화면은 바깥을 flex h-screen flex-col로
         <section aria-label={label} className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-lg border border-divider bg-white">
             <div className="flex h-11 shrink-0 items-center justify-between pr-2.5 pl-4">
-                <p className="text-caption text-text-secondary">{countText(view, data, page, size)}</p>
+                <p className="text-caption text-text-secondary">{countText(view, data, page, size, countUnit)}</p>
                 {view === 'loading' ? (
                     <p role="status" className="sr-only">
                         불러오는 중
@@ -133,10 +141,18 @@ export function DataTable<T, S extends string>({
                                     // 표(table)의 줄에는 '선택됨'(aria-selected)을 쓸 수 없어서 버튼에 aria-current
                                     <tr
                                         key={rowKey(row)}
-                                        onClick={onRowClick && (() => onRowClick(row))}
-                                        // 행 메뉴(⋮)가 열린 줄은 연회색(목록 표 공통 7) — 열림은 RowMenu 버튼의 aria-expanded로 봄
+                                        // 행 메뉴(⋮) 버튼과 펼친 메뉴 안의 클릭은 줄 고르기로 올리지 않음(화면 명세 US-01).
+                                        // 메뉴는 popover라 화면에선 표 밖에 떠도 React 트리로는 이 줄 안이라 클릭이 여기까지 올라옴
+                                        onClick={
+                                            onRowClick &&
+                                            ((e) => {
+                                                if (!(e.target as Element).closest('[aria-haspopup=menu], [role=menu]')) onRowClick(row)
+                                            })
+                                        }
+                                        // 행 메뉴(⋮)가 열린 줄은 연회색(목록 표 공통 7) — 열림은 RowMenu 버튼의 aria-expanded로 봄.
+                                        // 고를 수 있는 줄은 마우스를 올려도 같은 연회색(화면 명세 US-01)
                                         className={`has-[[aria-haspopup=menu][aria-expanded=true]]:bg-surface-subtle ${
-                                            onRowClick ? 'cursor-pointer' : ''
+                                            onRowClick ? 'cursor-pointer hover:bg-surface-subtle' : ''
                                         } ${selected ? 'bg-surface-subtle' : ''}`}
                                     >
                                         {columns.map((col, i) => (
@@ -148,7 +164,7 @@ export function DataTable<T, S extends string>({
                                                     selected && i === 0 ? SELECTED_BAR : ''
                                                 }`}
                                             >
-                                                {onRowClick && i === 0 ? (
+                                                {onRowClick && i === buttonColumn ? (
                                                     // 클릭은 줄(tr)로 올라가 한 번만 처리 — Enter · Space도 버튼 click으로 같은 길
                                                     <button
                                                         type="button"
@@ -227,10 +243,10 @@ function viewOf(data: { items: unknown[]; totalCount: number } | undefined, isEr
 }
 
 // Figma: "전체 801건 중 1–20" · 0건 "전체 0건" · 실패 "전체 —건"(0으로 보이지 않게) · 불러오는 중은 비움(CM-09)
-function countText(view: View, data: { items: unknown[]; totalCount: number } | undefined, page: number, size: number) {
-    if (view === 'error') return '전체 —건'
+function countText(view: View, data: { items: unknown[]; totalCount: number } | undefined, page: number, size: number, unit: string) {
+    if (view === 'error') return `전체 —${unit}`
     if (view === 'loading' || !data) return ''
-    if (data.totalCount === 0) return '전체 0건'
+    if (data.totalCount === 0) return `전체 0${unit}`
     const from = (page - 1) * size + 1
-    return `전체 ${formatNumber(data.totalCount)}건 중 ${formatNumber(from)}–${formatNumber(from + data.items.length - 1)}`
+    return `전체 ${formatNumber(data.totalCount)}${unit} 중 ${formatNumber(from)}–${formatNumber(from + data.items.length - 1)}`
 }

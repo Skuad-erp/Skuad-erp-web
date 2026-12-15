@@ -1,4 +1,143 @@
-// US-01 사용자 목록 (US-02 추가 · US-04 수정은 모달, US-03 상세는 오른쪽 패널) — 빈 화면
+// US-01 사용자 목록(ADMIN). 설계 docs/designs/us-users.md 2장. 위쪽 숫자 상자 없음(12/1).
+// 검색(이름, 사번), 권한, 소속, 상태 필터와 여섯 열 정렬. 줄을 누르거나 행 메뉴 '상세'를 고르면 주소 ?selected=사번
+// (상세 패널 US-03과 정지, 초기화는 다음 커밋, 추가와 수정 모달 US-02, 04는 그다음)
+import { useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router'
+import { IconBuilding, IconCircleCheck, IconRestore, IconShield } from '@tabler/icons-react'
+import { useTenancies, useUsers, userKeys, type UserRow, type UserSortField } from '@/shared/api'
+import { ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
+import { DataTable, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
+import { USER_LIST, USER_ROLE_OPTIONS, USER_STATUS_OPTIONS, USER_STATUS_VIEW } from '../model/userList'
+
 export function UsersPage() {
-    return <h1 className="text-title">사용자</h1>
+    const list = useListParams(USER_LIST)
+    const { keyword, role, tenancyCode, status } = list.params
+    const users = useUsers(list.params)
+    useLastPageFallback(list, users)
+    const queryClient = useQueryClient()
+
+    // 소속: 표는 비활성 지점까지 이름으로 바꿈(폐점 지점 소속도 이름, 화면 명세 US-01), 필터 선택지는 본사와 활성 지점만(FR '사용자 필터').
+    // 이름 바꾸기 규칙은 useTenancyName과 같음(불러오는 중 빈칸, 처음 불러오기가 실패하면 "—"). 칸마다 훅을 부를 수 없어 여기서 한 번
+    const allTenancies = useTenancies({ includeInactive: true })
+    const activeTenancies = useTenancies({ includeInactive: false })
+    const tenancyName = (code: string) => allTenancies.data?.find((t) => t.code === code)?.name ?? (allTenancies.isPending ? '' : '—')
+    const tenancyOptions = (activeTenancies.data ?? []).map((t) => ({ value: t.code, label: t.name }))
+
+    // 고른 사용자: 주소 ?selected=사번(설계 2장). IV-01과 달리 처음엔 아무도 고르지 않음(정할 것 A, 화면 명세 '줄을 누르면 패널').
+    // 다른 조건(검색, 필터, 페이지)은 그대로, history는 replace(뒤로 가기에 고른 줄마다 쌓이지 않게, IV-01과 같음)
+    const [searchParams, setSearchParams] = useSearchParams()
+    const selected = searchParams.get('selected')
+    const select = (row: UserRow) =>
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev)
+                next.set('selected', row.employeeNumber)
+                return next
+            },
+            { replace: true },
+        )
+
+    // 행 메뉴: 지금은 '상세'만. 비밀번호 초기화, 정지(정지 해제)는 상세 패널과 함께 다음 커밋(본인 줄은 그때도 '상세'만)
+    const menuItems = (row: UserRow): RowMenuItem[] => [{ label: '상세', onSelect: () => select(row) }]
+
+    // [새로고침], [다시 시도]: 사용자 목록 키 전체(지금 보는 조건은 바로, 전에 본 조건은 다음에 열 때 다시)
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: userKeys.lists })
+
+    return (
+        // 화면 높이에 맞춰 표 본문만 스크롤(다른 목록과 같음)
+        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+            <div className="flex h-10 shrink-0 items-center">
+                <h1 className="text-title text-text">사용자</h1>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+                {/* key: 초기화를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
+                <SearchInput
+                    key={list.resetVersion}
+                    label="사용자 검색"
+                    placeholder="이름 또는 사번 검색"
+                    maxLength={100}
+                    value={keyword ?? ''}
+                    onSearch={(next, options) => list.setFilter('keyword', next, options)}
+                    className="flex-1"
+                />
+                <Select
+                    label="권한"
+                    icon={IconShield}
+                    value={role}
+                    options={USER_ROLE_OPTIONS}
+                    onChange={(next) => list.setFilter('role', next)}
+                    className="w-44"
+                />
+                <Select
+                    label="소속"
+                    icon={IconBuilding}
+                    value={tenancyCode}
+                    options={tenancyOptions}
+                    onChange={(next) => list.setFilter('tenancyCode', next)}
+                    className="w-52"
+                />
+                <Select
+                    label="상태"
+                    icon={IconCircleCheck}
+                    value={status}
+                    options={USER_STATUS_OPTIONS}
+                    onChange={(next) => list.setFilter('status', next)}
+                    className="w-40"
+                />
+                {/* 초기화: 검색, 필터만 지우고 정렬은 둠(목록 공통) */}
+                <button
+                    type="button"
+                    onClick={() => list.resetFilters()}
+                    className="flex h-10 w-22 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-input bg-white text-body text-text"
+                >
+                    <IconRestore size={16} aria-hidden />
+                    초기화
+                </button>
+            </div>
+
+            <DataTable
+                label="사용자 목록"
+                columns={makeColumns(tenancyName, menuItems)}
+                rowKey={(row) => row.employeeNumber}
+                data={users.data}
+                isError={users.isError}
+                onRefresh={refresh}
+                list={list}
+                countUnit="명"
+                noResultHint="검색어를 바꾸거나 권한, 소속, 상태 필터를 해제해 보세요."
+                onRowClick={select}
+                isRowSelected={(row) => row.employeeNumber === selected}
+            />
+        </div>
+    )
+}
+
+// 7열(사번, 이름, 소속, 권한, 상태, 가입일, ⋮). ⋮ 빼고 모두 정렬. 소속 열은 이름을 보여 주지만 정렬은 코드 기준(US-02, 서버가 소속 이름을
+// 보관하지 않음). 이름 칸이 줄 고르기 버튼(화면 명세 '이름은 버튼으로 만들어 Tab, Enter로도 열림'). 너비는 소속만 비워 남은 폭을 갖게 함
+function makeColumns(
+    tenancyName: (code: string) => string,
+    menuItems: (row: UserRow) => RowMenuItem[],
+): readonly Column<UserRow, UserSortField>[] {
+    return [
+        { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', className: 'w-32', render: (row) => row.employeeNumber },
+        { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, className: 'w-40', render: (row) => row.name },
+        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', render: (row) => tenancyName(row.tenancyCode) },
+        { key: 'role', header: '권한', sortField: 'role', className: 'w-36', render: (row) => ROLE_LABEL[row.role] },
+        {
+            key: 'status',
+            header: '상태',
+            sortField: 'status',
+            className: 'w-32 pl-6',
+            render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
+        },
+        { key: 'createdAt', header: '가입일', sortField: 'createdAt', className: 'w-32', render: (row) => row.createdAt },
+        {
+            key: 'menu',
+            header: '',
+            align: 'right',
+            className: 'w-14',
+            render: (row) => <RowMenu label={`${row.employeeNumber} 메뉴`} items={menuItems(row)} />,
+        },
+    ]
 }
