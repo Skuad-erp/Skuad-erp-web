@@ -1,6 +1,6 @@
 // IV-01 오른쪽 상세 패널 — 고른 부품의 창고별 재고 · 최근 이동 5건(FR-ST-04 · 화면 명세 IV-01). Figma 401:530
 // 덮개 · 닫기 없이 표 오른쪽에 늘 붙어 있고, 줄을 누를 때마다 그 부품으로 바뀜(Figma IV-01 동작 설명 5).
-// 창고별 안전재고 수정은 ADMIN · HQ_MANAGER만(FR-ST-06 · Figma 68:6323). 아래 [재고 조정]은 IV-02를 만들 때 더함
+// 창고별 안전재고 수정(FR-ST-06, Figma 68:6323)과 아래 [재고 조정](IV-02)은 ADMIN, HQ_MANAGER만. 조정 모달은 페이지가 가짐(onAdjust)
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, useUpdateSafetyStock, type MovementType, type StockItemDetail, type StockWarehouseRow } from '@/shared/api'
@@ -13,9 +13,10 @@ type InventoryDetailPanelProps = {
     data: StockItemDetail | null | undefined // null — 404(훅이 보던 내용을 비움)
     error: unknown
     onRetry: () => void
+    onAdjust?: () => void // [재고 조정] — 권한이 있을 때만 페이지가 줌(없으면 버튼 없음)
 }
 
-export function InventoryDetailPanel({ data, error, onRetry }: InventoryDetailPanelProps) {
+export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: InventoryDetailPanelProps) {
     const navigate = useNavigate()
     const role = useAuthStore((s) => s.user?.role)
     const canEdit = role !== undefined && (HQ_MANAGERS as readonly Role[]).includes(role)
@@ -52,10 +53,14 @@ export function InventoryDetailPanel({ data, error, onRetry }: InventoryDetailPa
                 </>
             }
             footer={
-                // 이 부품으로 검색한 IV-03(검색칸 이름이 IV-01과 같은 keyword)
-                <Button variant="secondary" onClick={() => navigate(`/inventory/history?keyword=${encodeURIComponent(data.sku)}`)}>
-                    전체 이력 보기
-                </Button>
+                <>
+                    {/* 이 부품으로 검색한 IV-03(검색칸 이름이 IV-01과 같은 keyword) */}
+                    <Button variant="secondary" onClick={() => navigate(`/inventory/history?keyword=${encodeURIComponent(data.sku)}`)}>
+                        전체 이력 보기
+                    </Button>
+                    {/* Figma 패널 아래 버튼(12/7에 IV-02 때 넣기로 하고 뺀 것). 이 부품을 미리 채운 조정 모달 */}
+                    {onAdjust && <Button onClick={onAdjust}>재고 조정</Button>}
+                </>
             }
         >
             <div className="grid grid-cols-2 gap-3 px-4 pt-3.5">
