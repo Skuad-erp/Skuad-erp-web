@@ -77,13 +77,12 @@ export const authHandlers = [
         const session = cookie ? sessions.findByRefresh(cookie) : null
         const user = db.users.find((u) => u.employeeNumber === session?.employeeNumber)
         // 쿠키 없음(400 아님), 모르는 토큰, 이미 교체된 토큰, 로그아웃한 세션, 12시간 지난 세션을 구분하지 않고 401 하나.
-        // 401과 403은 쿠키를 지움(명세)
+        // 401과 403은 쿠키를 바꾸지 않음(12/14 명세, Set-Cookie 없음): 동시 재발급에서 늦게 온 실패 응답이 다른 탭이 받은 새 쿠키를
+        // 지우지 않게. 그래서 쿠키 통을 그대로 둠
         if (!session || !user || session.expiresAt <= Date.now()) {
-            refreshCookie.clear()
             return fail(401, 'AUTH_REFRESH_TOKEN_INVALID', '로그인이 만료되었습니다. 다시 로그인해 주세요.')
         }
         if (user.status === 'SUSPENDED') {
-            refreshCookie.clear()
             return fail(403, 'AUTH_ACCOUNT_SUSPENDED', '비활성 계정입니다. 관리자에게 문의해 주세요.')
         }
         // 같은 sid, 같은 만료 시각에 토큰만 바꿈(쿠키도 새 값으로)

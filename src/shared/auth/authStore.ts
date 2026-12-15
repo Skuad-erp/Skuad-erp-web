@@ -43,7 +43,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
     setUser: (user) => set({ user, sessionEnd: null }),
     // 토큰과 사용자를 한 번에 비운다 — 따로 부르면 하나를 빠뜨릴 수 있어서.
     // 토큰을 먼저 지움: user가 비는 순간 구독자(가드 · 캐시 비우기)가 움직이는데, 그때 토큰이 남아 있으면 안 됨.
-    // Refresh 쿠키는 화면이 지울 수 없어 서버 몫(로그아웃 성공, 재발급 401과 403에서 서버가 지움)
+    // Refresh 쿠키는 화면이 지울 수 없어 서버 몫(로그아웃 성공 때만 지움. 재발급 401, 403은 쿠키를 그대로 둠, 12/14 명세)
     endSession: (end) => {
         tokenStore.clear()
         set({ user: null, sessionEnd: end })

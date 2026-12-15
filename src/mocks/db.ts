@@ -455,7 +455,7 @@ export const refreshCookie = {
     get: () => localStorage.getItem(REFRESH_COOKIE_KEY),
     // 로그인, 재발급, 비밀번호 변경 성공(Set-Cookie)
     set: (refreshToken: string) => localStorage.setItem(REFRESH_COOKIE_KEY, refreshToken),
-    // 로그아웃, 재발급 401과 403(Max-Age=0)
+    // 로그아웃 성공만(Max-Age=0). 그 밖의 오류 응답(재발급 401, 403 포함)은 쿠키를 바꾸지 않음(12/14 명세)
     clear: () => localStorage.removeItem(REFRESH_COOKIE_KEY),
 }
 
