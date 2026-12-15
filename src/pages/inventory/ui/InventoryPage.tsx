@@ -1,6 +1,6 @@
 // IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품) + 오른쪽 상세 패널(?selected=). Figma IV-01
 // 창고별 안전재고 수정은 상세 패널 안, 재고 조정(IV-02)은 패널 아래 버튼으로 여는 모달(StockAdjustModal, 이 페이지가 가짐)
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconRestore, IconSortAscending } from '@tabler/icons-react'
@@ -56,6 +56,14 @@ export function InventoryPage() {
     // 닫을 때 없애지 않음: 열린 dialog가 DOM에서 빠지면 커서가 연 버튼으로 돌아가지 않음(거절 모달과 같음)
     const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
     const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null }>({ open: false, key: 0, item: null })
+    // 닫힌 뒤 커서가 갈 곳을 잃으면 제목으로(PR #99 리뷰). 조정으로 그 부품이 목록에서 빠지면(상태 필터 '부족'에서 증가 조정 등)
+    // 패널이 다른 부품으로 바뀌어 연 버튼이 없어지고, dialog는 돌아갈 곳이 없어 커서를 body에 둠. 버튼이 남아 있으면 브라우저 기본 복귀 그대로.
+    // 자식(Modal)의 effect가 먼저 돌아 dialog가 이미 닫힌 뒤라 여기서 보면 됨
+    const headingRef = useRef<HTMLHeadingElement>(null)
+    useEffect(() => {
+        if (!adjusting.open && adjusting.key > 0 && (document.activeElement === null || document.activeElement === document.body))
+            headingRef.current?.focus()
+    }, [adjusting.open, adjusting.key])
     const openAdjust = () => {
         // 패널 부품이 활성일 때만 미리 채움(F-18 활성 부품만 후보). 부품 상세에는 활성 여부가 없어 목록 줄에서 읽음
         const row = rows.find((r) => r.sku === selectedSku)
@@ -68,7 +76,9 @@ export function InventoryPage() {
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
         <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
-                <h1 className="text-title text-text">재고 조회</h1>
+                <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
+                    재고 조회
+                </h1>
             </div>
 
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">

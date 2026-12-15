@@ -3,7 +3,8 @@
 // 새로 만듦(입력 버림), 모달을 열어 두는 오류는 모달 안에(토스트는 dim 아래에 가려짐).
 // 다른 점: 부품과 창고를 고르면 단건 재고(ST-API-04)를 받아 현재고와 조정 후 수량을 보여 주고, 그 version을 보냄(FR-AD-04).
 // 결과를 모르면(응답 없음, 503) 단건 재고를 다시 받아 보낸 version과 비교함(결정 B1) — 조정은 멱등 키가 없어 그냥 다시 보내면
-// 두 번 반영되고, 실사 보정이 두 번이면 실사 일치가 쌓여 KPI 2 일치율이 부풀어서
+// 두 번 반영되고, 실사 보정이 두 번이면 실사 일치가 쌓여 KPI 2 일치율이 부풀어서. 결과를 알 때까지 저장을 잠그고,
+// 그 뒤 같은 재고를 다시 저장할 때는 처음 보낸 version을 보냄(PR #99 리뷰)
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Controller, useController, useForm, useWatch, type Control } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -45,10 +46,22 @@ type StockAdjustModalProps = {
 }
 
 // 결과를 모를 때의 세 가지 끝(결정 B1). 보낸 version과 다시 받은 version이 같으면 서버가 이 조정을 반영하지 않았다는 뜻
-// (재고를 바꾸는 처리는 모두 version을 올림 FR-AD-04). 다르면 이 조정이든 다른 사람 처리든 재고가 바뀐 것이라 반영됐다고 단정 못 함
+// (재고를 바꾸는 처리는 모두 version을 올림 FR-AD-04). 다르면 이 조정이든 다른 사람 처리든 재고에 처리가 있었던 것이라 단정 못 함.
+// 변동 0인 실사(실사 일치)는 이동 이력을 만들지 않아(FR-AD-03) 재고 이력에 안 보임 — 그래서 최근 조정 일시도 함께 안내
 const NOT_APPLIED = '저장 결과를 받지 못했지만 재고가 그대로라 조정은 반영되지 않았습니다. 다시 저장할 수 있습니다.'
-const MAYBE_APPLIED = '저장 결과를 확인하지 못했습니다. 재고가 바뀌어 있어 이 조정이 반영됐을 수 있습니다. 재고 이력에서 확인해 주세요.'
-const UNCHECKED = '저장 결과를 확인하지 못했습니다. 재고 이력에서 확인한 뒤 다시 저장해 주세요.'
+const MAYBE_APPLIED =
+    '저장 결과를 확인하지 못했습니다. 그사이 이 재고에 처리가 있어 이 조정이 반영됐을 수 있습니다. 재고 이력이나 재고 조회의 최근 조정 일시에서 확인해 주세요.'
+const UNCHECKED = '저장 결과를 확인하지 못했습니다. 결과를 확인하기 전에는 다시 저장할 수 없습니다.'
+
+// 결과를 모르는 조정 하나. confirmed 전에는 저장과 칸을 잠금. 확인 뒤에도 남겨 두고, 같은 재고를 다시 저장하면 이 version을 보냄 —
+// 확인 뒤 화면 숫자가 새로 바뀌었다면(서버가 늦게 반영, 다른 처리) 그 version으로 보내는 순간 두 번 반영될 수 있어서. 서버가 409로 막음
+type Uncertain = {
+    warehouseCode: string
+    sku: string
+    version: number | null
+    serverMessage: string | null // 503이면 서버 문구(반영 안 됨 문구 앞에 붙임)
+    confirmed: boolean
+}
 
 // 브라우저 기본 <select> 모양(거절 모달 사유 칸, 창고 모달 담당 창고 칸과 같음 — 필터 줄 Select는 '전체'가 있는 필터용)
 const SELECT_CLASS =
@@ -64,7 +77,8 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
     const warehouseRef = useRef<HTMLSelectElement | null>(null)
     // 모달 위쪽 문구: 확인 중(회색) 또는 실패(빨강)
     const [notice, setNotice] = useState<string | null>(null)
-    const [checking, setChecking] = useState(false) // 결과를 모를 때 단건 재고를 다시 받는 중 — 저장을 잠금(CM-08과 같은 뜻)
+    const [checking, setChecking] = useState(false) // 결과를 모를 때 단건 재고를 다시 받는 중
+    const [uncertain, setUncertain] = useState<Uncertain | null>(null)
     const {
         register,
         handleSubmit,
@@ -81,13 +95,17 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
     // 부품과 창고를 다 고르면 단건 재고. 닫힌 동안은 부르지 않음(모달은 닫혀도 연 화면에 남아 있음)
     const single = useSingleStock(open && warehouseCode !== '' ? warehouseCode : undefined, open ? item?.sku : undefined)
     const stock = single.data ?? null // null: 아직 없음, 못 받음, 403과 404(훅이 비움)
-    const busy = adjust.isPending || checking
-    const close = () => !busy && onClose()
+    // sending: 응답이나 확인을 기다리는 중(닫기도 막음). locked: 결과를 아직 모름(저장과 칸만 잠금, 닫기는 됨 — CM-08과 같은 뜻)
+    const sending = adjust.isPending || checking
+    const locked = uncertain !== null && !uncertain.confirmed
+    const close = () => !sending && onClose()
 
     // 결과를 모름(응답 없음, 503): 저장을 잠근 채 단건 재고를 다시 받아 보낸 version과 비교(결정 B1, handoff 12/8 ②).
     // 503도 여기로: IV-02 명세는 503을 '조정 미반영'이라 하지만 Gateway 읽기 시간 초과도 503이라(COM-06, http.ts) 서버가 이미
     // 반영했을 수 있음. 재고가 그대로면 명세대로 '반영 안 됨, 다시 시도'가 보임
-    const checkOutcome = async (error: ApiError, sentVersion: number | null) => {
+    // 확인 중에는 칸이 잠겨 있어 지금 보는 재고(single)가 target의 재고와 같음
+    const confirmOutcome = async (target: Uncertain) => {
+        setUncertain(target)
         setChecking(true)
         setNotice(null)
         const session = sessionGeneration()
@@ -95,25 +113,37 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
         if (sessionGeneration() !== session) return
         setChecking(false)
         if (again.isError || !again.data) {
-            // 다시 받기도 실패 — 보낸 version이 화면에 남아 있어, 다시 저장해도 이미 반영됐으면 409로 막힘(두 번 반영 없음)
+            // 다시 받기 실패 — 잠금 유지. 캐시에 남은 숫자는 이미 이 조정이 반영된 뒤의 것일 수 있어(훅의 무효화가 먼저 받음),
+            // 그 version으로 다시 저장하면 두 번 반영됨(PR #99 리뷰). [결과 다시 확인]으로만 풂
             setNotice(UNCHECKED)
-        } else if (again.data.version === sentVersion) {
-            setNotice(error.status === 503 ? `${error.message} 재고가 그대로라 조정은 반영되지 않았습니다.` : NOT_APPLIED)
+        } else if (again.data.version === target.version) {
+            setUncertain({ ...target, confirmed: true })
+            setNotice(target.serverMessage ? `${target.serverMessage} 재고가 그대로라 조정은 반영되지 않았습니다.` : NOT_APPLIED)
         } else {
-            // 반영됐을 수 있음 — 열어 두면 새 version으로 다시 저장해 두 번 반영될 수 있어 닫음. 재고 키는 훅이 이미 다시 받음
-            onClose()
-            showToast({ message: MAYBE_APPLIED })
+            maybeApplied()
         }
     }
 
-    const onFailed = (error: unknown, sentVersion: number | null) => {
+    // 반영됐을 수 있음 — 열어 두면 새 version으로 다시 저장해 두 번 반영될 수 있어 닫음. 재고 키는 훅이 이미 다시 받음
+    const maybeApplied = () => {
+        onClose()
+        showToast({ message: MAYBE_APPLIED })
+    }
+
+    const onFailed = (error: unknown, sent: Uncertain, pinned: boolean) => {
         const failure = failureOf(error) // 처리 요청 공통 나눔(features/order-recovery)
         if (failure === 'silent') return // 정지, 비밀번호 변경 필요: http 인터셉터가 다른 화면으로 옮김
         if (failure === 'unknown') {
-            void checkOutcome(error as ApiError, sentVersion)
+            const unknown = error as ApiError
+            void confirmOutcome({ ...sent, serverMessage: unknown.status === 503 ? unknown.message : null })
             return
         }
         const refused = error as ApiError
+        if (pinned && refused.code === 'STOCK_VERSION_CONFLICT') {
+            // 결과를 몰랐던 조정의 version으로 다시 보냈는데 재고가 바뀜 — 처음 조정이 늦게 반영됐을 수 있어 새 숫자로 다시 받게 두지 않음
+            maybeApplied()
+            return
+        }
         const details = (typeof refused.details === 'object' && refused.details !== null ? refused.details : {}) as Record<string, unknown>
         if (refused.code === 'VALIDATION_ERROR') {
             // details 키가 요청 필드 이름 — 칸 아래에 서버 문구, 첫 칸으로 커서. 칸이 없는 것(version)은 위쪽 문구로
@@ -144,6 +174,7 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
     }
 
     const submit = (values: StockAdjustForm) => {
+        if (locked) return // 저장 버튼은 잠겨 있지만, Enter 제출까지 막으려고
         setNotice(null)
         // 보낼 version은 화면에 보이는 현재고의 것. 현재고를 못 받았으면 '본 재고'가 없어 막음
         if (!stock) {
@@ -158,10 +189,19 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
             setFocus('quantity')
             return
         }
-        const sentVersion = stock.version
+        // 결과를 몰랐던 재고면 그때 보낸 version, 아니면 화면에 보이는 현재고의 version
+        const sku = values.item!.sku
+        const pinned = uncertain !== null && uncertain.warehouseCode === values.warehouseCode && uncertain.sku === sku
+        const sent: Uncertain = {
+            warehouseCode: values.warehouseCode,
+            sku,
+            version: pinned ? uncertain.version : stock.version,
+            serverMessage: null,
+            confirmed: false,
+        }
         // 결과는 mutateAsync의 약속으로 받음(다른 폼 모달과 같음). 그사이 사용자가 바뀌었으면 버림
         const session = sessionGeneration()
-        void adjust.mutateAsync(toAdjustBody(values, sentVersion)).then(
+        void adjust.mutateAsync(toAdjustBody(values, sent.version)).then(
             (result) => {
                 if (sessionGeneration() !== session) return
                 onClose()
@@ -169,7 +209,7 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
                 showToast({ message: `${result.adjustmentNo} 조정을 저장했습니다. 현재고 ${formatNumber(result.currentQuantity)} ${unit}` })
             },
             (error: unknown) => {
-                if (sessionGeneration() === session) onFailed(error, sentVersion)
+                if (sessionGeneration() === session) onFailed(error, sent, pinned)
             },
         )
     }
@@ -187,40 +227,48 @@ export function StockAdjustModal({ open, initialItem, onClose }: StockAdjustModa
             onClose={close}
             title="재고 조정"
             describedBy={contextId}
-            dismissible={!busy}
+            dismissible={!sending}
             // 패널 부품을 미리 채웠으면 다음 칸(창고)으로, 아니면 부품 검색으로
             initialFocusRef={initialItem ? warehouseRef : itemRef}
             footer={
                 <>
                     {/* 처리 중에는 aria-disabled: 커서가 머물던 버튼이 잠겨도 커서가 body로 빠지지 않게(다른 모달과 같음) */}
-                    <Button variant="secondary" aria-disabled={busy || undefined} onClick={close} className={busy ? 'cursor-default' : ''}>
+                    <Button variant="secondary" aria-disabled={sending || undefined} onClick={close} className={sending ? 'cursor-default' : ''}>
                         취소
                     </Button>
-                    <Button type="submit" form={formId} pending={busy}>
+                    <Button type="submit" form={formId} pending={sending} locked={locked}>
                         저장
                     </Button>
                 </>
             }
         >
             {/* noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구 */}
-            <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)}>
-                {/* 보내는 동안과 결과 확인 중에는 칸을 잠금 — 그사이 부품, 창고를 바꾸면 비교할 재고가 달라짐 */}
-                <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
-                    <p id={contextId} className="text-caption text-text-secondary">
-                        조정은 고치거나 취소할 수 없습니다. 잘못 넣었으면 반대로 다시 조정해 주세요.
+            <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)} className="flex flex-col gap-4">
+                <p id={contextId} className="text-caption text-text-secondary">
+                    조정은 고치거나 취소할 수 없습니다. 잘못 넣었으면 반대로 다시 조정해 주세요.
+                </p>
+                {/* 위쪽 문구는 잠기는 칸 묶음 밖에 둠 — [결과 다시 확인]은 잠금 중에도 눌러야 해서 */}
+                {checking ? (
+                    <p role="status" className="text-caption text-text-secondary">
+                        저장 결과를 확인하고 있습니다…
                     </p>
-                    {checking ? (
-                        <p role="status" className="text-caption text-text-secondary">
-                            저장 결과를 확인하고 있습니다…
+                ) : (
+                    notice && (
+                        <p role="alert" className="text-caption text-danger">
+                            {notice}
+                            {locked && uncertain && (
+                                <>
+                                    {' '}
+                                    <button type="button" onClick={() => void confirmOutcome(uncertain)} className="cursor-pointer underline">
+                                        결과 다시 확인
+                                    </button>
+                                </>
+                            )}
                         </p>
-                    ) : (
-                        notice && (
-                            <p role="alert" className="text-caption text-danger">
-                                {notice}
-                            </p>
-                        )
-                    )}
-
+                    )
+                )}
+                {/* 보내는 동안, 결과 확인 중, 결과를 모르는 동안에는 칸을 잠금 — 그사이 부품, 창고를 바꾸면 비교할 재고가 달라짐 */}
+                <fieldset disabled={sending || locked} className="flex min-w-0 flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                         <span className="text-caption-strong text-text-secondary" aria-hidden>
                             부품<span className="text-danger"> *</span>
@@ -379,7 +427,9 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
         { label: '본사 창고', items: all.filter((w) => w.warehouseCode.startsWith('WH-HQ-')) },
         { label: '지점 창고', items: all.filter((w) => !w.warehouseCode.startsWith('WH-HQ-')) },
     ]
-    const messageId = `${id}-message`
+    const errorId = `${id}-error`
+    const loadId = `${id}-load`
+    const loadFailed = options.isError && !options.isFetching
 
     return (
         <div className="flex flex-col gap-1.5">
@@ -399,7 +449,7 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
                     onBlur={onBlur}
                     aria-required
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={error || options.isError ? messageId : undefined}
+                    aria-describedby={[error && errorId, loadFailed && loadId].filter(Boolean).join(' ') || undefined}
                     disabled={!options.data}
                     className={`${SELECT_CLASS} ${value === '' ? 'text-text-hint' : 'text-text'} ${
                         error ? 'border-danger' : 'border-border-input focus:border-primary'
@@ -423,20 +473,19 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
                 </select>
                 <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
             </div>
-            {error ? (
-                <p id={messageId} className="text-caption text-danger">
+            {error && (
+                <p id={errorId} className="text-caption text-danger">
                     {error}
                 </p>
-            ) : (
-                options.isError &&
-                !options.isFetching && (
-                    <p id={messageId} className="text-caption text-danger">
-                        창고 목록을 불러오지 못했습니다.{' '}
-                        <button type="button" onClick={() => void options.refetch()} className="cursor-pointer underline">
-                            다시 시도
-                        </button>
-                    </p>
-                )
+            )}
+            {/* 칸 오류와 따로: 목록을 못 받은 채 저장하면 칸 오류가 생기는데, 그때도 다시 받을 길이 있어야 함(PR #99 리뷰) */}
+            {loadFailed && (
+                <p id={loadId} className="text-caption text-danger">
+                    창고 목록을 불러오지 못했습니다.{' '}
+                    <button type="button" onClick={() => void options.refetch()} className="cursor-pointer underline">
+                        다시 시도
+                    </button>
+                </p>
             )}
         </div>
     )
