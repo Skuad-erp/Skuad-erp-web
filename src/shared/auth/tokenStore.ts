@@ -1,7 +1,8 @@
 // 토큰을 읽고 쓰는 곳은 이 파일 한 곳뿐이다.
 // Access: 메모리(모듈 변수) — 새로고침하면 사라지고, 앱 시작 때 재발급(AU-06)으로 다시 받는다.
 // Refresh: 화면이 갖지 않는다. 서버가 httpOnly 쿠키로 주고받아 자바스크립트가 읽을 수 없고(웹 인증 공통 기준),
-//   브라우저가 웹 인증 요청(/api/auth/web/*)에만 붙인다. 지우는 것도 서버(로그아웃, 재발급 401과 403)가 한다.
+//   브라우저가 웹 인증 요청(/api/auth/web/*)에만 붙인다. 지우는 것도 서버이고 로그아웃 성공 때뿐이다
+//   (재발급 401, 403 같은 실패 응답은 쿠키를 바꾸지 않음, 12/14 명세).
 // Access도 XSS에 약하므로 dangerouslySetInnerHTML 금지, 토큰을 console과 로그에 남기지 않는다.
 
 let accessToken: string | null = null
@@ -33,7 +34,7 @@ export const tokenStore = {
     },
 
     // authStore.endSession만 부른다(로그아웃 성공, 재발급 401, 정지 403, 다른 사람의 쿠키) — 사용자 정보와 함께 지워야 해서.
-    // 이 탭의 Access와 세대 번호만. 쿠키는 httpOnly라 화면이 지울 수 없음(서버가 지움)
+    // 이 탭의 Access와 세대 번호만. 쿠키는 httpOnly라 화면이 지울 수 없음(로그아웃 성공 때 서버가 지움)
     clear(): void {
         accessToken = null
         generation += 1

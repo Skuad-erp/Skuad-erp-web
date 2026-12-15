@@ -119,8 +119,9 @@ export async function reissueTokens(): Promise<void> {
             // 그사이 세션이 이미 끝났으면(로그아웃 등) 그 이유를 덮어쓰지 않음
             if (generation === tokenStore.getGeneration() && error instanceof ApiError) {
                 const { user, endSession } = useAuthStore.getState()
-                // 두 번째 401 — 쿠키는 서버가 이미 지움. 로그인 중이었을 때만 만료 문구. 앱 시작(user 없음)이면 처음 온 사람과
-                // 만료된 사람을 구분할 수 없어 문구 없이 로그인 화면(웹 인증 쿠키 설계 ④)
+                // 두 번째 401 — 쿠키는 서버가 그대로 두고(12/14 명세, 실패 응답은 쿠키를 안 바꿈) 이 탭의 로그인 정보만 지움.
+                // 로그인 중이었을 때만 만료 문구. 앱 시작(user 없음)이면 처음 온 사람과 만료된 사람을 구분할 수 없어 문구 없이
+                // 로그인 화면(웹 인증 쿠키 설계 ④). 정지 403도 쿠키가 남아 세션이 끝날 때까지 새로고침마다 정지 문구가 다시 나옴
                 if (error.status === 401) {
                     if (user) endSession({ reason: 'expired', message: error.message })
                 } else if (error.code === 'AUTH_ACCOUNT_SUSPENDED') {
@@ -142,8 +143,9 @@ export async function reissueTokens(): Promise<void> {
         tokenStore.save(result)
         setUser(result.user) // 권한, 상태가 바뀌었을 수 있어 user도 새 값으로
     }
-    // 탭 사이에서도 한 번에 하나. 쿠키는 공유라 두 탭이 같은 쿠키로 겹쳐 재발급하면 서버는 하나만 성공시키고 나머지는 401인데,
-    // 그 401 응답이 쿠키를 지움 — 늦게 도착하면 방금 받은 새 쿠키를 지워 모든 탭이 로그아웃됨(웹 인증 쿠키 설계 ⑤).
+    // 탭 사이에서도 한 번에 하나. 쿠키는 공유라 두 탭이 같은 쿠키로 겹쳐 재발급하면 서버는 하나만 성공시키고 나머지는 401.
+    // 늦은 탭은 한 번 더 보내지만, 앞 탭의 새 쿠키가 심기기 전에 나가면 또 401이라 그 탭만 로그아웃됨(명세도 인정, 새로고침하면
+    // 복구). 명세는 탭 사이 조정을 필수로 두지 않지만, 잠금이 있으면 뒤 탭이 새 쿠키로 보내 성공하므로 둠(웹 인증 쿠키 설계 ⑤).
     // Web Locks가 없는 http://IP 접속이면 잠금 없이(이 경쟁이 남음)
     await (navigator.locks ? navigator.locks.request('skuad-token-reissue', run) : run())
 }

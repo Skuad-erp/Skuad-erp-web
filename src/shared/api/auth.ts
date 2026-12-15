@@ -109,7 +109,8 @@ const isUnreachable = (error: unknown) => error instanceof ApiError && (error.st
 
 // 앱 시작 로그인 확인 — Refresh 쿠키로 로그인을 되살린다(설계 4장 1번, 웹 인증 쿠키 설계 ④).
 // main.tsx가 한 번 부르고, 확인 실패 화면의 [다시 시도]가 다시 부름(useEffect 아님 — 개발 모드 StrictMode가 두 번 실행하면
-// 재발급이 두 번 나감. Web Locks가 없는 http://IP 접속이면 같은 쿠키로 겹쳐 두 번째가 401 → 그 응답이 쿠키를 지워 방금 로그인이 풀림)
+// 재발급이 두 번 나감. Web Locks가 없는 http://IP 접속이면 같은 쿠키로 겹쳐 두 번째가 401이고, 한 번 더 보낸 것도 새 쿠키보다
+// 먼저 나가면 또 401이라 방금 되살린 로그인이 풀릴 수 있음)
 export async function bootstrap(): Promise<void> {
     tokenStore.removeLegacyRefresh()
     const { setBoot } = useAuthStore.getState()
