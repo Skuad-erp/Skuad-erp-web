@@ -13,9 +13,12 @@ const DEBOUNCE_MS = 300
 // 고른 부품 — 품목 줄이 쓰는 값만(SKU는 요청에, 부품명과 단위는 화면 표시에, 단가는 SO-05 예상 금액에 #64).
 // 단가는 고른 순간의 값이라 '예상'으로만 씀 — 확정은 제출할 때 서버가 함(FR-SO-02)
 export type PickedItem = Pick<ItemRow, 'sku' | 'name' | 'unit' | 'unitPrice'>
+// 칸에 보여 줄 고른 부품 — 상자가 그리는 것(부품명, SKU)만. IV-02는 IV-01 패널의 부품을 미리 채우는데 패널 상세에는 단가가
+// 없어서 고른 결과(PickedItem)보다 좁힘(SO-05, PO-02는 PickedItem을 그대로 넘김)
+export type ItemPickerValue = Pick<ItemRow, 'sku' | 'name'>
 
 type ItemPickerProps = {
-    value: PickedItem | null // 이 줄에서 고른 부품, 없으면 null
+    value: ItemPickerValue | null // 이 줄에서 고른 부품, 없으면 null
     onChange: (item: PickedItem) => void
     // 다른 줄에 이미 담은 SKU — 목록에 남기되 회색 · '담김' · 고를 수 없음(같은 SKU 두 줄 금지 FR-SO-02 · FR-PO-03).
     // 빼지 않는 이유: '검색 결과 N건'(서버 건수)과 보이는 줄 수가 어긋나서(12/9 박성현 결정 — handoff 12/8 ④를 바꿈).

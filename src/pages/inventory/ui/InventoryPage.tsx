@@ -1,14 +1,17 @@
 // IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품) + 오른쪽 상세 패널(?selected=). Figma IV-01
-// 창고별 안전재고 수정 · 재고 조정 버튼은 다음 PR(D · IV-02)
+// 창고별 안전재고 수정은 상세 패널 안, 재고 조정(IV-02)은 패널 아래 버튼으로 여는 모달(StockAdjustModal, 이 페이지가 가짐)
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconRestore, IconSortAscending } from '@tabler/icons-react'
 import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatMonthDayTime, formatNumber, useLastPageFallback, useListParams } from '@/shared/lib'
+import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
+import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
+import { StockAdjustModal } from './StockAdjustModal'
 
 export function InventoryPage() {
     const user = useAuthStore((s) => s.user)
@@ -48,13 +51,45 @@ export function InventoryPage() {
     // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풀기(화면 명세 IV-01 '누르면 상태 필터가 그 값으로')
     const toggleStatus = (status: 'SHORTAGE' | 'OUT') => list.setFilter('status', list.params.status === status ? undefined : status)
     const kpi = summary.data
+
+    // 재고 조정(IV-02) — ADMIN, HQ_MANAGER만(FR-AD-01, AC-08 'HQ_STAFF 403'). 열 때마다 key를 올려 모달을 새로 만듦(입력 버림).
+    // 닫을 때 없애지 않음: 열린 dialog가 DOM에서 빠지면 커서가 연 버튼으로 돌아가지 않음(거절 모달과 같음)
+    const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
+    const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null }>({ open: false, key: 0, item: null })
+    // 닫힌 뒤 커서가 갈 곳을 잃으면 제목으로(PR #99 리뷰). 조정으로 그 부품이 목록에서 빠지면(상태 필터 '부족'에서 증가 조정 등)
+    // 패널이 다른 부품으로 바뀌어 연 버튼이 없어지고, dialog는 돌아갈 곳이 없어 커서를 body에 둠. 버튼이 남아 있으면 브라우저 기본 복귀 그대로.
+    // 자식(Modal)의 effect가 먼저 돌아 dialog가 이미 닫힌 뒤라 여기서 보면 됨
+    const headingRef = useRef<HTMLHeadingElement>(null)
+    // 결과를 모르는 조정(재고별). 모달 안에 두면 다시 열 때(key가 바뀜) 사라져 잠금이 풀림(PR #99 리뷰) — 그래서 모달 밖에.
+    // 전역 저장소가 아니라 이 페이지 상태: 조정 모달은 IV-01에서만 열리고, 전역 클라이언트 상태는 로그인 정보 하나(CLAUDE.md).
+    // 페이지를 떠나면 사라짐 — 그 뒤의 재제출은 서버가 알아봐야 함(handoff 7장 길선아 ⑤)
+    const [outcomes, setOutcomes] = useState<AdjustOutcomes>({})
+    const changeOutcome = (key: string, outcome: AdjustOutcome | null) =>
+        setOutcomes((prev) => {
+            const next = { ...prev }
+            if (outcome) next[key] = outcome
+            else delete next[key]
+            return next
+        })
+    useEffect(() => {
+        if (!adjusting.open && adjusting.key > 0 && (document.activeElement === null || document.activeElement === document.body))
+            headingRef.current?.focus()
+    }, [adjusting.open, adjusting.key])
+    const openAdjust = () => {
+        // 패널 부품이 활성일 때만 미리 채움(F-18 활성 부품만 후보). 부품 상세에는 활성 여부가 없어 목록 줄에서 읽음
+        const row = rows.find((r) => r.sku === selectedSku)
+        const item = detail.data && row?.itemActive ? { sku: detail.data.sku, name: detail.data.itemName, unit: detail.data.unit } : null
+        setAdjusting((prev) => ({ open: true, key: prev.key + 1, item }))
+    }
     const byRatio = list.params.sort === 'safetyRatio'
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
         <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
-                <h1 className="text-title text-text">재고 조회</h1>
+                <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
+                    재고 조회
+                </h1>
             </div>
 
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
@@ -154,9 +189,25 @@ export function InventoryPage() {
                 </div>
                 {/* key: 다른 부품을 고르면 패널 상태(수정 중인 줄)를 처음부터 — useEffect로 지우면 한 번 더 그리는 사이 이전 부품의 수정 줄이 보임 */}
                 {selectedSku && (
-                    <InventoryDetailPanel key={selectedSku} data={detail.data} error={detail.error} onRetry={() => void detail.refetch()} />
+                    <InventoryDetailPanel
+                        key={selectedSku}
+                        data={detail.data}
+                        error={detail.error}
+                        onRetry={() => void detail.refetch()}
+                        onAdjust={canAdjust ? openAdjust : undefined}
+                    />
                 )}
             </div>
+            {canAdjust && (
+                <StockAdjustModal
+                    key={adjusting.key}
+                    open={adjusting.open}
+                    initialItem={adjusting.item}
+                    onClose={() => setAdjusting((prev) => ({ ...prev, open: false }))}
+                    outcomes={outcomes}
+                    onOutcomeChange={changeOutcome}
+                />
+            )}
         </div>
     )
 }

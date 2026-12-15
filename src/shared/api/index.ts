@@ -37,10 +37,15 @@ export type { CreatedVendor, VendorActivation, VendorBody, VendorDetail, VendorL
 export { itemKeys, useItemSearch } from './items'
 export type { ItemListParams, ItemRow } from './items'
 export {
+    ADJUST_MAX_QUANTITY,
+    ADJUST_MEMO_MAX,
+    ADJUST_REASONS,
+    ADJUST_TYPES,
     MOVEMENT_TYPES,
     STOCK_SORT_FIELDS,
     STOCK_STATUSES,
     stockKeys,
+    useAdjustStock,
     useSingleStock,
     useStockItemDetail,
     useStockSummary,
@@ -48,10 +53,14 @@ export {
     useUpdateSafetyStock,
 } from './inventory'
 export type {
+    AdjustReason,
+    AdjustType,
     MovementType,
     RecentMovement,
     SafetyStockSource,
     SingleStock,
+    StockAdjustmentBody,
+    StockAdjustmentResult,
     StockItemDetail,
     StockListParams,
     StockRow,

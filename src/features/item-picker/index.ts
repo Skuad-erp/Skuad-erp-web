@@ -1,1 +1,1 @@
-export { ItemPicker, type PickedItem } from './ui/ItemPicker'
+export { ItemPicker, type ItemPickerValue, type PickedItem } from './ui/ItemPicker'
