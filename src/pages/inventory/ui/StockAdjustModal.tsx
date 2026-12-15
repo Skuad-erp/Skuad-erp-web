@@ -419,9 +419,10 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
     } = useController({ control, name: 'warehouseCode' })
     const options = useWarehouseOptions()
     const all = options.data ?? []
+    // 본사, 지점 나눔은 선택 목록이 주는 유형으로(코드 앞부분보다 서버 값이 확실, 12/15 공유)
     const groups = [
-        { label: '본사 창고', items: all.filter((w) => w.warehouseCode.startsWith('WH-HQ-')) },
-        { label: '지점 창고', items: all.filter((w) => !w.warehouseCode.startsWith('WH-HQ-')) },
+        { label: '본사 창고', items: all.filter((w) => w.type === 'HQ') },
+        { label: '지점 창고', items: all.filter((w) => w.type === 'BRANCH') },
     ]
     const errorId = `${id}-error`
     const loadId = `${id}-load`
@@ -459,8 +460,8 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
                             group.items.length > 0 && (
                                 <optgroup key={group.label} label={group.label} className="text-text">
                                     {group.items.map((w) => (
-                                        <option key={w.warehouseCode} value={w.warehouseCode} className="text-text">
-                                            {w.name} ({w.warehouseCode})
+                                        <option key={w.code} value={w.code} className="text-text">
+                                            {w.name} ({w.code})
                                         </option>
                                     ))}
                                 </optgroup>

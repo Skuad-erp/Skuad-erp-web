@@ -8,10 +8,9 @@ import { oneYearLater, seoulToday, type PricedLine } from '@/shared/lib'
 
 export const MAX_LINES = 100 // 한 주문 최대 100줄(화면 명세 PO-02, 서버도 100줄 넘으면 400)
 export const NOTE_MAX = 500 // 메모 최대 500자(화면 명세 PO-02)
-const HQ_WAREHOUSE_PREFIX = 'WH-HQ-'
-
-// 납품 창고 선택지: 창고 선택지(활성) 중 본사 창고만(화면 명세 PO-02 '활성 중 WH-HQ-만'). 서버도 활성 본사가 아니면 400
-export const hqWarehouses = (options: readonly WarehouseOption[]) => options.filter((w) => w.warehouseCode.startsWith(HQ_WAREHOUSE_PREFIX))
+// 납품 창고 선택지: 창고 선택지(활성) 중 본사 창고만(화면 명세 PO-02 '활성 중 WH-HQ-만'). 서버도 활성 본사가 아니면 400.
+// 본사인지는 선택 목록이 주는 유형으로 봄(12/15 공유)
+export const hqWarehouses = (options: readonly WarehouseOption[]) => options.filter((w) => w.type === 'HQ')
 
 // 수량은 칸에 친 글자 그대로(숫자만 남김): 빈칸을 0과 구분해야 해서 숫자로 바꾸는 건 보낼 때(SO-05와 같음)
 export type PurchaseLine = { item: PickedItem | null; orderedQuantity: string }

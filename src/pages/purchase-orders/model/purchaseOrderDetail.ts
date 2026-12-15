@@ -5,7 +5,7 @@ import { useWarehouseOptions, type PurchaseOrderDetail } from '@/shared/api'
 // (설계 5장 ⑨). 주문 정보 카드와 입고 모달이 같이 씀
 export function useWarehouseName(warehouseCode: string) {
     const warehouses = useWarehouseOptions()
-    return warehouses.data?.find((w) => w.warehouseCode === warehouseCode)?.name
+    return warehouses.data?.find((w) => w.code === warehouseCode)?.name
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

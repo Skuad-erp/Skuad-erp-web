@@ -23,7 +23,8 @@ export {
 export type {
     CreateWarehouseBody,
     UpdateWarehouseBody,
-    WarehouseActivation,
+    WarehouseActiveChange,
+    WarehouseActiveResult,
     WarehouseDetail,
     WarehouseListParams,
     WarehouseOption,

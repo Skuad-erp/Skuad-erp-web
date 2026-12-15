@@ -11,7 +11,7 @@ const STATUS_IN_URL = ['INACTIVE', 'ALL'] as const
 export const WAREHOUSE_LIST = {
     filters: { keyword: 'text', type: WAREHOUSE_TYPES, status: STATUS_IN_URL },
     sortFields: WAREHOUSE_SORT_FIELDS,
-    defaultSort: { sort: 'warehouseCode', direction: 'asc' }, // 명세에 기본 정렬이 없어 코드 오름차순(가정, 설계 2장)
+    defaultSort: { sort: 'code', direction: 'asc' }, // 서버 기본 정렬과 같은 코드 오름차순(12/15 공유)
     sizes: [10, 20, 50], // 서버 최대 50(WH-API-02)
     defaultSize: 20,
 } as const satisfies ListConfig<{ keyword: 'text'; type: typeof WAREHOUSE_TYPES; status: typeof STATUS_IN_URL }, WarehouseSortField>
