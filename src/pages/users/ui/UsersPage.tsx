@@ -1,16 +1,18 @@
 // US-01 사용자 목록(ADMIN). 설계 docs/designs/us-users.md 2장. 위쪽 숫자 상자 없음(12/1).
 // 검색(이름, 사번), 권한, 소속, 상태 필터와 여섯 열 정렬. 줄을 누르거나 행 메뉴 '상세'를 고르면 주소 ?selected=사번으로 오른쪽 상세 패널(US-03).
-// 정지, 정지 해제, 비밀번호 초기화는 행 메뉴와 패널이 같은 확인 모달(UserActionDialogs). 추가와 수정 모달(US-02, 04)은 다음 커밋
+// 정지, 정지 해제, 비밀번호 초기화는 행 메뉴와 패널이 같은 확인 모달(UserActionDialogs). 추가(머리 버튼)와 수정(패널 [정보 수정])은
+// UserFormModal(US-02, 04). 행 메뉴에는 정보 수정이 없음(화면 명세 US-01 '정보 수정은 상세 패널 아래')
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { IconBuilding, IconCircleCheck, IconRestore, IconShield } from '@tabler/icons-react'
+import { IconBuilding, IconCircleCheck, IconPlus, IconRestore, IconShield } from '@tabler/icons-react'
 import { useTenancies, useUsers, userKeys, type UserRow, type UserSortField } from '@/shared/api'
 import { ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { DataTable, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
+import { Button, DataTable, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
 import { USER_LIST, USER_ROLE_OPTIONS, USER_STATUS_OPTIONS, USER_STATUS_VIEW } from '../model/userList'
 import { UserActionDialogs, type UserAction, type UserActionKind } from './UserActionDialogs'
 import { UserDetailPanel } from './UserDetailPanel'
+import { UserFormModal, type UserFormTarget } from './UserFormModal'
 
 export function UsersPage() {
     const list = useListParams(USER_LIST)
@@ -47,6 +49,11 @@ export function UsersPage() {
     const ask = (kind: UserActionKind, user: { employeeNumber: string; name: string }) =>
         setAction({ kind, employeeNumber: user.employeeNumber, name: user.name })
 
+    // 추가, 수정 모달: 열 때마다 key를 바꿔 새로 만들고(입력 버림), 닫아도 남겨 둠(닫힐 때 커서가 연 버튼으로 돌아가게, 창고와 같음)
+    const [form, setForm] = useState<{ key: number; open: boolean; target: UserFormTarget } | null>(null)
+    const openForm = (target: UserFormTarget) => setForm((prev) => ({ key: (prev?.key ?? 0) + 1, open: true, target }))
+    const closeForm = () => setForm((prev) => prev && { ...prev, open: false })
+
     // 행 메뉴: 상세 / 구분선 / 비밀번호 초기화, 정지(빨강). 정지 계정은 정지 대신 정지 해제(화면 명세 US-01).
     // 본인 줄(= ADMIN 줄, 패널과 같은 기준)은 상세만
     const menuItems = (row: UserRow): RowMenuItem[] => {
@@ -69,6 +76,10 @@ export function UsersPage() {
         <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">사용자</h1>
+                <Button onClick={() => openForm({ mode: 'create' })} className="ml-auto gap-1.5">
+                    <IconPlus size={16} aria-hidden />
+                    사용자 추가
+                </Button>
             </div>
 
             <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
@@ -136,10 +147,19 @@ export function UsersPage() {
                     />
                 </div>
                 {/* key: 다른 사용자를 고르면 패널을 새로 만듦(이전 사용자의 내용이 잠깐 보이지 않게, IV-01과 같음) */}
-                {selected && <UserDetailPanel key={selected} employeeNumber={selected} onClose={() => setSelected(null)} onAction={ask} />}
+                {selected && (
+                    <UserDetailPanel
+                        key={selected}
+                        employeeNumber={selected}
+                        onClose={() => setSelected(null)}
+                        onAction={ask}
+                        onEdit={(user) => openForm({ mode: 'edit', employeeNumber: user.employeeNumber })}
+                    />
+                )}
             </div>
 
             <UserActionDialogs action={action} onClose={() => setAction(null)} />
+            {form && <UserFormModal key={form.key} open={form.open} target={form.target} onClose={closeForm} />}
         </div>
     )
 }

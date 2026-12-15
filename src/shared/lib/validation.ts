@@ -31,6 +31,15 @@ export const PASSWORD_RULES_ERROR = 'PASSWORD_RULES'
 
 const BYTES_MESSAGE = '비밀번호는 UTF-8 기준 72바이트 이하여야 합니다.'
 
+// 새 비밀번호 칸 하나의 규칙: AU-02 새 비밀번호와 US-02 직접 입력(화면 명세 '직접 입력은 AU-02와 같은 규칙'). 빈칸 문구만 화면마다 다름.
+// 72바이트는 칸 아래 문구, 8~64자와 영문, 숫자는 조건 상자(PASSWORD_RULES_ERROR). pages끼리 import할 수 없어 여기에 둠
+export const newPasswordSchema = (emptyMessage: string) =>
+    z
+        .string()
+        .min(1, emptyMessage)
+        .refine((v) => utf8Bytes(v) <= 72, BYTES_MESSAGE)
+        .refine((v) => Object.values(passwordRules(v)).every(Boolean), PASSWORD_RULES_ERROR)
+
 // 칸 이름 = API 요청 필드 이름 → 서버 details 키를 그대로 setError.
 // 객체 refine은 칸 검사가 실패해도 돌아(Zod 4.6 확인) 틀린 칸을 한 번에 다 보여 줌. 한 칸에 오류가 여럿이면 앞의 것 하나만(RHF 기본)
 export const changePasswordSchema = z
@@ -39,11 +48,7 @@ export const changePasswordSchema = z
             .string()
             .min(1, '현재 비밀번호를 입력해 주세요')
             .refine((v) => utf8Bytes(v) <= 72, BYTES_MESSAGE),
-        newPassword: z
-            .string()
-            .min(1, '새 비밀번호를 입력해 주세요')
-            .refine((v) => utf8Bytes(v) <= 72, BYTES_MESSAGE)
-            .refine((v) => Object.values(passwordRules(v)).every(Boolean), PASSWORD_RULES_ERROR),
+        newPassword: newPasswordSchema('새 비밀번호를 입력해 주세요'),
         newPasswordConfirm: z.string().min(1, '새 비밀번호를 한 번 더 입력해 주세요'),
     })
     // 둘 다 입력했을 때만 — 빈칸이면 위의 '입력해 주세요'가 먼저

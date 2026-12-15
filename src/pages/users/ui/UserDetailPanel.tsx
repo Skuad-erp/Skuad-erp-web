@@ -1,6 +1,7 @@
 // US-03 사용자 상세 패널(ADMIN). 설계 docs/designs/us-users.md 2장. 목록 줄의 값이 아니라 상세 응답(GET /api/users/{사번})을 그대로 씀.
 // IV-01 패널과 같은 틀(DetailPanel)이지만 처음엔 닫혀 있고(정할 것 A) 줄을 눌러 열기 때문에 머리에 닫기 버튼을 둠.
-// 아래 버튼(정지 또는 정지 해제, 비밀번호 초기화)은 다시 받은 상세의 상태로만 그림. 실행은 페이지의 확인 모달(onAction, 행 메뉴와 공용)
+// 아래 버튼(정지 또는 정지 해제, 비밀번호 초기화, 정보 수정)은 다시 받은 상세의 상태로만 그림. 정지와 초기화는 페이지의 확인 모달
+// (onAction, 행 메뉴와 공용), 정보 수정은 페이지의 수정 모달(onEdit, US-04)
 import { IconX } from '@tabler/icons-react'
 import { ApiError, useTenancyName, useUser, type UserDetail } from '@/shared/api'
 import { ROLE_LABEL } from '@/shared/lib'
@@ -12,9 +13,10 @@ type UserDetailPanelProps = {
     employeeNumber: string // 주소 ?selected=의 사번(지금 페이지에 없는 사번이어도 상세를 따로 불러 엶, 정할 것 A)
     onClose: () => void
     onAction: (kind: UserActionKind, user: UserDetail) => void
+    onEdit: (user: UserDetail) => void
 }
 
-export function UserDetailPanel({ employeeNumber, onClose, onAction }: UserDetailPanelProps) {
+export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: UserDetailPanelProps) {
     const user = useUser(employeeNumber)
     // 소속은 코드로 오므로 비활성 포함 소속 목록으로 이름(목록 표와 같은 캐시라 요청이 늘지 않음). 불러오는 중엔 빈칸
     const tenancyName = useTenancyName(user.data?.tenancyCode ?? '')
@@ -44,7 +46,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction }: UserDetai
     const data = user.data
     const suspended = data.status === 'SUSPENDED'
     // ADMIN 줄 = 본인 줄(ADMIN은 사번 ADMIN 하나, 설계 1장). 서버가 막는 기준(USER_ADMIN_PROTECTED)이 ADMIN 계정이라 역할로 가림.
-    // 본인은 정지, 초기화 없음(화면 명세 US-03). [정보 수정]은 다음 커밋(US-04 모달)에서 이 줄 오른쪽 끝에 더함
+    // 본인은 정지, 초기화 없이 정보 수정만(화면 명세 US-03)
     const protectedAccount = data.role === 'ADMIN'
 
     return (
@@ -68,23 +70,26 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction }: UserDetai
                 </div>
             }
             footer={
-                !protectedAccount && (
-                    <>
-                        {/* 왼쪽 글자 버튼(mr-auto): 정지는 빨강, 정지면 정지 해제(남색), 화면 명세 US-03 */}
-                        {suspended ? (
-                            <Button variant="primary-text" onClick={() => onAction('resume', data)} className="mr-auto -ml-3">
-                                정지 해제
+                <>
+                    {!protectedAccount && (
+                        <>
+                            {/* 왼쪽 글자 버튼(mr-auto): 정지는 빨강, 정지면 정지 해제(남색), 화면 명세 US-03 */}
+                            {suspended ? (
+                                <Button variant="primary-text" onClick={() => onAction('resume', data)} className="mr-auto -ml-3">
+                                    정지 해제
+                                </Button>
+                            ) : (
+                                <Button variant="danger-text" onClick={() => onAction('suspend', data)} className="mr-auto -ml-3">
+                                    정지
+                                </Button>
+                            )}
+                            <Button variant="secondary" onClick={() => onAction('reset', data)}>
+                                비밀번호 초기화
                             </Button>
-                        ) : (
-                            <Button variant="danger-text" onClick={() => onAction('suspend', data)} className="mr-auto -ml-3">
-                                정지
-                            </Button>
-                        )}
-                        <Button variant="secondary" onClick={() => onAction('reset', data)}>
-                            비밀번호 초기화
-                        </Button>
-                    </>
-                )
+                        </>
+                    )}
+                    <Button onClick={() => onEdit(data)}>정보 수정</Button>
+                </>
             }
         >
             <dl className="flex flex-col px-4 py-2">
