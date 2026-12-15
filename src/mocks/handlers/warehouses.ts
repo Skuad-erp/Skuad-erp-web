@@ -84,10 +84,13 @@ function textProblems(record: Record<string, unknown>, editing: boolean) {
 
 // 담당 창고 검사(서버 checkSupplyWarehouse와 같음): 본사에 보내면 거절, 지점은 등록이면 필수이고 보냈으면 늘 활성 본사 창고인지 봄.
 // 지금 값과 같아도 검사함(서버 그대로): 담당 본사가 비활성인 비활성 지점에 같은 담당 창고를 다시 보내면 400 — 웹은 바뀐 때만 보냄.
-// 등록에서 유형을 모르면(유형이 빠짐) 보지 않음
+// 등록에서 유형을 모르면(유형이 빠짐) 보지 않음.
+// 빈 값: 등록은 빠진 것으로 봄(서버 WarehouseCreateRequest가 null로 바꿈). 수정은 앞뒤 공백만 지우고 보낸 값 그대로 검사함
+// (WarehouseUpdateRequest): ""나 공백을 보내면 본사는 '넣을 수 없음', 지점은 '활성 본사 창고 코드여야 합니다.'(PR #107 리뷰)
 function supplyProblems(record: Record<string, unknown>, type: WarehouseType | null, editing: boolean) {
     const details: Record<string, string> = {}
-    const supply = optionalText(record.supplyWarehouseCode)
+    const sent = record.supplyWarehouseCode
+    const supply = editing ? (sent == null ? null : (sent as string).trim()) : optionalText(sent)
     if (type === 'HQ' && supply !== null) details.supplyWarehouseCode = '본사 창고에는 담당 창고를 넣을 수 없습니다.'
     if (type === 'BRANCH') {
         if (supply === null && !editing) details.supplyWarehouseCode = '지점 창고는 담당 본사 창고가 필요합니다.'
@@ -217,7 +220,7 @@ export const warehousesHandlers = [
         if (Object.keys(supplyDetails).length > 0) return invalid(supplyDetails)
         if (sentForUpdate(record, 'name')) warehouse.name = (record.name as string).trim()
         if (sentForUpdate(record, 'address')) warehouse.address = optionalText((record.address as string).trim())
-        if (sentForUpdate(record, 'supplyWarehouseCode')) warehouse.supplyWarehouseCode = record.supplyWarehouseCode as string // 본사는 위에서 거름
+        if (sentForUpdate(record, 'supplyWarehouseCode')) warehouse.supplyWarehouseCode = (record.supplyWarehouseCode as string).trim() // 본사, 빈 값은 위에서 거름
         warehouse.version += 1
         return ok(toDetail(warehouse))
     }),
