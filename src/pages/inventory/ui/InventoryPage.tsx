@@ -8,7 +8,7 @@ import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouse
 import { useAuthStore } from '@/shared/auth'
 import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
-import type { AdjustItem } from '../model/stockAdjust'
+import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
 import { StockAdjustModal } from './StockAdjustModal'
@@ -60,6 +60,17 @@ export function InventoryPage() {
     // 패널이 다른 부품으로 바뀌어 연 버튼이 없어지고, dialog는 돌아갈 곳이 없어 커서를 body에 둠. 버튼이 남아 있으면 브라우저 기본 복귀 그대로.
     // 자식(Modal)의 effect가 먼저 돌아 dialog가 이미 닫힌 뒤라 여기서 보면 됨
     const headingRef = useRef<HTMLHeadingElement>(null)
+    // 결과를 모르는 조정(재고별). 모달 안에 두면 다시 열 때(key가 바뀜) 사라져 잠금이 풀림(PR #99 리뷰) — 그래서 모달 밖에.
+    // 전역 저장소가 아니라 이 페이지 상태: 조정 모달은 IV-01에서만 열리고, 전역 클라이언트 상태는 로그인 정보 하나(CLAUDE.md).
+    // 페이지를 떠나면 사라짐 — 그 뒤의 재제출은 서버가 알아봐야 함(handoff 7장 길선아 ⑤)
+    const [outcomes, setOutcomes] = useState<AdjustOutcomes>({})
+    const changeOutcome = (key: string, outcome: AdjustOutcome | null) =>
+        setOutcomes((prev) => {
+            const next = { ...prev }
+            if (outcome) next[key] = outcome
+            else delete next[key]
+            return next
+        })
     useEffect(() => {
         if (!adjusting.open && adjusting.key > 0 && (document.activeElement === null || document.activeElement === document.body))
             headingRef.current?.focus()
@@ -193,6 +204,8 @@ export function InventoryPage() {
                     open={adjusting.open}
                     initialItem={adjusting.item}
                     onClose={() => setAdjusting((prev) => ({ ...prev, open: false }))}
+                    outcomes={outcomes}
+                    onOutcomeChange={changeOutcome}
                 />
             )}
         </div>

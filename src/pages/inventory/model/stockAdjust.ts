@@ -107,3 +107,13 @@ export const toAdjustBody = (values: StockAdjustForm, version: number | null): S
     memo: values.memo.trim() === '' ? null : values.memo,
     version,
 })
+
+// 결과를 모르는 조정의 기록(재고별, 결정 B1과 PR #99 리뷰). 모달은 열 때마다 새로 만들어 입력을 버리지만, 이 기록은 페이지가 들고 있어
+// 닫았다 열어도 남음 — 남지 않으면 다시 열어 같은 조정을 지금 version으로 보내 두 번 반영될 수 있어서. 페이지를 떠나면 사라짐(그 뒤는 서버 몫)
+export type AdjustOutcome = {
+    version: number | null // 그때 보낸 version. 같은 재고를 다시 저장하면 화면 숫자의 version 대신 이걸 보냄(이미 반영됐으면 서버가 409)
+    serverMessage: string | null // 503이면 서버 문구(반영 안 됨 문구 앞에 붙임)
+    confirmed: boolean // 재고가 그대로임을 확인함(반영 안 됨). false면 그 재고의 저장을 잠금
+}
+export type AdjustOutcomes = Record<string, AdjustOutcome> // 키: outcomeKey
+export const outcomeKey = (warehouseCode: string, sku: string) => `${warehouseCode}/${sku}`
