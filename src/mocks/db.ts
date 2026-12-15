@@ -1,5 +1,7 @@
 // 목 서버 데이터(서버 DB가 아님) — 사용자는 메모리(새로고침하면 처음 값), 세션과 Refresh 쿠키 통만 localStorage(아래 이유)
 import type {
+    AdjustReason,
+    AdjustType,
     MovementReason,
     MovementSourceType,
     MovementType,
@@ -128,7 +130,7 @@ const stocks: MockStock[] = seed.initialStocks.map((row) => {
     }
 })
 
-// 이동 이력(원장, FR-MV-01) — IV-01 상세 패널의 최근 이동 5건과 IV-03 목록이 읽음. 입고, 출고, 도착이 여기에 쌓음(조정은 IV-02 때).
+// 이동 이력(원장, FR-MV-01) — IV-01 상세 패널의 최근 이동 5건과 IV-03 목록이 읽음. 입고, 출고, 도착, 조정(IV-02)이 여기에 쌓음.
 // 서버처럼 쌓기만 함(고치거나 지우지 않음) — 배열 순서 + 1을 원장 id로 씀(movements 핸들러)
 export type MockMovement = {
     sku: string
@@ -161,6 +163,25 @@ const movements: MockMovement[] = stocks
         actorName: '시스템',
         movedAt: SEED_LOADED_AT,
     }))
+
+// 재고 조정 기록(FR-AD-02, D-13) — Inventory main `stock_adjustment` 표의 칼럼을 옮김. 시드에는 없음(초기 재고는 조정이 아님).
+// 쌓기만 함(조정은 고치거나 취소하지 않음 FR-AD-05). IV-01 숫자 상자의 '최근 7일 조정'이 읽음
+export type MockAdjustment = {
+    adjustmentNo: string // ADJ-2026-0001 — 연도별 일련번호
+    sku: string
+    warehouseCode: string
+    adjustType: AdjustType
+    requestedQuantity: number // 증감 수량 또는 실사 최종 수량
+    beforeQuantity: number
+    afterQuantity: number // 실사 일치면 beforeQuantity와 같음(이동 이력은 없음 FR-AD-03)
+    reason: AdjustReason
+    memo: string | null
+    actorEmployeeNo: string
+    actorName: string
+    adjustedAt: string // 'yyyy-MM-dd HH:mm'(서울) — 재고 행의 lastAdjustedAt에도 같은 값
+    createdAtMs: number // 최근 7일 계산용(목 전용 — 서울 글자 시각끼리 빼지 않으려고)
+}
+const adjustments: MockAdjustment[] = []
 
 // ── 발주(SO, Sales) — 화면이 쓸 값만 시드에서 옮김. 칸 이름은 서버 상세(Sales main SalesOrderDetailResponse)와 같게 저장해
 // 목 응답이 그대로 서버 모양이 되게 함(#73). 금액, 차이, 가용 재고처럼 서버가 계산하는 칸은 응답 때 셈(handlers/salesOrders.ts) ──
@@ -399,6 +420,7 @@ export const db = {
     warehouses, // 본사 5 · 지점 80(WH-BR-016만 비활성, 재고 행 없음)
     stocks, // 801행, 현재고 0인 행 49개
     movements, // 초기 재고 752건(현재고 양수 행) — 뒤에 쌓인 것일수록 최근
+    adjustments, // 시드 0건, 첫 조정은 ADJ-{올해}-0001
     salesOrders, // 6건 — 요청 2 · 승인 3 · 도착 완료 1(SO-2026-0001~0006, 승인 3건은 D-11), 새 요청은 SO-2026-0007부터
     vendors, // 6곳, VD-006(동남자동차부품)만 비활성
     purchaseOrders, // 8건: 임시저장 2, 확정 4(모두 지연), 입고 완료 2(PO-2026-0001~0008)

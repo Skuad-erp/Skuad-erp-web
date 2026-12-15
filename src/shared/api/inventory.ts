@@ -1,5 +1,5 @@
 // 재고 — IV-01 목록(ST-API-01) · 위쪽 숫자(ST-API-02) · 부품별 상세(ST-API-03) · 단건(ST-API-04) · 창고별 안전재고 수정(ST-API-05).
-// 조정(AD-API-01)은 IV-02를 만들 때 더함
+// IV-02 재고 조정(AD-API-01)도 여기
 // 정렬 파라미터 · 현재고 · 적용 안전재고 · 출처 · 이동 유형 이름은 12/8 길선아 확정(handoff 7장). 그 밖의 파라미터 · 필드 이름은
 // 상세 명세가 아직 없어 메인 API 명세 · 백엔드 요구사항(FR-ST-01 · 02 · 03)의 항목에 이름만 붙인 가정이다(줄마다 '가정' 주석).
 // 상세 명세가 오면 이 파일만 고치면 되게 화면은 여기 타입만 씀
@@ -101,6 +101,36 @@ export type SafetyStockUpdate = {
     safetyStock: number | null
 }
 
+// 재고 조정(AD-API-01, FR-AD-01~04). 유형과 사유 값은 Inventory main 80579a0 `V1__init.sql`의 adjust_type, adjust_reason 그대로
+// (사유 다섯은 이동 이력 사유 MOVEMENT_REASONS의 가운데 다섯과 같은 값). 조정 API 코드는 아직 없음(간트 IV08 12/16~17)
+export const ADJUST_TYPES = ['INCREASE', 'DECREASE', 'STOCKTAKE'] as const // 증가, 감소, 실사 보정
+export type AdjustType = (typeof ADJUST_TYPES)[number]
+export const ADJUST_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'STOCKTAKE', 'RETURNED', 'OTHER'] as const // 입고 누락, 파손, 실사 보정, 반품, 기타
+export type AdjustReason = (typeof ADJUST_REASONS)[number]
+// 수량 최대(증가, 감소는 1부터, 실사 보정은 0부터 = 최종 수량)와 메모 최대 글자 수. DB 제약 ck_adj_qty, memo VARCHAR(500)과 같음
+export const ADJUST_MAX_QUANTITY = 1_000_000
+export const ADJUST_MEMO_MAX = 500
+
+// 조정 요청. version = 화면에서 본 단건 재고(ST-API-04)의 version, 재고 행이 없으면 null(FR-AD-04 'null은 최초 행 생성에만').
+// memo는 사유가 기타일 때 필수, 그 밖엔 비우면 null.
+// 상세 명세 대기 — 가정: 필드 이름(DB 칼럼 adjust_type, requested_qty에서 따옴)
+export type StockAdjustmentBody = {
+    sku: string
+    warehouseCode: string
+    adjustType: AdjustType
+    quantity: number // 증가, 감소는 바꿀 양, 실사 보정은 센 수량(최종 수량)
+    reason: AdjustReason
+    memo: string | null
+    version: number | null
+}
+
+// 조정 성공 응답(AD-API-01 '조정번호, 처리 후 현재고, version'). 상세 명세 대기 — 가정: 필드 이름(현재고는 12/8 확정 이름 currentQuantity)
+export type StockAdjustmentResult = {
+    adjustmentNo: string // ADJ-2026-0001(D-13)
+    currentQuantity: number // 처리 후 현재고
+    version: number
+}
+
 // 빈 값은 '전체' — 보내지 않음(axios가 undefined를 뺌). 창고는 같은 이름 되풀이(http.ts paramsSerializer).
 // 화면 조건(useListParams params) 그대로 요청 파라미터 — 이름 · 값을 바꾸지 않음
 export type StockListParams = {
@@ -138,6 +168,8 @@ export const inventoryApi = {
         http
             .patch(`/api/stocks/${encodeURIComponent(warehouseCode)}/${encodeURIComponent(sku)}/safety-stock`, { safetyStock })
             .then(() => undefined),
+    adjust: (body: StockAdjustmentBody) =>
+        http.post<StockAdjustmentResult>('/api/stock-adjustments', body).then((res) => res.data),
 }
 
 // 재고 목록 — 조건을 바꾸는 동안 이전 페이지를 그대로 보여 줌(keepPreviousData, 표가 회색 줄로 깜빡이지 않게)
@@ -215,6 +247,18 @@ export function useUpdateSafetyStock() {
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: inventoryApi.updateSafetyStock,
+        onSettled: () => queryClient.invalidateQueries({ queryKey: stockKeys.all }),
+    })
+}
+
+// 재고 조정 — 낙관적 업데이트 안 함(재고는 서버 확정 뒤에만). 성공과 실패 모두 재고 키 전체를 다시 받음:
+// 성공이면 IV-01 목록, 숫자 상자의 최근 7일 조정, 패널 최근 이동, 단건, IV-03 이력(모두 stocks 아래)이 바뀌고,
+// 실패면 처리 요청 공통 규칙의 '재조회'(409면 모달의 현재고가 새 숫자로, 명세 IV-02 '현재 재고로 갱신').
+// promise를 돌려줘 다시 받을 때까지 요청 중으로 남김(안전재고 수정과 같음)
+export function useAdjustStock() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: inventoryApi.adjust,
         onSettled: () => queryClient.invalidateQueries({ queryKey: stockKeys.all }),
     })
 }
