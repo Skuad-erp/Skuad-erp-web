@@ -2,8 +2,34 @@ export { ApiError } from './http'
 export type { PageData } from './http'
 export { bootstrap, useChangePassword, useIsChangingPassword, useIsLoggingOut, useLogin, useLogout } from './auth'
 export type { AuthResult, ChangePasswordBody, LoginBody } from './auth'
-export { useMe, userKeys } from './users'
-export type { UserDetail } from './users'
+export {
+    ASSIGNABLE_ROLES,
+    USER_SORT_FIELDS,
+    USER_STATUSES,
+    useCreateUser,
+    useMe,
+    useResetUserPassword,
+    useResumeUser,
+    useSuspendUser,
+    useUpdateUser,
+    useUser,
+    useUsers,
+    userKeys,
+} from './users'
+export type {
+    AssignableRole,
+    CreateUserBody,
+    CreatedUser,
+    PasswordIssueType,
+    PasswordResetResult,
+    UpdateUserBody,
+    UserDetail,
+    UserListParams,
+    UserRow,
+    UserSortField,
+    UserStatus,
+    UserStatusResult,
+} from './users'
 export { useTenancies, useTenancyName } from './tenancies'
 export type { Tenancy } from './tenancies'
 export {
