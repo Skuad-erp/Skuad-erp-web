@@ -16,9 +16,7 @@ import { UserFormModal, type UserFormTarget } from './UserFormModal'
 
 export function UsersPage() {
     const list = useListParams(USER_LIST)
-    const { keyword, role, tenancyCode, status } = list.params
-    const users = useUsers(list.params)
-    useLastPageFallback(list, users)
+    const { keyword, role, status } = list.params
     const queryClient = useQueryClient()
 
     // 소속: 표는 비활성 지점까지 이름으로 바꿈(폐점 지점 소속도 이름, 화면 명세 US-01), 필터 선택지는 본사와 활성 지점만(FR '사용자 필터').
@@ -26,7 +24,18 @@ export function UsersPage() {
     const allTenancies = useTenancies({ includeInactive: true })
     const activeTenancies = useTenancies({ includeInactive: false })
     const tenancyName = (code: string) => allTenancies.data?.find((t) => t.code === code)?.name ?? (allTenancies.isPending ? '' : '—')
-    const tenancyOptions = (activeTenancies.data ?? []).map((t) => ({ value: t.code, label: t.name }))
+    // 주소의 소속 코드가 선택지에 없으면(손으로 고침, 그사이 폐점) 선택지를 받은 뒤엔 조건에서 뺌: 칸은 '전체'인데 목록만 걸러지지 않게.
+    // 받기 전이나 실패면 주소 값 그대로 보내고 그 코드를 임시 선택지로 보임(공급사 필터 PR #54 리뷰, SO-01 지점 필터와 같은 규칙, PR #105 리뷰)
+    const urlTenancyCode = list.params.tenancyCode
+    const tenancyOptions = activeTenancies.data
+        ? activeTenancies.data.map((t) => ({ value: t.code, label: t.name }))
+        : urlTenancyCode
+          ? [{ value: urlTenancyCode, label: urlTenancyCode }]
+          : []
+    const tenancyCode =
+        activeTenancies.data && urlTenancyCode && !activeTenancies.data.some((t) => t.code === urlTenancyCode) ? undefined : urlTenancyCode
+    const users = useUsers({ ...list.params, tenancyCode })
+    useLastPageFallback(list, users)
 
     // 고른 사용자: 주소 ?selected=사번(설계 2장). IV-01과 달리 처음엔 아무도 고르지 않음(정할 것 A, 화면 명세 '줄을 누르면 패널').
     // 다른 조건(검색, 필터, 페이지)은 그대로, history는 replace(뒤로 가기에 고른 줄마다 쌓이지 않게, IV-01과 같음)

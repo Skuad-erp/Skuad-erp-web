@@ -146,7 +146,7 @@ export function UserFormModal({ open, target, onClose }: UserFormModalProps) {
             if (sessionGeneration() !== session) return
             finish()
             // 권한이나 소속이 실제로 바뀌면 서버가 그 사용자의 세션을 모두 지움(US-05) → 다시 로그인 안내
-            const relogin = body.role !== undefined ? ' 이 사용자는 다시 로그인해야 합니다.' : ''
+            const relogin = body.role !== undefined || body.tenancyCode !== undefined ? ' 이 사용자는 다시 로그인해야 합니다.' : ''
             showToast({ message: `${saved.employeeNumber} ${saved.name} 정보를 저장했습니다.${relogin}` })
         }, fail)
     }
@@ -409,7 +409,8 @@ function SelectField({ control, name, label, options, placeholder, disabled, err
         field: { ref, name: fieldName, value, onChange, onBlur },
     } = useController({ control, name })
     const id = useId()
-    const messageId = `${id}-message`
+    const errorId = `${id}-error`
+    const loadId = `${id}-load`
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={id} className="text-caption-strong text-text-secondary">
@@ -432,7 +433,7 @@ function SelectField({ control, name, label, options, placeholder, disabled, err
                     onBlur={onBlur}
                     aria-required
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={error || loadFailed ? messageId : undefined}
+                    aria-describedby={[error && errorId, loadFailed && loadId].filter(Boolean).join(' ') || undefined}
                     disabled={disabled}
                     className={`h-10 w-full cursor-pointer appearance-none truncate rounded-md border bg-white pr-9 pl-3.5 text-body text-text outline-none disabled:cursor-default disabled:bg-surface-readonly ${
                         error ? 'border-danger' : 'border-border-input focus:border-primary'
@@ -449,19 +450,20 @@ function SelectField({ control, name, label, options, placeholder, disabled, err
                 </select>
                 <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
             </div>
-            {error ? (
-                <p id={messageId} className="text-caption text-danger">
+            {error && (
+                <p id={errorId} className="text-caption text-danger">
                     {error}
                 </p>
-            ) : (
-                loadFailed && (
-                    <p id={messageId} className="text-caption text-danger">
-                        목록을 불러오지 못했습니다.{' '}
-                        <button type="button" onClick={loadFailed} className="cursor-pointer underline">
-                            다시 시도
-                        </button>
-                    </p>
-                )
+            )}
+            {/* 칸 오류와 따로: 목록을 못 받은 채 저장하면 '소속을 선택해 주세요'가 생기는데, 그때도 다시 받을 길이 있어야 함
+                (칸이 잠겨 있어 모달을 닫는 것 말고는 길이 없음, PR #105 리뷰. 재고 조정 모달 PR #99 리뷰와 같음) */}
+            {loadFailed && (
+                <p id={loadId} className="text-caption text-danger">
+                    목록을 불러오지 못했습니다.{' '}
+                    <button type="button" onClick={loadFailed} className="cursor-pointer underline">
+                        다시 시도
+                    </button>
+                </p>
             )}
         </div>
     )

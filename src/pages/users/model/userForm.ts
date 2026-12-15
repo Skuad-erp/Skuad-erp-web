@@ -120,7 +120,9 @@ export function toCreateBody(values: UserForm): CreateUserBody {
 }
 
 // 수정 본문: 바뀐 칸만(version이 없어 다른 관리자가 고친 칸을 덮어쓰지 않게, 설계 1장). 직급을 지우면 position: null.
-// 권한이나 소속이 하나라도 바뀌면 둘 다 보냄(본사와 지점 사이 이동은 함께, US-05). ADMIN은 둘 다 읽기 전용이라 보내지 않음.
+// 권한과 소속도 각각 바뀐 것만. 본사와 지점 사이를 옮기면 권한 선택지가 달라져 권한을 다시 골라야 하므로(정할 것 C1) 둘이 함께 감(US-05).
+// 하나만 바꿨는데 둘 다 보내면 그사이 다른 관리자가 바꾼 소속을 처음 연 값으로 되돌리고, 비활성 지점 사용자는 권한만 바꿔도
+// 소속 확인에 걸릴 수 있음(PR #105 리뷰, 백엔드 코드 대조 W8). ADMIN은 둘 다 읽기 전용이라 보내지 않음.
 // 바뀐 게 없으면 null: 서버는 빈 수정을 400으로 거절해서 요청 없이 모달을 닫음(정할 것 D)
 export function toUpdateBody(values: UserForm, saved: UserDetail): UpdateUserBody | null {
     const body: UpdateUserBody = {}
@@ -128,9 +130,9 @@ export function toUpdateBody(values: UserForm, saved: UserDetail): UpdateUserBod
     if (name !== saved.name) body.name = name
     const position = optional(values.position)
     if (position !== saved.position) body.position = position
-    if (saved.role !== 'ADMIN' && (values.role !== saved.role || values.tenancyCode !== saved.tenancyCode)) {
-        body.role = values.role as AssignableRole
-        body.tenancyCode = values.tenancyCode
+    if (saved.role !== 'ADMIN') {
+        if (values.role !== saved.role) body.role = values.role as AssignableRole // 스키마가 '' 를 막음
+        if (values.tenancyCode !== saved.tenancyCode) body.tenancyCode = values.tenancyCode
     }
     return Object.keys(body).length > 0 ? body : null
 }
