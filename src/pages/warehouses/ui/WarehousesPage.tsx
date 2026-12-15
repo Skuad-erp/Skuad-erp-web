@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconPlus, IconRestore } from '@tabler/icons-react'
-import { failureOf, sessionGeneration } from '@/features/order-recovery'
+import { failureOf, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
     useSetWarehouseActive,
@@ -72,7 +72,7 @@ export function WarehousesPage() {
             (result) => {
                 if (sessionGeneration() !== session) return
                 done?.()
-                // 상태는 보낸 값이 아니라 응답의 active로(서버가 저장한 값). 코드는 응답 칸 이름이 공유 전이라 요청에 쓴 행의 코드
+                // 상태는 보낸 값이 아니라 응답(창고 상세)의 active로(서버가 저장한 값). 코드는 요청에 쓴 행의 코드(응답 code와 같음)
                 showToast({ message: `${row.code} 창고를 ${result.active ? '활성' : '비활성'}으로 바꿨습니다.` })
             },
             (error: unknown) => {
@@ -80,8 +80,10 @@ export function WarehousesPage() {
                 done?.() // 확인 모달은 닫고 알림(열린 동안은 토스트가 dim 아래에 가려짐)
                 const failure = failureOf(error)
                 if (failure === 'unknown') showToast({ message: UNKNOWN_OUTCOME })
-                // 재고 남음, 도착 대기, 담당 창고, 마지막 본사 창고, 보류(409), 지점 재활성 거절 모두 오류 코드와 상관없이 서버 문구(12/2)
-                if (failure === 'refused') showToast({ message: (error as ApiError).message })
+                // 재고 남음, 담당 창고, 마지막 본사 창고, 도착 대기, 보류(409) 모두 오류 코드와 상관없이 서버 문구(12/2).
+                // 지점 재활성 거절만 400 VALIDATION_ERROR라 맨 위 문구가 늘 '요청 값이 올바르지 않습니다.'이고 이유(담당 본사 창고가
+                // 비활성)는 details.supplyWarehouseCode에만 있음(12/16 Inventory 코드 확인) → details의 첫 서버 문구(PO 확정 거절과 같은 함수)
+                if (failure === 'refused') showToast({ message: refusalMessage(error as ApiError) })
             },
         )
     }

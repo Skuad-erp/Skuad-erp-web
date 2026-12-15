@@ -81,12 +81,19 @@ export function toCreateBody(values: WarehouseForm): CreateWarehouseBody {
     }
 }
 
-// 수정: 보낸 칸만 바뀜(12/15 공유). 창고명, 주소 + 지점이면 담당 창고, 모달을 연 순간의 version(FR-WH-03)
-export function toUpdateBody(values: WarehouseForm, version: number): UpdateWarehouseBody {
+// 수정: 모달을 연 순간의 상세와 비교해 바뀐 칸만 보냄 + 그때의 version(FR-WH-03). 서버는 빠진 칸을 그대로 둠.
+// - 주소를 지우면 빈 문자열: 서버는 null을 '그대로'로 읽어 null로는 못 지움(빈 문자열이면 지움, 12/16 Inventory 코드 확인)
+// - 담당 창고는 바꿨을 때만: 보내면 서버가 같은 값이어도 활성 본사 창고인지 늘 검사해서, 담당 본사가 비활성인 비활성 지점은
+//   이름만 고쳐도 400이 됨
+// 비교는 앞뒤 공백을 지운 값으로(공백만 바꾼 것은 안 바뀐 것). 아무것도 안 바꿨으면 version만 가고 서버는 바꾸지 않고 200.
+// 다른 안: 늘 다 보내고 주소만 빈 문자열로 — 담당 창고 문제가 남음. 사용자 수정(US-04)도 바뀐 칸만 보내는 같은 규칙
+export function toUpdateBody(values: WarehouseForm, opened: WarehouseDetail): UpdateWarehouseBody {
+    const before = warehouseFormOf(opened)
+    const changed = (field: 'name' | 'address' | 'supplyWarehouseCode') => values[field].trim() !== before[field].trim()
     return {
-        name: values.name.trim(),
-        ...(values.type === 'BRANCH' ? { supplyWarehouseCode: values.supplyWarehouseCode } : {}),
-        address: optional(values.address),
-        version,
+        ...(changed('name') ? { name: values.name.trim() } : {}),
+        ...(changed('address') ? { address: values.address.trim() } : {}),
+        ...(values.type === 'BRANCH' && changed('supplyWarehouseCode') ? { supplyWarehouseCode: values.supplyWarehouseCode } : {}),
+        version: opened.version,
     }
 }

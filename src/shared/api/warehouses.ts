@@ -1,10 +1,12 @@
 // 창고(Inventory). 재고 조회용 선택 목록(WH-API-06)은 IV-01, IV-02, PO-01~03이, 창고 목록(WH-API-02)의 비활성 포함 전체는 IV-03 창고
 // 필터가, 관리(목록, 상세, 등록, 수정, 활성 변경, WH-API-01~05)는 WH-01이 씀. 설계 docs/designs/wh-warehouses.md.
-// 칸 이름, 파라미터, 오류 코드는 길선아 12/15 공유(선택 목록, 목록, 상세, 등록, 수정). 활성 변경만 아직 공유 전이라 가정
+// 칸 이름, 파라미터, 오류 코드는 길선아 12/15 공유(선택 목록, 목록, 상세, 등록, 수정). 활성 변경 응답과 수정 본문 규칙은
+// 12/16 Inventory main(30c53bf) 코드로 확인(WarehouseService)
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 import { stockKeys } from './inventory'
+import { waitForRefresh } from './refreshWait'
 import { tenancyKeys } from './tenancies'
 
 // 서버 enum WarehouseType 순서 그대로(본사 권역 창고, 지점 창고)
@@ -59,23 +61,22 @@ export type CreateWarehouseBody = {
     address: string | null
 }
 
-// 수정(FR-WH-03): 보낸 칸만 바뀌고 version은 필수(12/15 공유). 코드와 유형은 보내지 않음(보내면 400 IMMUTABLE_FIELD, D-09).
-// 창고명과 주소는 늘 보내고(같은 값이면 그대로), 담당 창고는 지점만 보냄(본사에는 없는 칸이라 빼 둠).
+// 수정(FR-WH-03): 보낸 칸만 바뀌고 version은 필수(12/15 공유). 코드와 유형은 보내지 않음(다른 값이면 400 IMMUTABLE_FIELD, D-09).
+// 서버는 빠진 칸과 null을 '그대로'로 읽고, 주소는 빈 문자열이면 지움(12/16 코드 확인). 화면은 바뀐 칸만 보냄(pages/warehouses
+// toUpdateBody): 담당 창고를 보내면 서버가 같은 값이어도 활성 본사 창고인지 늘 검사해서, 안 바꾼 칸까지 다시 검사받지 않게.
 // 그사이 다른 사람이 고쳤으면 409 WAREHOUSE_VERSION_CONFLICT(details.currentVersion)
 export type UpdateWarehouseBody = {
-    name: string
-    supplyWarehouseCode?: string
-    address: string | null // 빈칸으로 지우면 null(가정: null이 '지움'인지 handoff 7장 길선아)
+    name?: string
+    supplyWarehouseCode?: string // 지점만(본사에 보내면 400)
+    address?: string | null // 빈 문자열이면 지움, null이나 빠지면 그대로
     version: number
 }
 
-// 활성 변경 요청 재료. 본문은 { active }(바꿀 값, 뒤집기가 아님). 코드는 주소에만 씀
+// 활성 변경 요청 재료. 본문은 { active }(바꿀 값, 뒤집기가 아님). 코드는 주소에만 씀.
+// 응답은 창고 상세 전체(12/16 코드 확인, 이미 그 상태면 바꾸지 않고 200). 화면은 응답의 active로 토스트 문구만 고르고 표와 숫자는
+// 다시 받은 값으로 그림
 export type WarehouseActiveChange = {
     code: string
-    active: boolean
-}
-// 활성 변경 응답(가정: 공급사 VD-05처럼 바뀐 값이 옴, 12/15에 아직 공유 전). 응답의 코드 칸 이름은 몰라서 화면은 active만 씀
-export type WarehouseActiveResult = {
     active: boolean
 }
 
@@ -123,7 +124,7 @@ export const warehousesApi = {
     update: ({ code, body }: { code: string; body: UpdateWarehouseBody }) =>
         http.patch<WarehouseDetail>(warehousePath(code), body).then((res) => res.data),
     setActive: ({ code, active }: WarehouseActiveChange) =>
-        http.patch<WarehouseActiveResult>(`${warehousePath(code)}/activation`, { active }).then((res) => res.data),
+        http.patch<WarehouseDetail>(`${warehousePath(code)}/activation`, { active }).then((res) => res.data),
 }
 
 // 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
@@ -201,13 +202,17 @@ function useRefreshWarehouses(alsoInvalidate: readonly QueryKey[] = []) {
 }
 
 // 등록, 수정 공통: 다시 보내지 않음(queryClient 기본값). 성공이면 다시 받을 때까지 기다림(모달은 그동안 '저장 중…', 닫힐 때 목록이
-// 바뀌어 있음). 실패는 결과를 모를 때(응답 없음, 503), 창고가 없어졌을 때(404), version 충돌(409)만 다시 받고 기다리지 않음
+// 바뀌어 있음). 기다림은 3초까지만(refreshWait, 사용자 화면 PR #105와 같음): 다시 받는 중에 연결이 끊기면 연결될 때까지 모달이 잠겨서.
+// networkMode 'always': 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내). 기본값('online')은 연결될 때까지 미뤄
+// 그동안 모달이 '저장 중…'으로 잠기고, 그사이 화면을 떠나면 결과를 알릴 곳 없이 저장됨(PR #105 리뷰와 같은 이유).
+// 실패는 결과를 모를 때(응답 없음, 503), 창고가 없어졌을 때(404), version 충돌(409)만 다시 받고 기다리지 않음
 // (연결이 끊겼으면 다시 받기가 멈춰 모달이 '저장 중…'에 머묾, PR #96 리뷰). 400은 서버가 받지 않았다고 확정한 답이라 다시 받지 않음
 function useWarehouseSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
     const refresh = useRefreshWarehouses(alsoInvalidate)
     return useMutation({
         mutationFn: request,
-        onSuccess: refresh,
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
             if (isOutcomeUnknown(error) || (error instanceof ApiError && (error.status === 404 || error.status === 409))) void refresh()
         },
@@ -222,13 +227,14 @@ export function useUpdateWarehouse() {
     return useWarehouseSave(warehousesApi.update, [stockKeys.all])
 }
 
-// 활성 변경(WH-API-05): 성공이든 실패든 다시 받음(처리 요청 공통 규칙 12/2). 성공은 기다리고(확인 모달은 그동안 '처리 중…'),
-// 실패는 기다리지 않음(공급사 활성 변경과 같은 이유)
+// 활성 변경(WH-API-05): 성공이든 실패든 다시 받음(처리 요청 공통 규칙 12/2). 성공은 3초까지 기다리고(확인 모달은 그동안 '처리 중…'),
+// 실패는 기다리지 않음(공급사 활성 변경과 같은 이유). 오프라인이면 바로 실패(등록, 수정과 같은 이유)
 export function useSetWarehouseActive() {
     const refresh = useRefreshWarehouses()
     return useMutation({
         mutationFn: warehousesApi.setActive,
-        onSuccess: refresh,
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(refresh()),
         onError: () => void refresh(),
     })
 }

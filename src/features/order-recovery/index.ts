@@ -4,6 +4,7 @@ export {
     failureOf,
     isAlreadyApplied,
     isOutcomeUnknown,
+    refusalMessage,
     sessionGeneration,
     type LockCause,
     type LockView,

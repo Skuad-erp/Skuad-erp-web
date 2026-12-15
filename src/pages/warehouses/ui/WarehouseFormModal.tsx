@@ -68,14 +68,15 @@ export function WarehouseFormModal({ open, target, onClose }: WarehouseFormModal
             }
             const refused = error as ApiError
             const details = (typeof refused.details === 'object' && refused.details !== null ? refused.details : {}) as Record<string, unknown>
-            // 400은 오류 코드와 상관없이 details를 칸 아래에(칸 검사 VALIDATION_ERROR, 길이 초과 등)
-            if (refused.status === 400 && showFieldErrors(details)) return
-            // 코드 중복(400 WAREHOUSE_CODE_DUPLICATED, 12/15 공유)은 details가 있다는 말이 없어 코드 칸 아래에 서버 문구(공급사 코드 중복과 같음)
+            // 코드 중복(400 WAREHOUSE_CODE_DUPLICATED)은 아래 칸 오류보다 먼저: details가 { code: 코드 값 }이라(12/16 Inventory 코드
+            // 확인) 칸 오류로 붙이면 코드 칸 아래에 문구 대신 코드 값이 뜸. 코드 칸 아래에 서버 문구(공급사 코드 중복과 같음)
             if (refused.code === 'WAREHOUSE_CODE_DUPLICATED') {
                 form.setError('code', { type: 'server', message: refused.message })
                 form.setFocus('code')
                 return
             }
+            // 그 밖의 400은 오류 코드와 상관없이 details를 칸 아래에(칸 검사 VALIDATION_ERROR, 길이 초과 등)
+            if (refused.status === 400 && showFieldErrors(details)) return
             if (refused.status === 409 || refused.status === 404) {
                 // 409: 그사이 다른 사람이 먼저 수정(version 충돌), 404: 창고가 없어짐. 이 모달로는 더 할 게 없어 닫고 서버 문구로 알림.
                 // 목록은 훅이 다시 받고, 다시 열면 새 상세(version)로 채움(화면 명세 '수정 version 충돌 409: 재조회')
@@ -91,7 +92,7 @@ export function WarehouseFormModal({ open, target, onClose }: WarehouseFormModal
             editCode === null || opened === null
                 ? create.mutateAsync(toCreateBody(values)).then((created) => `${created.code} 창고를 추가했습니다.`)
                 : update
-                      .mutateAsync({ code: editCode, body: toUpdateBody(values, opened.version) })
+                      .mutateAsync({ code: editCode, body: toUpdateBody(values, opened) })
                       .then((saved) => `${saved.code} 창고 정보를 저장했습니다.`)
         void request.then(
             (message) => {
@@ -244,7 +245,7 @@ type SupplyFieldProps = {
 
 // 담당 본사 창고(지점만, 필수). 후보는 활성 본사 창고(FR-WH-01, 03). 브라우저 기본 <select>(거절 모달 사유 칸과 같은 이유 —
 // 필터 줄 Select는 '전체'가 있는 필터용). 수정하는 지점의 지금 담당 창고가 비활성이면(비활성 지점만 가능) 칸이 비어 보이지 않게
-// 후보 끝에 '(비활성)'으로 넣음 — 그대로 저장해도 되는지는 서버가 정함.
+// 후보 끝에 '(비활성)'으로 넣음. 그대로 두고 저장하면 담당 창고를 보내지 않아(바뀐 칸만, toUpdateBody) 서버가 다시 검사하지 않음.
 // 값을 RHF가 쥐는 제어 칸(Controller, PO-02 공급사 칸과 같음): 후보는 칸이 생긴 뒤에 오는데, register(비제어)는 칸이 붙을 때
 // 값을 한 번만 넣어 맞는 줄이 없으면 브라우저가 첫 후보를 고른 것처럼 보임(저장은 원래 값으로 감, PR #98 리뷰).
 // field를 바로 풀어 씀: field 객체째 두고 field.value를 읽으면 ref가 든 객체라 React 린트(react-hooks/refs)가 ref 읽기로 봄
@@ -258,6 +259,9 @@ function SupplyField({ id, saved, error, control }: SupplyFieldProps) {
     if (current && hqs.data && !options.some((o) => o.value === current.code))
         options.push({ value: current.code, label: `${current.name} (${current.code}, 비활성)` })
     const messageId = `${id}-message`
+    const loadId = `${id}-load`
+    // 후보를 못 받았고 다시 받는 중도 아님 → [다시 시도]. 받아 둔 후보가 있으면(뒤에서 다시 받기만 실패) 고를 수 있어 안 보임
+    const loadFailed = hqs.isError && !hqs.isFetching && !hqs.data
 
     return (
         <div className="flex flex-col gap-1.5">
@@ -274,7 +278,7 @@ function SupplyField({ id, saved, error, control }: SupplyFieldProps) {
                     onBlur={onBlur}
                     aria-required
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={error || hqs.isError ? messageId : undefined}
+                    aria-describedby={[error ? messageId : null, loadFailed ? loadId : null].filter(Boolean).join(' ') || undefined}
                     disabled={!hqs.data}
                     className={`h-10 w-full cursor-pointer appearance-none rounded-md border bg-white pr-9 pl-3.5 text-body text-text outline-none disabled:cursor-default disabled:bg-surface-readonly ${
                         error ? 'border-danger' : 'border-border-input focus:border-primary'
@@ -292,20 +296,20 @@ function SupplyField({ id, saved, error, control }: SupplyFieldProps) {
                 </select>
                 <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
             </div>
-            {error ? (
+            {error && (
                 <p id={messageId} className="text-caption text-danger">
                     {error}
                 </p>
-            ) : (
-                hqs.isError &&
-                !hqs.isFetching && (
-                    <p id={messageId} className="text-caption text-danger">
-                        본사 창고 목록을 불러오지 못했습니다.{' '}
-                        <button type="button" onClick={() => void hqs.refetch()} className="cursor-pointer underline">
-                            다시 시도
-                        </button>
-                    </p>
-                )
+            )}
+            {/* 칸 오류와 따로: 후보를 못 받은 채 저장하면 '담당 본사 창고를 선택해 주세요'가 생기는데, 그때도 다시 받을 길이 있어야 함
+                (칸이 잠겨 있어 모달을 닫는 것 말고는 길이 없음. 사용자 모달 PR #105 리뷰와 같은 문제) */}
+            {loadFailed && (
+                <p id={loadId} className="text-caption text-danger">
+                    본사 창고 목록을 불러오지 못했습니다.{' '}
+                    <button type="button" onClick={() => void hqs.refetch()} className="cursor-pointer underline">
+                        다시 시도
+                    </button>
+                </p>
             )}
         </div>
     )
