@@ -50,7 +50,6 @@ export type {
     CreateWarehouseBody,
     UpdateWarehouseBody,
     WarehouseActiveChange,
-    WarehouseActiveResult,
     WarehouseDetail,
     WarehouseListParams,
     WarehouseOption,
