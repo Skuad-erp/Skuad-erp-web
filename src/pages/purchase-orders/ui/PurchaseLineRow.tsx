@@ -36,7 +36,9 @@ export function PurchaseLineRow({ index, control, pickedSkus, savedPrices, onRem
                             pickedSkus={pickedSkus}
                             label={`${no}번째 줄 부품`}
                             invalid={fieldState.invalid}
-                            className="w-110" // Figma SO-05 품목 줄 검색칸 440(재고 열이 없어 SO-05처럼 줄이지 않음)
+                            // Figma SO-05 품목 줄 검색칸 440(재고 열이 없어 SO-05처럼 줄이지 않음). 열이 그보다 좁으면 열 폭까지만 —
+                            // 고정 440이던 때 1280 이하에서 단위 칸 위로 넘침(12/16)
+                            className="w-full max-w-110"
                         />
                     )}
                 />

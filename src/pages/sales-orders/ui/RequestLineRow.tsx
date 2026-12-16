@@ -45,8 +45,9 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                             pickedSkus={pickedSkus}
                             label={`${no}번째 줄 부품`}
                             invalid={fieldState.invalid}
-                            // Figma는 440, 단가와 금액 열을 더하며 320으로 줄임(#64 A안) — 긴 부품명은 끝이 말줄임, 펼친 목록에는 전체 이름
-                            className="w-80"
+                            // 열 폭을 채움(1440에서 약 320 — Figma 440에서 단가와 금액 열을 더하며 줄임, #64 A안). 고정 320이던 때는 좁은 창에서
+                            // 열보다 넓어 옆 칸으로 넘칠 수 있었음(12/16). 긴 부품명은 끝이 말줄임, 펼친 목록에는 전체 이름
+                            className="w-full"
                         />
                     )}
                 />

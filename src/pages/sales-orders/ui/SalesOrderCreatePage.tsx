@@ -152,7 +152,9 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
         // noValidate — 브라우저 기본 검사 말풍선 대신 화면 문구. handleSubmit은 제출 때 부름 — 렌더 중에 부르면 submit이 쓰는
         // ref(focusAfterClose)를 렌더에서 읽는 것으로 봄(react-hooks/refs, AU-02와 같음)
         <>
-        <form noValidate onSubmit={(e) => void handleSubmit(openConfirm, onInvalid)(e)} className="flex flex-col gap-4 px-8 pt-7 pb-8">
+        {/* min-w-265(1060): 품목 표 고정 열 합 808 + 부품 열 최소 186 + 상자 테두리 2 + 좌우 여백 64. 창이 1280보다 좁으면 열을 더 줄이지 않고
+            화면이 가로 스크롤(12/16 글자 겹침). 표 상자 안 스크롤은 부품 검색칸의 펼친 목록이 잘려서 쓰지 않음 */}
+        <form noValidate onSubmit={(e) => void handleSubmit(openConfirm, onInvalid)(e)} className="flex min-w-265 flex-col gap-4 px-8 pt-7 pb-8">
             <div className="flex h-10 items-center justify-between">
                 <h1 className="text-title text-text">발주 요청 등록</h1>
                 <div className="flex items-center gap-4">
@@ -263,15 +265,17 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     </span>
                 </CardHead>
                 <table className="w-full table-fixed">
-                    {/* 열 너비는 Figma 18:699를 바탕으로, 단가와 금액 열(#64 A안)을 더하며 부품 칸 440 → 320, 현재고와 안전재고 132, 120 → 80으로
-                        줄임. 1440 화면에서 안내 열(남은 폭)이 '안전재고 회복 권장' 한 줄을 담게. 수량 칸 120은 그대로. 단가와 금액은 SO-02처럼 맨 끝 */}
+                    {/* 열 너비는 Figma 18:699를 바탕으로, 단가와 금액 열(#64 A안)을 더하며 현재고와 안전재고 132, 120 → 80으로 줄임.
+                        단가와 금액은 SO-02처럼 맨 끝. 12/16: 부품 열이 남은 폭(1440에서 검색칸 약 320), 안내 열은 '안전재고 회복 권장' 한 줄
+                        고정 160(왼쪽 여백 28 포함) — 남은 폭이던 때 1280 이하에서 0이 되어 안내 글자가 단가 칸 위로 넘침.
+                        수량 열은 왼쪽 여백 24 + 칸 120(120이던 때 칸이 현재고 열로 24 넘침) */}
                     <colgroup>
-                        <col className="w-92" />
-                        <col className="w-20" />
-                        <col className="w-30" />
-                        <col className="w-20" />
-                        <col className="w-20" />
                         <col />
+                        <col className="w-20" />
+                        <col className="w-36" />
+                        <col className="w-20" />
+                        <col className="w-20" />
+                        <col className="w-40" />
                         <col className="w-22" />
                         <col className="w-30" />
                         <col className="w-14" />
@@ -279,7 +283,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     <thead className="bg-surface-subtle text-caption text-text-secondary">
                         <tr className="h-9">
                             <th scope="col" className="pl-6 text-left font-normal">부품</th>
-                            <th scope="col" className="font-normal"><span className="block w-14 text-center">단위</span></th>
+                            {/* pl-6: 칸의 단위 표시(왼쪽 여백 24)와 가운데를 맞춤(PO-02와 같음) */}
+                            <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-center">단위</span></th>
                             <th scope="col" className="text-right font-normal">요청 수량</th>
                             <th scope="col" className="text-right font-normal">현재고</th>
                             <th scope="col" className="text-right font-normal">안전재고</th>
