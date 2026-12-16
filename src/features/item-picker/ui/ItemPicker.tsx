@@ -172,8 +172,11 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                 showChosen ? '' : 'sr-only'
                             }`}
                         >
+                            {/* 부품명이 먼저 줄고(말줄임), 그래도 모자라면 SKU도 말줄임. SKU 최대 폭은 글자 영역 - 간격(gap-2, 8px)이라
+                                부품명이 0이 돼도 칸 밖으로 넘지 않음. 줄이지 않던 때는 좁은 검색칸(SO-05 창 1280)에서 SKU가 ▾와 옆 칸 위로
+                                넘침(PR #109 리뷰). 화면 읽기 프로그램은 전체 이름과 SKU를 읽음(aria-describedby) */}
                             <span className="truncate text-body-strong text-text">{value.name}</span>
-                            <span className="shrink-0 text-caption text-text-secondary">{value.sku}</span>
+                            <span className="max-w-[calc(100%-0.5rem)] shrink-0 truncate text-caption text-text-secondary">{value.sku}</span>
                         </span>
                     )}
                 </div>
