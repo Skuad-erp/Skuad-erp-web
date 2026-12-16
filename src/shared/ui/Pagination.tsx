@@ -15,9 +15,11 @@ export function Pagination({ page, totalPages, size, sizes, onPageChange, onSize
     const sizeId = useId()
 
     return (
-        <div className="relative flex h-14 shrink-0 items-center justify-center px-4">
+        // 3칸 격자: 쪽 번호는 가운데 칸, 페이지당은 오른쪽 칸. 양옆 칸은 최소 '내용 폭'이라 상자가 넉넉하면 두 칸이 같아 쪽 번호가
+        // 가운데, 좁으면 쪽 번호가 왼쪽으로 비켜 남. 페이지당을 absolute로 두던 때는 좁은 상자(IV-01 패널 옆)에서 '다음'과 겹침(12/16)
+        <div className="grid h-14 shrink-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3 px-4">
             {totalPages !== undefined && totalPages > 0 && (
-                <nav aria-label="페이지" className="flex items-center gap-2">
+                <nav aria-label="페이지" className="col-start-2 flex items-center gap-2">
                     <StepButton direction="prev" disabled={page <= 1} onClick={() => onPageChange(page - 1)} />
                     {pageItems(page, totalPages).map((item, i) =>
                         item === 'gap' ? (
@@ -42,7 +44,7 @@ export function Pagination({ page, totalPages, size, sizes, onPageChange, onSize
                     <StepButton direction="next" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} />
                 </nav>
             )}
-            <div className="absolute top-1/2 right-4 flex -translate-y-1/2 items-center gap-2">
+            <div className="col-start-3 flex items-center gap-2 justify-self-end">
                 <label htmlFor={sizeId} className="text-caption text-text-secondary">
                     페이지당
                 </label>
