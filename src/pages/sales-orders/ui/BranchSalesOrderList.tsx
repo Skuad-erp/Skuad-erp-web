@@ -104,7 +104,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
             </div>
 
             {/* 필터 줄(Figma 353:3465) — 검색 · 상태 · 기간. [초기화]는 Figma에 없음(검색 결과 없음이면 CM-03 [필터 초기화]) */}
-            <div className="flex shrink-0 items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key — 초기화 · 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -113,7 +113,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 {/* 아무것도 안 고르면 서버 기본(거절 · 취소 제외) — 거절 · 취소는 여기서 골라 봄(별도 상태 탭 없음, 화면 명세 SO-04) */}
                 <MultiSelect
@@ -161,35 +161,36 @@ function makeColumns(
             key: 'soNumber',
             header: '요청번호',
             tone: 'strong',
-            className: 'w-64',
+            width: 256,
             render: (row) => <SoNumberLink row={row} />,
         },
-        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', className: 'w-48', render: (row) => row.requestedDate },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 192, render: (row) => row.requestedDate },
         {
             key: 'requestedDeliveryDate',
             header: '도착 희망일',
             sortField: 'requestedDeliveryDate',
             render: (row) => row.requestedDeliveryDate ?? '—',
         },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-24', render: (row) => formatNumber(row.lineCount) },
+        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 96, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
             align: 'right',
-            className: 'w-40',
+            width: 160,
             render: (row) => <TotalQuantityCell row={row} />,
         },
         {
             key: 'status',
             header: '상태',
-            className: 'w-36 pl-10', // 총 수량(오른쪽 맞춤) 끝과 상태 점 사이를 띄움(Figma 약 100)
+            width: 144,
+            className: 'pl-10', // 총 수량(오른쪽 맞춤) 끝과 상태 점 사이를 띄움(Figma 약 100)
             render: (row) => <OrderStatusCell row={row} />,
         },
         {
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]

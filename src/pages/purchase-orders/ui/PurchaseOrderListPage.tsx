@@ -153,7 +153,7 @@ export function PurchaseOrderListPage() {
             </div>
 
             {/* 필터 줄: 검색, 상태, 공급사, 등록일 기간(SO-01과 같은 자리) */}
-            <div className="flex shrink-0 items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -162,7 +162,7 @@ export function PurchaseOrderListPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 {/* 아무것도 안 고르면 서버 기본(취소 제외). 취소된 주문은 여기서 골라 봄 */}
                 <MultiSelect
@@ -217,7 +217,7 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
             key: 'poNumber',
             header: '주문번호',
             tone: 'strong',
-            className: 'w-36',
+            width: 144,
             // 상세로 가는 링크(+ 행 메뉴 '상세'). 명세는 '줄을 누르면 PO-03'이지만 줄 클릭은 안 씀: 발주 목록과 같은 기준(12/9 설계,
             // IV-01은 줄 클릭이 패널 고르기라 목록마다 뜻이 갈려서)
             render: (row) => (
@@ -234,37 +234,38 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
             header: '등록일',
             sortField: 'createdAt',
             tone: 'muted',
-            className: 'w-30',
+            width: 120,
             render: (row) => row.createdAt?.slice(0, 10) ?? '—',
         },
         {
             key: 'expectedArrivalDate',
             header: '도착 예정일',
             sortField: 'expectedArrivalDate',
-            className: 'w-36',
+            width: 144,
             render: (row) => <ExpectedArrivalCell row={row} />,
         },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-18', render: (row) => formatNumber(row.lineCount) },
-        { key: 'totalQuantity', header: '총 수량', align: 'right', className: 'w-28', render: (row) => <TotalQuantityCell row={row} /> },
+        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
+        { key: 'totalQuantity', header: '총 수량', align: 'right', width: 112, render: (row) => <TotalQuantityCell row={row} /> },
         {
             key: 'totalAmount',
             header: '총금액',
             sortField: 'totalAmount',
             align: 'right',
-            className: 'w-32',
+            width: 128,
             render: (row) => `₩${formatNumber(row.totalAmount)}`,
         },
         {
             key: 'status',
             header: '상태',
-            className: 'w-28 pl-6',
+            width: 112,
+            className: 'pl-6',
             render: (row) => <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>,
         },
         {
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.poNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]

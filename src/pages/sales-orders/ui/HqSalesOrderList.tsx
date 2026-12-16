@@ -127,7 +127,7 @@ export function HqSalesOrderList() {
             </div>
 
             {/* 필터 줄(Figma 353:3487) — 검색 · 상태 · 지점 · 기간. [초기화]는 Figma에 없음(검색 결과 없음이면 CM-03 [필터 초기화]) */}
-            <div className="flex shrink-0 items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
                 <SearchInput
                     key={list.resetVersion}
                     label="요청번호 · 부품 · 지점 검색"
@@ -135,7 +135,7 @@ export function HqSalesOrderList() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 <MultiSelect
                     label="상태"
@@ -183,18 +183,18 @@ function makeColumns(
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
-        { key: 'soNumber', header: '요청번호', tone: 'strong', className: 'w-36', render: (row) => <SoNumberLink row={row} /> },
-        { key: 'branch', header: '요청 지점', className: 'w-40', render: (row) => branchLabelOf(row) ?? '—' },
+        { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => <SoNumberLink row={row} /> },
+        { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) ?? '—' },
         { key: 'requester', header: '요청자', render: requesterOf },
-        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', className: 'w-30', render: (row) => row.requestedDate },
-        { key: 'requestedDeliveryDate', header: '도착 희망일', className: 'w-28', render: (row) => row.requestedDeliveryDate ?? '—' },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', className: 'w-18', render: (row) => formatNumber(row.lineCount) },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
+        { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
+        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
             sortField: 'totalQuantity',
             align: 'right',
-            className: 'w-28',
+            width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
         {
@@ -202,15 +202,15 @@ function makeColumns(
             header: '총 금액',
             sortField: 'totalAmount',
             align: 'right',
-            className: 'w-32',
+            width: 128,
             render: (row) => (row.totalAmount === undefined ? '—' : `₩${formatNumber(row.totalAmount)}`),
         },
-        { key: 'status', header: '상태', className: 'w-28 pl-6', render: (row) => <OrderStatusCell row={row} /> },
+        { key: 'status', header: '상태', width: 112, className: 'pl-6', render: (row) => <OrderStatusCell row={row} /> },
         {
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]
