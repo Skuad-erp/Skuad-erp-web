@@ -3,6 +3,7 @@ import {
     MOVEMENT_DEFAULT_DAYS,
     MOVEMENT_MAX_DAYS,
     MOVEMENT_PAGE_SIZES,
+    MOVEMENT_SEARCH_TYPES,
     MOVEMENT_SORT_FIELDS,
     MOVEMENT_TYPES,
     type MovementRow,
@@ -83,7 +84,8 @@ export const movementsHandlers = [
         if (!MOVEMENT_SORT_FIELDS.includes(sort)) details.sort = '정렬할 수 없는 항목입니다.'
         if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc 또는 desc여야 합니다.'
         if (keyword.length > 50) details.keyword = '50자 이하로 입력해 주세요.'
-        if (!types.every((t) => (MOVEMENT_TYPES as readonly string[]).includes(t))) details.types = '알 수 없는 유형입니다.'
+        // 서버처럼 조회 유형은 입고, 출고, 조정만(현장 사용은 서버에 아직 없어 400, #110)
+        if (!types.every((t) => (MOVEMENT_SEARCH_TYPES as readonly string[]).includes(t))) details.types = '알 수 없는 유형입니다.'
         if (startDate !== null && !isValidDate(startDate)) details.startDate = '날짜 형식이 올바르지 않습니다.'
         if (endDate !== null && !isValidDate(endDate)) details.endDate = '날짜 형식이 올바르지 않습니다.'
         if (Object.keys(details).length > 0) return invalid(details)
