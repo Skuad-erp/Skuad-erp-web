@@ -2,7 +2,8 @@
 // 승인/거절/취소(SO-API-05, 06, 09, SO-02), 출고(SO-API-07, SO-03), 도착(SO-API-08, SO-06).
 // 목록, 숫자, 상세의 이름과 모양은 Sales 레포 main의 DTO에 맞춤(12/11 대조, #73). 웹 이름을 따로 두지 않고 서버 이름을 그대로 씀
 // (재고 정렬 #39와 같은 방식): Network 탭 응답과 화면 코드가 같은 이름이고, 400 details 키를 그대로 씀.
-// 백엔드에 아직 없는 칸은 '확인 대기' 선택 칸으로 남김(handoff 7장 신다솔 ⑫~⑯). 목은 채우고, 실제 서버에서 없으면 화면은 "—".
+// 백엔드에 아직 없는 칸은 '확인 대기' 선택 칸으로 남김(handoff 7장 신다솔 ⑬부터). 목은 채우고, 실제 서버에서 없으면 화면은 "—".
+// 목록 줄의 지점, 요청자, 금액(⑫)은 Sales #15로 생겨 서버 모양 그대로 바꿈(#112)
 // 처리 요청(제출, 승인, 거절, 취소, 출고, 도착)은 서버에 POST가 아직 없어 백엔드 요구사항(FR-SO-01~11)에 이름만 붙인 가정
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
@@ -34,13 +35,15 @@ export type SalesOrderRow = {
     totalQuantity: number | null
     totalQuantityUnit: string | null
     status: SalesOrderStatus
-    // 아래는 확인 대기(신다솔 ⑫): 백엔드 main 목록 줄에 없음. 목은 채우고, 없으면 화면은 "—"(행 메뉴는 아래 actionsFor 주석)
-    branchCode?: string // 요청 지점 = 수령 지점 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
-    requesterName?: string // 요청자 이름과 역할: SO-01 '요청자' 열(Figma 353:3505)
-    requesterRole?: Role
+    // 아래 다섯은 Sales #15(808c2c7)에서 생김(신다솔 ⑫ 답, #112)
+    branchCode: string // 요청 지점 = 수령 지점 창고 코드(= 지점 소속 코드). 이름은 소속 목록으로 바꿔 표시
+    totalAmount: number // 총 금액(원): 요청 때 단가 x 수량의 합(거래 시점 단가, FR-SO-02, COM-03)
     // 작성자 사번: 화면에 보이지 않고 SO-04 행 메뉴에서 지점 직원의 취소 권한(본인 작성 건, FR-SO-11)만 판단(상세와 같은 actionsFor)
-    requesterEmployeeNumber?: string
-    totalAmount?: number // 총 금액(원): 요청 때 단가 x 수량의 합(거래 시점 단가, FR-SO-02, COM-03). 서버 정렬 값에는 있음
+    requesterEmployeeNumber: string
+    // 요청자 이름과 역할: SO-01 '요청자' 열(Figma 353:3505). 본사 조회만 주고 지점 조회는 null. 요청 때 토큰의 이름과 역할을
+    // 저장한 값이라 그 칸이 생기기 전 주문(서버 시드)은 둘 다 null, 자동 발주(현장 사용 등록자)는 역할이 null
+    requesterName: string | null
+    requesterRole: Role | null
 }
 
 // 위쪽 숫자 — 들어올 때 한 번, 권한 범위(지점은 자기 지점)의 요청일 최근 90일 기준. 검색 · 필터와 상관없음(D-09 · AC-13).

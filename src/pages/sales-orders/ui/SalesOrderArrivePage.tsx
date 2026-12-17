@@ -247,8 +247,11 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
                     }
                     if (failure !== 'refused') return
                     const refused = error as ApiError
-                    // 서버가 그 본문을 받지 않았다고 확정한 답 — 고정 본문을 풂(400 칸 오류, 409 이미 도착완료나 출고됨이 아님)
-                    if (refused.code === 'VALIDATION_ERROR' || refused.status === 409) recovery.releaseBody(soNumber)
+                    // 서버가 그 본문을 받지 않았다고 확정한 답(400 칸 오류)일 때만 고정 본문을 풂(SO-03과 같은 기준).
+                    // 409 SO_STATUS_CONFLICT는 풀지 않음: 출고됨이 아님 말고도 '이미 도착 처리 중'(앞 요청이 아직 처리 중)과
+                    // '처음 요청과 다른 내용'에 같은 코드로 와서(Sales SalesOrderService.arriveSalesOrder), 풀면 앞 요청이 끝나기 전에
+                    // 다른 값으로 보낼 수 있고 그 뒤로는 처음 값을 몰라 409만 받음(#112). 출고됨이 아님이면 다시 받은 상태로 '끝난' 안내
+                    if (refused.code === 'VALIDATION_ERROR') recovery.releaseBody(soNumber)
                     if (refused.code === 'VALIDATION_ERROR' && fieldErrorShown) return
                     // 그 밖(409 상태 충돌, 받는 창고 비활성, 권한 등)은 서버 문구 토스트. 재조회는 처리 훅이 걸어 둠(12/2) — 다시 받은
                     // 상태가 도착완료면 '끝난' 안내로 바뀜

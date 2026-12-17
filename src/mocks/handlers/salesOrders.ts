@@ -64,8 +64,9 @@ const ordersInScope = (user: MockUser) =>
 // 처리 요청(승인, 거절, 취소) 공통 문구 — 오류 코드는 Sales 상세 명세 대기(가정, handoff 7장 신다솔). 화면은 코드로 나누지 않고
 // 서버 문구 토스트 + 재조회만 함(12/2)이라 이름이 달라도 화면은 그대로
 const accessDenied = () => fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
-const notFound = () => fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
-const statusConflict = () => fail(409, 'SALES_ORDER_STATUS_CONFLICT', '이미 처리된 발주 요청입니다. 바뀐 상태를 확인해 주세요.')
+// 오류 코드는 Sales 서버와 같게(SalesOrderController SO_NOT_FOUND, ApiExceptionHandler SO_STATUS_CONFLICT, #112)
+const notFound = () => fail(404, 'SO_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
+const statusConflict = () => fail(409, 'SO_STATUS_CONFLICT', '이미 처리된 발주 요청입니다. 바뀐 상태를 확인해 주세요.')
 const isHqManager = (role: Role) => (HQ_MANAGERS as readonly Role[]).includes(role)
 const isHq = (role: Role) => (HQ as readonly Role[]).includes(role)
 const isBranch = (role: Role) => (BRANCH as readonly Role[]).includes(role)
@@ -81,9 +82,9 @@ const isDelayed = (order: MockSalesOrder, today: string) =>
 const lineAmountOf = (line: MockSalesOrder['lines'][number]) => line.unitPrice * line.orderedQuantity
 const totalAmountOf = (order: MockSalesOrder) => order.lines.reduce((sum, line) => sum + lineAmountOf(line), 0)
 
-// 목록 줄 — 서버 SalesOrderListItemResponse 모양. 지점, 요청자, 금액은 백엔드 main에 아직 없는 '확인 대기' 칸이지만
-// 목은 계속 채움(화면을 그대로 보며 개발하고, 실제 서버에서 빠지면 "—"인지는 그때 확인 — handoff 7장 신다솔 ⑫)
-function toRow(order: MockSalesOrder): SalesOrderRow {
+// 목록 줄 — 서버 SalesOrderListItemResponse 모양(Sales #15, #112). 요청자 이름과 역할은 서버처럼 본사 조회만.
+// 서버 시드 주문은 이름과 역할이 null이지만(요청 때 저장한 값이 없음) 목은 시드에도 채워 SO-01 열을 보며 개발함
+function toRow(order: MockSalesOrder, headquartersView: boolean): SalesOrderRow {
     const requester = db.users.find((u) => u.employeeNumber === order.requestedBy)
     const units = new Set(order.lines.map((l) => l.unit))
     const single = units.size === 1
@@ -96,10 +97,10 @@ function toRow(order: MockSalesOrder): SalesOrderRow {
         totalQuantityUnit: single ? [...units][0] : null,
         status: order.status,
         branchCode: order.toWarehouseCode,
-        requesterName: requester?.name ?? order.requestedBy, // 목 시드가 깨졌을 때만 사번
-        requesterRole: requester?.role ?? 'BRANCH_STAFF',
-        requesterEmployeeNumber: order.requestedBy, // 상세 requestedBy와 같은 값
         totalAmount: totalAmountOf(order),
+        requesterEmployeeNumber: order.requestedBy, // 상세 requestedBy와 같은 값
+        requesterName: headquartersView ? (requester?.name ?? null) : null,
+        requesterRole: headquartersView ? (requester?.role ?? null) : null,
     }
 }
 
@@ -143,7 +144,7 @@ function toDetail(order: MockSalesOrder): SalesOrderDetail {
 // 총 수량은 같은 단위끼리만 비교(공통 규칙 '총수량 정렬은 같은 단위끼리 비교') — 단위가 다르면 단위 이름 순으로 묶음(목 가정)
 function compare(a: SalesOrderRow, b: SalesOrderRow, field: SalesOrderSortField) {
     if (field === 'totalQuantity') return a.totalQuantityUnit!.localeCompare(b.totalQuantityUnit!) || a.totalQuantity! - b.totalQuantity!
-    if (field === 'totalAmount') return a.totalAmount! - b.totalAmount! // 목 줄은 늘 채움
+    if (field === 'totalAmount') return a.totalAmount - b.totalAmount
     return String(a[field]).localeCompare(String(b[field]))
 }
 
@@ -227,7 +228,7 @@ export const salesOrdersHandlers = [
                     (user.tenancyType === 'HQ' && branchName(o.toWarehouseCode).includes(keyword)))
             )
         })
-        const rows = filtered.map(toRow)
+        const rows = filtered.map((order) => toRow(order, user.tenancyType === 'HQ'))
         const sign = direction === 'desc' ? -1 : 1
         rows.sort((a, b) => {
             if (missing(a, sort) !== missing(b, sort)) return missing(a, sort) ? 1 : -1
@@ -251,7 +252,7 @@ export const salesOrdersHandlers = [
         const { user, error } = guard(request)
         if (!user) return error
         const order = ordersInScope(user).find((o) => o.soNumber === params.soNumber)
-        if (!order) return fail(404, 'SALES_ORDER_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
+        if (!order) return fail(404, 'SO_NOT_FOUND', '발주 요청을 찾을 수 없습니다.')
         return ok(toDetail(order))
     }),
 

@@ -19,9 +19,9 @@ import { OrderActionDialogs } from './OrderActionDialogs'
 type Options = {
     view: RecoveryView // 지금 보이는 목록 조회 — 잠금은 이 목록을 받은 시각으로 판단
     user: AuthUser | null
-    // 줄의 요청 지점. 코드는 처리 권한 판단(actionsFor), 이름은 모달 대상 줄. 목록 줄에 지점이 없을 수 있어(확인 대기, 신다솔 ⑫)
-    // 목록이 정함: SO-04는 서버가 자기 지점 주문만 줘서 늘 자기 지점, SO-01은 줄 값(없으면 둘 다 undefined)
-    branchOf: (row: SalesOrderRow) => { code: string | undefined; label: string | undefined }
+    // 줄의 요청 지점. 코드는 처리 권한 판단(actionsFor), 이름은 모달 대상 줄. 이름을 소속 목록에서 찾는 곳이 목록마다 달라 목록이 정함:
+    // SO-04는 서버가 자기 지점 주문만 줘서 늘 자기 지점, SO-01은 줄 값
+    branchOf: (row: SalesOrderRow) => { code: string; label: string }
 }
 
 export function useOrderRowActions({ view, user, branchOf }: Options): {
