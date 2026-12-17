@@ -298,10 +298,12 @@ export function useCreatePurchaseOrder() {
 // 초안 수정(PO-02 수정 모드): 작성과 같이 다시 보내지 않음. 성공이든 실패든 구매 주문 캐시 전체를 무효화:
 // 성공이면 바뀐 상세, 목록 금액과 예정일을 다시 받고, 실패(409 그사이 확정, 취소, 다른 저장)면 화면이 PO-03으로 가서 지금 상태를 보여 줌(명세 PO-02 오류 처리).
 // 성공 때만 다시 받기를 기다림(3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음).
-// 성공 응답(저장 뒤 상세)은 받자마자 그 주문의 진행 중 상세 조회를 끊고 상세 캐시에 넣음: 다시 받기가 3초를 넘어 PO-03으로 먼저 가도
-// 수정 전 상세로 [확정]을 열어 두지 않게(PR #119 리뷰. 처리 훅은 refreshFrom 잠금이 이 틈을 덮지만 수정에는 그 잠금이 없음).
-// 끊는 이유: 저장 전에 시작한 조회가 뒤에 끝나면 저장 전 상세로 덮어써서. 서버가 확정한 값이라 낙관적 업데이트가 아님. 로그인이
-// 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 서버에서 다시 받는 것은 그대로
+// 성공 응답(저장 뒤 상세)은 받자마자 상세 캐시에 넣음: 다시 받기가 3초를 넘어 PO-03으로 먼저 가도 수정 전 상세로 [확정]을 열어 두지
+// 않게(PR #119 리뷰. 처리 훅은 refreshFrom 잠금이 이 틈을 덮지만 수정에는 그 잠금이 없음). 서버가 확정한 값이라 낙관적 업데이트가 아님.
+// 넣는 것은 캐시의 상세가 보내기 전에 받은 것일 때만이고, 받은 시각도 보낸 시각으로 찍음(PR #119 리뷰 2차): 응답이 늦는 사이 화면을
+// 나가 확정, 취소를 마쳤으면 캐시에 그 뒤 상세가 있어 그대로 두고, 아직 다시 받는 중이라 넣더라도 받은 시각이 refreshFrom보다 일러
+// 처리 잠금이 풀리지 않음(늦은 임시저장 응답을 처리 뒤 상세로 보지 않게). 넣기 전에 그 주문의 진행 중 상세 조회를 끊음(저장 전에 시작한
+// 조회가 뒤에 끝나 저장 전 상세로 덮지 않게). 로그인이 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 다시 받는 것은 그대로
 // networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useUpdatePurchaseOrder() {
     const queryClient = useQueryClient()
@@ -309,11 +311,13 @@ export function useUpdatePurchaseOrder() {
     return useMutation({
         mutationFn: async (variables: { poNumber: string; body: UpdatePurchaseOrderBody }) => {
             const session = tokenStore.getGeneration()
+            const sentAt = Date.now()
             const detail = await purchaseOrdersApi.update(variables)
-            if (session === tokenStore.getGeneration()) {
-                const key = purchaseOrderKeys.detail(variables.poNumber)
+            const key = purchaseOrderKeys.detail(variables.poNumber)
+            const receivedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
+            if (session === tokenStore.getGeneration() && receivedAt < sentAt) {
                 await queryClient.cancelQueries({ queryKey: key, exact: true })
-                queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail)
+                queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail, { updatedAt: sentAt })
             }
             return detail
         },
