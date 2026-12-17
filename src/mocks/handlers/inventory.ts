@@ -8,6 +8,7 @@ import {
     STOCK_STATUSES,
     type AdjustReason,
     type AdjustType,
+    type InventoryDashboard,
     type SingleStock,
     type StockAdjustmentResult,
     type StockItemDetail,
@@ -16,6 +17,7 @@ import {
     type StockSummary,
 } from '@/shared/api'
 import { env } from '@/shared/config'
+import { HQ, type Role } from '@/shared/lib'
 import { currentUser, db, seoulOffsetDateTime, type MockStock, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
@@ -91,19 +93,34 @@ function guard(request: Request) {
     return { user }
 }
 
+// 위쪽 숫자(ST-API-02) — 조회 범위 전체 기준(검색, 필터 무관, FR-ST-03). 대시보드 재고 지표(KP-API-01)도 같은 계산
+function summaryOf(user: MockUser): StockSummary {
+    const rows = rowsInScope(user)
+    return {
+        totalSkuCount: new Set(rows.map((r) => r.sku)).size,
+        shortageCount: rows.filter((r) => r.status === 'SHORTAGE').length,
+        outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
+        // 최근 7일 완료 조정 건수 — 실사 일치(변동 0)도 셈, 시드(초기 재고)는 조정 기록이 아니라 빠짐(FR-ST-03)
+        recentAdjustmentCount: db.adjustments.filter((a) => inScope(user, a.warehouseCode) && Date.now() - a.createdAtMs < WEEK_MS).length,
+    }
+}
+
 export const inventoryHandlers = [
     // ST-API-02 위쪽 숫자 — 조회 범위 전체 기준(검색 · 필터 무관, FR-ST-03). /api/stocks보다 앞에 둬도 뒤에 둬도 겹치지 않음(경로 끝이 다름)
     http.get(`${STOCKS}/summary`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
-        const rows = rowsInScope(user)
-        return ok({
-            totalSkuCount: new Set(rows.map((r) => r.sku)).size,
-            shortageCount: rows.filter((r) => r.status === 'SHORTAGE').length,
-            outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
-            // 최근 7일 완료 조정 건수 — 실사 일치(변동 0)도 셈, 시드(초기 재고)는 조정 기록이 아니라 빠짐(FR-ST-03)
-            recentAdjustmentCount: db.adjustments.filter((a) => inScope(user, a.warehouseCode) && Date.now() - a.createdAtMs < WEEK_MS).length,
-        } satisfies StockSummary)
+        return ok(summaryOf(user))
+    }),
+
+    // KP-API-01 대시보드 재고 지표(FR-KP-01) — 본사 역할만(서버 SecurityConfig). 숫자는 위쪽 숫자와 같은 계산(서버 DEC-112)이라
+    // DA-01에서 눌러 간 IV-01의 숫자와 같음. 서버의 daily, asOf는 웹이 쓰지 않아 주지 않음
+    http.get(`${env.apiBaseUrl}/api/inventory/dashboard`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!(HQ as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+        const { shortageCount, outOfStockCount, recentAdjustmentCount } = summaryOf(user)
+        return ok({ shortageCount, outOfStockCount, recentAdjustmentCount } satisfies InventoryDashboard)
     }),
 
     // ST-API-03 부품별 재고 상세 — 조회 범위 안의 창고별 재고 + 최근 이동 5건(FR-ST-04).

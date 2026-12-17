@@ -6,6 +6,7 @@ import {
     SALES_ORDER_REJECT_REASONS,
     SALES_ORDER_STATUSES,
     type CreateSalesOrderResult,
+    type SalesDashboard,
     type SalesOrderActionResult,
     type SalesOrderDetail,
     type SalesOrderDifferenceReason,
@@ -14,11 +15,13 @@ import {
     type SalesOrderSortField,
     type SalesOrderStatus,
     type SalesOrderSummary,
+    type SalesOrderWaiting,
     type StockInsufficientDetails,
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, seoulDateTime, seoulNow, seoulOffsetDateTime, type MockSalesOrder, type MockUser } from '../db'
+import { delayDaysOf, itemSummaryOf } from '../dashboard'
 import { fail, ok, unauthorized } from '../respond'
 
 const SALES_ORDERS = `${env.apiBaseUrl}/api/sales-orders`
@@ -28,6 +31,7 @@ const MAX_DESIRED_DAYS = 60 // FR-SO-02 도착 희망일은 오늘부터 60일 �
 const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기(설계 8장 Pagination)
 const DEFAULT_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED'] // 기본은 거절 · 취소 제외
 const OPEN_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED'] // 지연을 세는 상태(진행 중)
+const DASHBOARD_LATEST = 7 // 대시보드 할 일 줄 수(FR-SO-14 '상태별 최신 7건')
 
 // yyyy-MM-dd에 날짜를 더함. UTC 자정으로 계산해 서머타임 · 시간대와 상관없이 날짜만 옮김
 function addDays(date: string, days: number) {
@@ -155,6 +159,35 @@ const missing = (row: SalesOrderRow, field: SalesOrderSortField) =>
 const HQ_SORTS: readonly SalesOrderSortField[] = ['requestedDate', 'totalQuantity', 'totalAmount']
 const BRANCH_SORTS: readonly SalesOrderSortField[] = ['requestedDate', 'requestedDeliveryDate']
 
+// 큰 값이 먼저, 빈 값(null)은 맨 뒤 — 서버 정렬 'DESC NULLS LAST'
+function descNullsLast(a: string | null, b: string | null) {
+    if (a === b) return 0
+    if (a === null) return 1
+    if (b === null) return -1
+    return b.localeCompare(a)
+}
+
+// 대시보드 할 일(승인 대기, 출고 대기) 최신 7건. 기준일은 요청됨이면 요청일, 승인됨이면 승인일(시드는 승인일, 시각이 없어 null).
+// 기준일 최신, 처리 시각 최신(시각 없는 시드는 뒤), 주문번호 오름차순(FR-SO-14, 서버 findLatestDashboardOrders)
+function latestWaiting(status: 'REQUESTED' | 'APPROVED'): SalesOrderWaiting[] {
+    return db.salesOrders
+        .filter((o) => o.status === status)
+        .map((order) => ({
+            order,
+            date: status === 'APPROVED' ? order.approvedDate : order.requestedDate,
+            at: status === 'APPROVED' ? order.approvedAt : order.requestedAt,
+        }))
+        .sort((a, b) => descNullsLast(a.date, b.date) || descNullsLast(a.at, b.at) || a.order.soNumber.localeCompare(b.order.soNumber))
+        .slice(0, DASHBOARD_LATEST)
+        .map(({ order, date }) => ({
+            soNumber: order.soNumber,
+            orderType: 'SO',
+            toWarehouseCode: order.toWarehouseCode,
+            referenceDate: date,
+            itemSummary: itemSummaryOf(order.lines),
+        }))
+}
+
 export const salesOrdersHandlers = [
     // SO-API-03 위쪽 숫자 — 권한 범위의 요청일 최근 90일(오늘 포함 — 목 가정), 검색 · 필터 무관(D-09 · AC-13).
     // /api/sales-orders(목록)와 경로 끝이 달라 순서와 상관없음
@@ -172,6 +205,38 @@ export const salesOrdersHandlers = [
             shippedCount: count('SHIPPED'),
             delayedCount: orders.filter((o) => isDelayed(o, today)).length,
         } satisfies SalesOrderSummary)
+    }),
+
+    // 판매 대시보드(FR-SO-14) — 본사 역할만(서버 SecurityConfiguration). 기간 제한 없음(위쪽 숫자의 90일과 다름).
+    // 서버 SalesOrderRepository findDashboardCounts, findLatestDashboardOrders, findDelayedDashboardOrders와 같은 계산
+    http.get(`${env.apiBaseUrl}/api/sales/dashboard`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!isHq(user.role)) return accessDenied()
+        const today = seoulNow().slice(0, 10)
+        const count = (status: SalesOrderStatus) => db.salesOrders.filter((o) => o.status === status).length
+        // 지연: 출고됨이고 희망일이 오늘보다 앞(희망일 없는 시드는 빠짐). 희망일 오래된 순, 같으면 주문번호 오름차순
+        const delayed = db.salesOrders
+            .flatMap((order) =>
+                order.status === 'SHIPPED' && order.requestedDeliveryDate !== null && order.requestedDeliveryDate < today
+                    ? [{ order, desired: order.requestedDeliveryDate }]
+                    : [],
+            )
+            .sort((a, b) => a.desired.localeCompare(b.desired) || a.order.soNumber.localeCompare(b.order.soNumber))
+        return ok({
+            requestedCount: count('REQUESTED'),
+            approvedCount: count('APPROVED'),
+            requestedOrders: latestWaiting('REQUESTED'),
+            approvedOrders: latestWaiting('APPROVED'),
+            delayedOrders: delayed.map(({ order, desired }) => ({
+                soNumber: order.soNumber,
+                orderType: 'SO',
+                toWarehouseCode: order.toWarehouseCode,
+                requestedDeliveryDate: desired,
+                itemSummary: itemSummaryOf(order.lines),
+                delayDays: delayDaysOf(desired, today),
+            })),
+        } satisfies SalesDashboard)
     }),
 
     // SO-API-02 발주 목록 — 검색, 상태(여러 개), 지점(본사만), 기간, 지연 필터, 서버 정렬, 페이지.

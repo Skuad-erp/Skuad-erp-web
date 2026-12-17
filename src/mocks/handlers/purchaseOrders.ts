@@ -5,6 +5,7 @@ import {
     PURCHASE_ORDER_SORT_FIELDS,
     PURCHASE_ORDER_STATUSES,
     type CreatePurchaseOrderResult,
+    type ProcurementDashboard,
     type PurchaseOrderActionResult,
     type PurchaseOrderDetail,
     type PurchaseOrderRow,
@@ -15,6 +16,7 @@ import {
 import { env } from '@/shared/config'
 import { addDays, HQ, HQ_MANAGERS, isValidDate, oneYearLater, seoulToday, type Role } from '@/shared/lib'
 import { currentUser, db, seoulDateTime, seoulOffsetDateTime, type MockPurchaseOrder, type MockPurchaseOrderLine } from '../db'
+import { delayDaysOf, itemSummaryOf } from '../dashboard'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
@@ -216,6 +218,35 @@ export const purchaseOrdersHandlers = [
             confirmedCount: count('CONFIRMED'),
             delayedCount: orders.filter((o) => isDelayed(o, today)).length,
         } satisfies PurchaseOrderSummary)
+    }),
+
+    // 구매 대시보드(FR-PO-12) — 본사 역할만(guard). 확정만 세고 기간 제한이 없음(위쪽 숫자의 90일과 다름).
+    // 서버 PurchaseOrderRepository findDashboardCounts, findDelayedDashboardOrders와 같은 계산
+    http.get(`${env.apiBaseUrl}/api/procurement/dashboard`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        const today = seoulToday()
+        const dueThrough = addDays(today, 7)
+        const confirmed = db.purchaseOrders.filter((o) => o.status === 'CONFIRMED')
+        // 예정일이 오늘보다 앞인 확정 주문(isDelayed와 같은 기준). 예정일을 값으로 꺼내 둬 정렬, 응답에서 null을 다시 따지지 않음
+        const delayed = confirmed
+            .flatMap((order) => (order.expectedArrivalDate !== null && order.expectedArrivalDate < today ? [{ order, expected: order.expectedArrivalDate }] : []))
+            .sort((a, b) => a.expected.localeCompare(b.expected) || a.order.poNumber.localeCompare(b.order.poNumber))
+        return ok({
+            confirmedCount: confirmed.length,
+            dueWithin7DaysCount: confirmed.filter(
+                (o) => o.expectedArrivalDate !== null && o.expectedArrivalDate >= today && o.expectedArrivalDate <= dueThrough,
+            ).length,
+            delayedCount: delayed.length,
+            delayedOrders: delayed.map(({ order, expected }) => ({
+                poNumber: order.poNumber,
+                orderType: 'PO',
+                targetWarehouseCode: order.targetWarehouseCode,
+                expectedArrivalDate: expected,
+                itemSummary: itemSummaryOf(order.lines),
+                delayDays: delayDaysOf(expected, today),
+            })),
+        } satisfies ProcurementDashboard)
     }),
 
     // 목록: 검색, 상태(여러 개), 공급사, 등록일 기간, 지연 필터, 서버 정렬, 페이지.
