@@ -10,7 +10,7 @@ import { Link, useNavigate } from 'react-router'
 import { Controller, useFieldArray, useForm, useWatch, type ControllerRenderProps } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown, IconPlus } from '@tabler/icons-react'
-import type { RecoveryView } from '@/features/order-recovery'
+import { failureOf, type RecoveryView } from '@/features/order-recovery'
 import {
     ApiError,
     useActiveVendorOptions,
@@ -198,8 +198,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
             returnToDetail()
             return
         }
-        // 응답 없음, 503: 서버가 저장했는지 모름
-        if (error.status === 0 || error.status === 503) {
+        // 응답 없음, 503: 서버가 저장했는지 모름. 세션 확인 503과 의존 서비스 503(부품, 창고를 확인 못 함)은 저장 전에 막힌 답이라
+        // 아래 서버 문구 토스트로(failureOf, #118)
+        if (failureOf(error) === 'unknown') {
             showToast(
                 order
                     ? // 수정은 다시 보내도 됨: 이미 저장됐으면 version이 올라 서버가 409로 막고, 그때 상세로 가서 저장된 내용을 봄

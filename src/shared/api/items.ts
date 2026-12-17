@@ -3,7 +3,7 @@
 // 칸 이름, 파라미터, 오류 코드는 Item main 0399572 코드로 확인(ItemController, ItemSearchRequest, ItemCreateRequest, ItemUpdateRequest)
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
-import { ApiError, http, type PageData } from './http'
+import { ApiError, http, isOutcomeUnknown, type PageData } from './http'
 import { stockKeys } from './inventory'
 import { waitForRefresh } from './refreshWait'
 
@@ -105,9 +105,6 @@ export const itemsApi = {
     setActive: ({ sku, active }: ItemActiveChange) =>
         http.patch<ItemDetail>(`${itemPath(sku)}/activation`, { active }).then((res) => res.data),
 }
-
-// 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
-const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
 // 부품 선택 검색 — 활성 부품만, 부품명 오름차순(서버 기본 정렬) 첫 10건. 빈 검색어는 조건 없이(앞 10건).
 // 디바운스는 부르는 쪽에서(입력 글자마다 부르지 않게). 검색어를 바꾸는 동안 이전 결과를 보여 줌(목록이 비었다 차지 않게).

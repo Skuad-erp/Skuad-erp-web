@@ -1,7 +1,7 @@
 // 공급사(Procurement). 활성 선택지(VD-06)는 PO-01 공급사 필터와 PO-02 공급사 칸이, 관리(목록, 상세, 등록, 수정, 활성 변경,
 // VD-01~05)는 PO-04, PO-05가 씀. 칸 이름과 꼴은 서버 코드(Procurement main cc5e74a, 설계 docs/designs/po-vendors.md 1장)
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { ApiError, http, type PageData } from './http'
+import { ApiError, http, isOutcomeUnknown, type PageData } from './http'
 import { purchaseOrderKeys } from './purchaseOrders'
 
 // 서버 VendorOptionResponse
@@ -82,9 +82,6 @@ export const vendorsApi = {
     setActive: ({ vendorCode, active }: VendorActivation) =>
         http.patch<VendorActivation>(`${vendorPath(vendorCode)}/activation`, { active }).then((res) => res.data),
 }
-
-// 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
-const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
 // 기본값(staleTime 30초) 그대로: 창고 선택지(useWarehouseOptions)와 같은 이유로 다르게 둘 근거가 없음
 export function useActiveVendorOptions() {

@@ -4,7 +4,7 @@
 // 12/16 Inventory main(30c53bf) 코드로 확인(WarehouseService)
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
-import { ApiError, http, type PageData } from './http'
+import { ApiError, http, isOutcomeUnknown, type PageData } from './http'
 import { stockKeys } from './inventory'
 import { waitForRefresh } from './refreshWait'
 import { tenancyKeys } from './tenancies'
@@ -126,9 +126,6 @@ export const warehousesApi = {
     setActive: ({ code, active }: WarehouseActiveChange) =>
         http.patch<WarehouseDetail>(`${warehousePath(code)}/activation`, { active }).then((res) => res.data),
 }
-
-// 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
-const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
 // 창고 이름이 바뀔 일이 드물어 30초보다 길게 둬도 되지만, 기본값(staleTime 30초)과 다르게 둘 근거가 없어 그대로.
 // throwOnError: 코드를 이름으로만 바꾸는 곳(DA-01)은 false를 넘겨 403이어도 화면 전체를 CM-01로 바꾸지 않고 코드를 보임

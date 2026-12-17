@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router'
 import { useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
+import { failureOf } from '@/features/order-recovery'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
 import { Button, ConfirmModal, useToast } from '@/shared/ui'
@@ -99,10 +100,11 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     showValidationError(error, formIndexes)
                     return
                 }
-                // 응답 없음 · 503 — 서버가 받았는지 모름. 다시 보내지 않고 목록에서 확인하라고 안내(②). 등록은 같은 요청의
+                // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보내지 않고 목록에서 확인하라고 안내(②). 세션 확인 503과 의존 서비스
+                // 503(부품, 창고를 확인 못 함)은 저장 전에 막힌 답이라 아래 서버 문구 토스트로(failureOf, #118). 등록은 같은 요청의
                 // 중복 반영을 막는 장치가 명세에 없어 다시 보내면 주문이 두 건 생길 수 있음. 서버 문구(연결 오류 문구)는
                 // '다시 시도해 주세요'라 이 경우와 맞지 않아 화면 문구로 바꿈. 입력값은 남김
-                if (error.status === 0 || error.status === 503) {
+                if (failureOf(error) === 'unknown') {
                     showToast({
                         message: '제출 결과를 확인하지 못했습니다. 다시 제출하기 전에 발주 목록에서 접수됐는지 확인해 주세요.',
                         action: { label: '발주 목록', onClick: () => navigate('/sales-orders') },

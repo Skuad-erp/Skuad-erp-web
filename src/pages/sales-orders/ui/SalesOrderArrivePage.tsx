@@ -238,7 +238,7 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
                         recovery.start(soNumber, 'arrive', 'applied')
                         return
                     }
-                    const failure = failureOf(error)
+                    const failure = failureOf(error, { changesStock: true })
                     // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보낼 때 같은 수량과 도착일로만(명세 SO-06, SO-06 설계 결정 ⑤)
                     if (failure === 'unknown') {
                         recovery.fixBody(soNumber, { action: 'arrive', body })

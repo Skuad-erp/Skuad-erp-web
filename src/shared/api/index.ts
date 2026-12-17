@@ -1,4 +1,4 @@
-export { ApiError } from './http'
+export { ApiError, isOutcomeUnknown } from './http'
 export type { PageData } from './http'
 export { bootstrap, useChangePassword, useIsChangingPassword, useIsLoggingOut, useLogin, useLogout } from './auth'
 export type { AuthResult, ChangePasswordBody, LoginBody } from './auth'

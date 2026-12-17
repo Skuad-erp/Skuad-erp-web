@@ -2,7 +2,7 @@
 // 사용자 관리 화면(US-01~04)이 씀. 칸 이름, 파라미터, 오류 코드는 User/Auth 상세 명세 12/14본. 설계 docs/designs/us-users.md
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Role, SortDirection } from '@/shared/lib'
-import { ApiError, http, type PageData } from './http'
+import { ApiError, http, isOutcomeUnknown, type PageData } from './http'
 import { waitForRefresh } from './refreshWait'
 import { tenancyKeys } from './tenancies'
 
@@ -118,10 +118,9 @@ export const usersApi = {
         http.post<PasswordResetResult>(`${userPath(employeeNumber)}/password-reset`).then((res) => res.data),
 }
 
-// 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름. 단 503 USER_TENANCY_SERVICE_UNAVAILABLE은 명세상 '반영 안 됨'이 확실해 뺌
+// 결과 모름(http.ts isOutcomeUnknown)에서 503 USER_TENANCY_SERVICE_UNAVAILABLE은 뺌: 명세상 '반영 안 됨'이 확실함
 // (소속 확인을 못 해 등록, 수정을 하지 않았다는 서버의 답)
-const isOutcomeUnknown = (error: unknown) =>
-    error instanceof ApiError && (error.status === 0 || (error.status === 503 && error.code !== 'USER_TENANCY_SERVICE_UNAVAILABLE'))
+const USER_NOT_APPLIED = ['USER_TENANCY_SERVICE_UNAVAILABLE']
 
 // 본인 정보: ACTIVE만 부를 수 있음(PENDING은 403). PENDING은 가드가 /password/change로 보내 여기까지 오지 않음
 export function useMe() {
@@ -173,7 +172,7 @@ function useUserSave<V, R>(request: (variables: V) => Promise<R>) {
         gcTime: 0,
         onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
-            if (isOutcomeUnknown(error) || (error instanceof ApiError && error.status === 404)) void refresh()
+            if (isOutcomeUnknown(error, USER_NOT_APPLIED) || (error instanceof ApiError && error.status === 404)) void refresh()
             if (error instanceof ApiError && error.code === 'USER_TENANCY_INVALID') void queryClient.invalidateQueries({ queryKey: tenancyKeys.all })
         },
     })

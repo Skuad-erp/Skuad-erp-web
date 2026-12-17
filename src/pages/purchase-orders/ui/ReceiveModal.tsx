@@ -83,7 +83,7 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
                     recovery.start(poNumber, 'receive', 'applied')
                     return
                 }
-                const failure = failureOf(error)
+                const failure = failureOf(error, { changesStock: true })
                 if (failure === 'unknown') {
                     recovery.fixBody(poNumber, { action: 'receive', body })
                     recovery.start(poNumber, 'receive')

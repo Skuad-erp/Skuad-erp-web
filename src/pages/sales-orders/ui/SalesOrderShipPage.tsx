@@ -175,7 +175,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
                         recovery.start(soNumber, 'ship', 'applied')
                         return
                     }
-                    const failure = failureOf(error)
+                    const failure = failureOf(error, { changesStock: true })
                     // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보낼 때 같은 출고일로만(명세 SO-03, SO-03 설계 결정 ②)
                     if (failure === 'unknown') {
                         recovery.fixBody(soNumber, { action: 'ship', body })
