@@ -36,15 +36,15 @@ export function DashboardPage() {
                 </Button>
             </div>
 
-            {/* 위 줄 재고. 누르는 상자 셋은 옮겨 간 목록에서 같은 숫자(화면 명세 DA-01): 총 SKU는 IM-01 활성, 부족과 무재고는
-                IV-01 상태 필터. 강조색은 IV-01 상자와 같게(1건 이상이면 주황, 빨강) */}
+            {/* 위 줄 재고. 누르는 상자 셋은 옮겨 간 목록에서 같은 숫자(화면 명세 DA-01): 총 SKU는 IM-01 활성(IM-01 기본 조건이라
+                주소에 상태를 넣지 않음, #116 결정 B1), 부족과 무재고는 IV-01 상태 필터. 강조색은 IV-01 상자와 같게(1건 이상이면 주황, 빨강) */}
             <div role="group" aria-label="재고 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
                     label="총 SKU"
                     value={items.data?.count}
                     isError={items.isError}
                     onRetry={() => void items.refetch()}
-                    onClick={() => navigate('/items?status=ACTIVE')}
+                    onClick={() => navigate('/items')}
                 />
                 <KpiTile
                     label="부족"

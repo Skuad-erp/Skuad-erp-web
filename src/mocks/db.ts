@@ -6,6 +6,7 @@ import type {
     MovementSourceType,
     MovementType,
     SalesOrderDifferenceReason,
+    ItemUnit,
     SalesOrderRejectReason,
     Tenancy,
 } from '@/shared/api'
@@ -63,7 +64,20 @@ function tenancyCodeOf(tenancyType: string, tenancyName: string) {
 }
 
 // ── 부품 · 창고 · 재고(IV-01) — Inventory 상세 명세가 없어 화면이 쓰는 값만 시드에서 옮김 ──
-export type MockItem = { sku: string; name: string; category: string; unit: string; unitPrice: number; safetyStock: number; active: boolean }
+// 부품(Item main 엔티티 Item). 설명, version, 등록과 수정 시각은 IM-01, IM-02(#116)가 씀
+export type MockItem = {
+    sku: string
+    name: string
+    category: string
+    unit: ItemUnit
+    unitPrice: number
+    safetyStock: number // 기본 안전재고(응답 칸 이름은 defaultSafetyStock)
+    description: string | null // 시드에 없어 null
+    active: boolean
+    version: number // 동시 수정 검사용(FR-IT-05) — 시드는 0, 부품 수정과 활성 변경이 올림
+    createdAt: string // 'yyyy-MM-ddTHH:mm:ss+09:00'(Item 서버 OffsetDateTime, 서울)
+    updatedAt: string
+}
 export type MockWarehouse = {
     warehouseCode: string
     name: string
@@ -84,14 +98,21 @@ export type MockStock = {
     version: number // 동시 수정 검사용(NFR-04) — 시드는 0, 재고를 바꾸는 처리(IV-02 조정 등)가 올림
 }
 
+// 시드 적재 시각 — 목 전용 가정(팀 시드에 적재 시각이 없음). 서버는 실제 적재 때 시각을 씀. 부품 등록, 수정 시각과 초기 재고 이동이 씀
+const SEED_LOADED_AT = '2026-11-20T09:00:00+09:00'
+
 const items: MockItem[] = seed.items.map((row) => ({
     sku: row.sku,
     name: row.name,
     category: row.category,
-    unit: row.unit,
+    unit: row.unit as ItemUnit, // 시드는 EA, SET, L, BOX만
     unitPrice: Number(row.unit_price), // 원 단위 정수 — 새 발주 줄에 그때 단가로 복사(FR-SO-02)
     safetyStock: Number(row.safety_stock),
+    description: null,
     active: row.active === 'true',
+    version: 0,
+    createdAt: SEED_LOADED_AT,
+    updatedAt: SEED_LOADED_AT,
 }))
 
 const warehouses: MockWarehouse[] = seed.warehouses.map((row) => ({
@@ -147,9 +168,6 @@ export type MockMovement = {
     actorName: string
     movedAt: string // 'yyyy-MM-ddTHH:mm:ss+09:00'(seoulOffsetDateTime, Inventory 서버와 같은 꼴)
 }
-
-// 시드 적재 시각 — 목 전용 가정(팀 시드에 적재 시각이 없음). 서버는 실제 적재 때 시각을 씀
-const SEED_LOADED_AT = '2026-11-20T09:00:00+09:00'
 
 // 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건. 사유, 출처, 실행자는 Inventory main 시드 적재(InventorySeedRunner)와 같은 값
 const movements: MockMovement[] = stocks

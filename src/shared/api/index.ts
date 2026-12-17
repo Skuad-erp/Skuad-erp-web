@@ -60,8 +60,30 @@ export type {
 } from './warehouses'
 export { useActiveVendorOptions, useCreateVendor, useSetVendorActive, useUpdateVendor, useVendor, useVendors, vendorKeys } from './vendors'
 export type { CreatedVendor, VendorActivation, VendorBody, VendorDetail, VendorListParams, VendorOption, VendorRow } from './vendors'
-export { itemKeys, useItemSearch } from './items'
-export type { ItemListParams, ItemRow } from './items'
+export {
+    ITEM_SORT_FIELDS,
+    ITEM_UNITS,
+    itemKeys,
+    useCreateItem,
+    useItem,
+    useItemCategories,
+    useItemCount,
+    useItems,
+    useItemSearch,
+    useSetItemActive,
+    useUpdateItem,
+} from './items'
+export type {
+    CreateItemBody,
+    ItemActiveChange,
+    ItemDetail,
+    ItemListParams,
+    ItemRow,
+    ItemSortField,
+    ItemStatusFilter,
+    ItemUnit,
+    UpdateItemBody,
+} from './items'
 export {
     ADJUST_MAX_QUANTITY,
     ADJUST_MEMO_MAX,
