@@ -70,11 +70,25 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         return () => window.clearTimeout(timer)
     }, [query, keyword])
 
-    // 키보드로 가리킨 줄이 상자 밖이면 보이게 스크롤. search.data: 결과를 기다리는 동안 ↓로 내려간 뒤 새 결과가 오면 번호는
-    // 같아도 줄 위치가 바뀜(긴 이름 줄은 줄바꿈으로 더 높음) — 새 결과를 그린 뒤 다시 맞춤(PR #109 리뷰 4차). effect 안에서 쓰지는
-    // 않는 신호용 값. rows는 데이터가 없으면 렌더마다 새 배열([])이라 쓰지 않음
+    // 키보드, 마우스로 가리킨 줄이 상자 밖이면 보이게 스크롤. 목록이 화면 아래로 넘쳤으면 화면도 따라감 — 키보드만 쓰는 사람이
+    // ↓로 내려간 줄을 볼 수 있게(창 높이 500에서 10번째 줄은 화면이 따라가야 보임)
     useEffect(() => {
         if (open && activeIndex >= 0) document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' })
+    }, [open, activeIndex, listId])
+
+    // 새 결과가 오면 목록 안에서만 다시 맞춤. 결과를 기다리는 동안 ↓로 내려간 뒤 새 결과가 오면 번호는 같아도 줄 위치가 바뀜
+    // (긴 이름 줄은 줄바꿈으로 더 높음, PR #109 리뷰 4차). scrollIntoView는 화면과 모달 본문까지 움직여, 결과를 기다리며 화면을
+    // 올린 사람을 되돌렸음(리뷰 5차) — 결과 도착은 사용자가 한 동작이 아니라 목록의 scrollTop만 바꿈. search.data는 effect 안에서
+    // 쓰지 않는 신호용 값(rows는 데이터가 없으면 렌더마다 새 배열이라 안 씀). 키로 옮길 때도 돌지만 위 effect가 이미 맞춰 할 일이 없음
+    useEffect(() => {
+        const list = document.getElementById(listId)
+        const row = document.getElementById(`${listId}-${activeIndex}`)
+        if (!open || !list || !row) return
+        // 화면 좌표끼리 비교 — 목록 위에 '검색 결과 N건' 줄이 있어 offsetTop은 기준 요소에 따라 달라짐
+        const box = list.getBoundingClientRect()
+        const line = row.getBoundingClientRect()
+        if (line.top < box.top) list.scrollTop -= box.top - line.top
+        else if (line.bottom > box.bottom) list.scrollTop += line.bottom - box.bottom
     }, [open, activeIndex, listId, search.data])
 
     // 닫기 — 고르지 않고 닫으면 친 글자를 버려 원래 고른 부품이 다시 보임. 다음에 열 때 빈 검색어(앞 10건)부터
