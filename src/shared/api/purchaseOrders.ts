@@ -300,10 +300,14 @@ export function useCreatePurchaseOrder() {
 // 성공 때만 다시 받기를 기다림(3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음).
 // 성공 응답(저장 뒤 상세)은 받자마자 상세 캐시에 넣음: 다시 받기가 3초를 넘어 PO-03으로 먼저 가도 수정 전 상세로 [확정]을 열어 두지
 // 않게(PR #119 리뷰. 처리 훅은 refreshFrom 잠금이 이 틈을 덮지만 수정에는 그 잠금이 없음). 서버가 확정한 값이라 낙관적 업데이트가 아님.
-// 넣는 것은 캐시의 상세가 보내기 전에 받은 것일 때만이고, 받은 시각도 보낸 시각으로 찍음(PR #119 리뷰 2차): 응답이 늦는 사이 화면을
-// 나가 확정, 취소를 마쳤으면 캐시에 그 뒤 상세가 있어 그대로 두고, 아직 다시 받는 중이라 넣더라도 받은 시각이 refreshFrom보다 일러
-// 처리 잠금이 풀리지 않음(늦은 임시저장 응답을 처리 뒤 상세로 보지 않게). 넣기 전에 그 주문의 진행 중 상세 조회를 끊음(저장 전에 시작한
-// 조회가 뒤에 끝나 저장 전 상세로 덮지 않게). 로그인이 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 다시 받는 것은 그대로
+// 넣는 것은 캐시에 상세가 없거나 캐시 상세의 version이 응답보다 작을 때만(PR #119 리뷰 3차): 서버는 수정, 확정, 취소, 입고마다 version을
+// 올려서 같은 주문에서는 version이 클수록 최신. 받은 시각으로는 서버가 언제 읽었는지 몰라, 보낸 뒤에 끝난 저장 전 조회를 새 상세로 봄.
+// 응답이 늦는 사이 화면을 나가 확정, 취소를 마쳤으면 캐시의 처리 뒤 상세가 version이 커서 그대로 둠.
+// 받은 시각은 보낸 시각으로 찍음(리뷰 2차): 확정 뒤 다시 받기가 아직 안 끝나 넣더라도 refreshFrom보다 일러 처리 잠금이 풀리지 않게.
+// 진행 중인 상세 조회를 끊지 않음(리뷰 3차): 끊기(되돌리기)는 같은 키로 받는 결과 확인(CM-08) 조회까지 옛 상세로 끝내 확인을 실패시킴.
+// 저장 전 조회가 응답을 덮을 틈은 없음: 바로 뒤 onSuccess의 무효화가 같은 순간에 화면 조회를 끊고 새로 보냄(cancelRefetch, 조용한
+// 끊기라 결과 확인은 새 조회를 이어받음). 화면이 없는 조회는 화면이 내려갈 때 이미 끊김(signal).
+// 로그인이 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 다시 받는 것은 그대로
 // networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useUpdatePurchaseOrder() {
     const queryClient = useQueryClient()
@@ -314,11 +318,9 @@ export function useUpdatePurchaseOrder() {
             const sentAt = Date.now()
             const detail = await purchaseOrdersApi.update(variables)
             const key = purchaseOrderKeys.detail(variables.poNumber)
-            const receivedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0
-            if (session === tokenStore.getGeneration() && receivedAt < sentAt) {
-                await queryClient.cancelQueries({ queryKey: key, exact: true })
+            const cached = queryClient.getQueryData<PurchaseOrderDetail | null>(key)
+            if (session === tokenStore.getGeneration() && !(cached && cached.version >= detail.version))
                 queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail, { updatedAt: sentAt })
-            }
             return detail
         },
         networkMode: 'always',
