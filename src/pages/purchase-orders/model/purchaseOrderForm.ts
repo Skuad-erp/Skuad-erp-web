@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import type { PickedItem } from '@/features/item-picker'
 import type { CreatePurchaseOrderBody, PurchaseOrderDetail, UpdatePurchaseOrderBody, WarehouseOption } from '@/shared/api'
-import { oneYearLater, seoulToday, type PricedLine } from '@/shared/lib'
+import { INT_MAX, oneYearLater, seoulToday, type PricedLine } from '@/shared/lib'
 
 export const MAX_LINES = 100 // 한 주문 최대 100줄(화면 명세 PO-02, 서버도 100줄 넘으면 400)
 export const NOTE_MAX = 500 // 메모 최대 500자(화면 명세 PO-02)
@@ -66,10 +66,12 @@ export const toPricedLine = ({ item, orderedQuantity }: PurchaseLine): PricedLin
 // ── 화면 검증(초안 기준, 설계 4-2): 빨리 알려 주려는 것이고 최종 판단은 서버. 칸 문구는 명세에 없어 정함 ──
 
 const QUANTITY_INVALID = '주문 수량을 1 이상 입력해 주세요.' // 칸 아래 문구 자리가 없어 빨간 테두리만, 화면 읽기 프로그램만 읽음
+const QUANTITY_TOO_LARGE = `주문 수량은 ${INT_MAX.toLocaleString('ko-KR')} 이하로 입력해 주세요.` // 서버 Integer 상한(#118)
 
 // 부품을 고른 줄만 보냄. 부품을 안 고른 빈 줄은 빼고, 수량만 친 줄도 부품이 없으면 뺌(SO-05와 같음)
 const isPicked = (line: PurchaseLine): line is PurchaseLine & { item: PickedItem } => line.item !== null
-const isQuantity = (value: string) => /^\d+$/.test(value) && Number(value) > 0 // 숫자만 받는 칸이라 15자리 안의 정수
+const isQuantity = (value: string) => /^\d+$/.test(value) && Number(value) > 0 // 숫자만 받는 칸이라 숫자 글자만 옴
+const isTooLarge = (value: string) => Number(value) > INT_MAX // 아주 긴 숫자는 Infinity라 역시 초과
 
 export const purchaseOrderFormSchema = z.object({
     vendorCode: z.string().min(1, '공급사를 선택해 주세요.'),
@@ -89,11 +91,19 @@ export const purchaseOrderFormSchema = z.object({
         )
         .superRefine((lines, ctx) => {
             lines.forEach((line, i) => {
-                if (isPicked(line) && !isQuantity(line.orderedQuantity))
-                    ctx.addIssue({ code: 'custom', message: QUANTITY_INVALID, path: [i, 'orderedQuantity'] })
+                if (!isPicked(line)) return
+                if (!isQuantity(line.orderedQuantity)) ctx.addIssue({ code: 'custom', message: QUANTITY_INVALID, path: [i, 'orderedQuantity'] })
+                else if (isTooLarge(line.orderedQuantity))
+                    ctx.addIssue({ code: 'custom', message: QUANTITY_TOO_LARGE, path: [i, 'orderedQuantity'] })
             })
         }),
 }) satisfies z.ZodType<PurchaseOrderForm>
+
+// 화면 검증 실패 때 상한을 넘은 첫 줄의 토스트 문구(없으면 null). 빨간 테두리만으로는 넘친 이유가 안 보여서(SO-05와 같음, #118)
+export function tooLargeQuantityMessage(lines: readonly PurchaseLine[]): string | null {
+    const index = lines.findIndex((line) => isPicked(line) && isQuantity(line.orderedQuantity) && isTooLarge(line.orderedQuantity))
+    return index < 0 ? null : `${index + 1}번째 줄: ${QUANTITY_TOO_LARGE}`
+}
 
 // 보낼 본문 + '보낸 줄 번호 → 화면 줄 번호' 표: 빈 줄을 빼고 보내서 서버 오류의 줄 번호(lines[2])가 화면 줄과 다름(SO-05와 같음).
 // 등록(POST) 본문이고, 수정(PATCH)도 같은 칸에 version을 더해 씀(#85 ③)

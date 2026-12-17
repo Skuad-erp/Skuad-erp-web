@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router'
 import { useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
+import { failureOf, refusalMessage } from '@/features/order-recovery'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
 import { Button, ConfirmModal, useToast } from '@/shared/ui'
@@ -22,6 +23,7 @@ import {
     toFieldName,
     toPricedLine,
     toRequestBody,
+    tooLargeQuantityMessage,
     totalsByUnit,
     type RequestFieldName,
     type RequestForm,
@@ -79,9 +81,12 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
 
     const openConfirm = (values: RequestForm) => setPending(toRequestBody(values))
 
-    // 화면 검증 실패 — 칸이 있는 오류는 RHF가 첫 칸으로 커서를 옮김. 고른 품목 0줄은 칸이 없어 첫 줄 부품 칸으로
+    // 화면 검증 실패 — 칸이 있는 오류는 RHF가 첫 칸으로 커서를 옮김. 고른 품목 0줄은 칸이 없어 첫 줄 부품 칸으로.
+    // 수량이 상한을 넘은 줄은 빨간 테두리만으로 이유가 안 보여 토스트로(#118)
     const onInvalid = (invalid: FieldErrors<RequestForm>) => {
         if (invalid.lines?.root && !invalid.desiredArrivalDate) setFocus('lines.0.item')
+        const tooLarge = tooLargeQuantityMessage(lines)
+        if (tooLarge) showToast({ message: tooLarge })
     }
 
     const submit = () => {
@@ -99,10 +104,11 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     showValidationError(error, formIndexes)
                     return
                 }
-                // 응답 없음 · 503 — 서버가 받았는지 모름. 다시 보내지 않고 목록에서 확인하라고 안내(②). 등록은 같은 요청의
+                // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보내지 않고 목록에서 확인하라고 안내(②). 세션 확인 503과 의존 서비스
+                // 503(부품, 창고를 확인 못 함)은 저장 전에 막힌 답이라 아래 서버 문구 토스트로(failureOf, #118). 등록은 같은 요청의
                 // 중복 반영을 막는 장치가 명세에 없어 다시 보내면 주문이 두 건 생길 수 있음. 서버 문구(연결 오류 문구)는
                 // '다시 시도해 주세요'라 이 경우와 맞지 않아 화면 문구로 바꿈. 입력값은 남김
-                if (error.status === 0 || error.status === 503) {
+                if (failureOf(error) === 'unknown') {
                     showToast({
                         message: '제출 결과를 확인하지 못했습니다. 다시 제출하기 전에 발주 목록에서 접수됐는지 확인해 주세요.',
                         action: { label: '발주 목록', onClick: () => navigate('/sales-orders') },
@@ -115,7 +121,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
     }
 
     // 400 VALIDATION_ERROR — details 키를 칸에 붙임(서버 문구 그대로). 줄 칸은 빨간 테두리라 문구가 안 보여서
-    // 첫 줄 오류는 토스트로 'N번째 줄'과 함께 알림. 붙일 칸이 하나도 없으면 서버 문구 토스트(설계 5장)
+    // 첫 줄 오류는 토스트로 'N번째 줄'과 함께 알림. 붙일 칸이 하나도 없으면 details의 첫 서버 문구 토스트(설계 5장). 예: warehouseCode
+    // (소속 지점이나 담당 본사 창고 비활성), urgency — 맨 위 문구는 늘 '요청 값이 올바르지 않습니다.'라 이유가 안 보여서(#118)
     const showValidationError = (error: ApiError, formIndexes: readonly number[]) => {
         const details = (error.details ?? {}) as Record<string, string>
         let first: RequestFieldName | null = null
@@ -129,7 +136,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
             if (line && !lineMessage) lineMessage = `${Number(line[1]) + 1}번째 줄: ${message}`
         }
         if (!first) {
-            showToast({ message: error.message })
+            showToast({ message: refusalMessage(error) })
             return
         }
         if (lineMessage) showToast({ message: lineMessage })

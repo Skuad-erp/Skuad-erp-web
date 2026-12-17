@@ -5,7 +5,7 @@
 export type PricedLine = { unitPrice: number; quantity: number } | null
 
 // 줄 금액 = 단가 x 수량. 셀 줄이 아니면 null("—").
-// 수량 칸은 15자리까지라 곱하면 JS가 정확히 다루는 정수를 넘을 수 있음: 그때도 틀린 숫자 대신 null
+// 수량 칸은 길이 제한이 없어(상한은 제출할 때 검사, #118) 곱하면 JS가 정확히 다루는 정수를 넘을 수 있음: 그때도 틀린 숫자 대신 null
 export function lineAmount(line: PricedLine): number | null {
     if (line === null) return null
     const amount = line.unitPrice * line.quantity

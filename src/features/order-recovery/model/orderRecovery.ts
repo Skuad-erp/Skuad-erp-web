@@ -13,25 +13,35 @@
 // 상태는 로그인 정보만(12/2 결정) / 쿼리 캐시에 넣기 — 서버 데이터가 아니고, 무효화와 자동 정리(gcTime)에 얽힘
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
-import { ApiError } from '@/shared/api'
+import { ApiError, isOutcomeUnknown } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { useToast } from '@/shared/ui'
 
-// 결과를 모르는 실패: 응답 없음(http.ts가 status 0으로 만듦)과 503. 그 밖의 실패는 서버가 받지 않았다는 답이라 토스트 + 재조회
-export const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
+// 의존 서비스 503: Sales, Procurement가 Item, Inventory를 부르지 못했다는 답. 코드와 details.service가 같아 처리 종류로 나눔(#118)
+// - 제출, 승인, 작성, 수정, 확정: 저장 전에 던져 '반영 안 됨'이 확정(Sales SalesOrderService, Procurement PurchaseOrderService)
+// - 출고, 도착, 입고: 진행 정보를 먼저 저장하고 Inventory 재고 반영을 부르다 시간 초과 등이 나도 같은 코드라 결과 모름
+//   (같은 본문으로 다시 보내면 서버가 Inventory 결과를 찾아 한 번만 반영)
+const DEPENDENCY_UNAVAILABLE: readonly string[] = ['SO_DEPENDENCY_UNAVAILABLE', 'PO_DEPENDENCY_UNAVAILABLE']
 
-// 같은 처리가 이미 반영됐다는 답(422 STOCK_CHANGE_KEY_MISMATCH, 설계 5장 '다시 보내지 않고 새로고침 안내'). 재고를 바꾸는 처리만 받음.
-// 처음 요청이 반영됐다는 뜻이라 결과 확인(CM-08)으로 상태를 다시 받되, 아직 처리 전 상태면 다시 보내라고 하지 않음(SO-03 설계 결정 ⑤)
+// 같은 주문의 같은 처리가 다른 내용으로 이미 반영됐다는 답(422 STOCK_CHANGE_KEY_MISMATCH, Inventory). 재고를 바꾸는 처리만 받음.
+// 서버(Sales, Procurement)는 이 뒤 주문을 스스로 끝내지 않음(같은 키로 다른 본문이 반영돼 이 본문으로는 끝낼 수 없음, #118).
+// 결과 확인(CM-08)으로 상태를 다시 받되(다른 곳에서 보낸 처리가 끝났을 수 있음), 아직 처리 전 상태면 다시 보내라고 하지 않고
+// 관리자 확인을 안내(SO-03 설계 결정 ⑤, RecoveryNotice)
 export const isAlreadyApplied = (error: unknown) =>
     error instanceof ApiError && error.status === 422 && error.code === 'STOCK_CHANGE_KEY_MISMATCH'
 
 // 처리 요청 실패 나누기 — 처리 실행(useActionRunner)과 양식이 있는 처리(거절 모달, 출고, 도착)가 같이 씀
-// - unknown: 응답 없음, 503 — 서버가 받았는지 모름(CM-08)
+// - unknown: 응답 없음, 503 — 서버가 받았는지 모름(CM-08). '반영 안 됨'이 확정된 503(세션 확인, 재고를 안 바꾸는 처리의 의존 서비스)은 빼고.
+//   재고를 바꾸는 처리는 그 밖의 5xx도
 // - silent: 정지, 비밀번호 변경 필요(http 인터셉터가 로그인 화면이나 강제 변경 화면으로 옮김), ApiError가 아닌 코드 버그(콘솔에만)
 // - refused: 서버가 받지 않았다는 답(이미 처리됨, 권한 없음, 재고 부족 등) — 서버 문구 토스트
-export function failureOf(error: unknown): 'unknown' | 'silent' | 'refused' {
-    if (isOutcomeUnknown(error)) return 'unknown'
+// changesStock: 재고를 바꾸는 처리(출고, 도착, 입고)면 true — 의존 서비스 503과 그 밖의 5xx도 결과 모름
+export function failureOf(error: unknown, { changesStock = false }: { changesStock?: boolean } = {}): 'unknown' | 'silent' | 'refused' {
+    if (isOutcomeUnknown(error, changesStock ? [] : DEPENDENCY_UNAVAILABLE)) return 'unknown'
     if (!(error instanceof ApiError)) return 'silent'
+    // 재고를 바꾸는 처리의 그 밖 5xx(503은 위에서 나눔): Inventory에 반영한 뒤 주문 저장이 실패하면(DB 오류 500) 재고만 바뀌고 주문은
+    // 그대로. 같은 본문으로 다시 보내면 서버가 Inventory 결과를 찾아 주문을 끝냄(Sales shipSalesOrder, Procurement receivePurchaseOrder)
+    if (changesStock && error.status >= 500 && error.status !== 503) return 'unknown'
     if (error.code === 'AUTH_ACCOUNT_SUSPENDED' || error.code === 'AUTH_PASSWORD_CHANGE_REQUIRED') return 'silent'
     return 'refused'
 }
@@ -180,8 +190,8 @@ export function createOrderRecovery<A extends string, S extends string, Body = n
             const order = await deps.fetchOrder(orderNumber)
             if (!current()) return
             const done = order !== null && config.doneStatuses[action].includes(order.status)
-            // 422(이미 반영됨)인데 아직 처리 전 상태 — 서버가 아직 반영하지 않은 것. 다시 보내면 안 되는 답이라 잠금을 두고 [다시 확인],
-            // 토스트 없음(SO-03 설계 결정 ⑤). 화면 데이터는 그대로라 목록도 다시 받지 않음
+            // 422(다른 내용으로 이미 반영됨)인데 아직 처리 전 상태 — 이 본문으로는 서버가 끝내지 않음. 다시 보내면 안 되는 답이라 잠금을 두고
+            // [다시 확인]과 관리자 확인 안내, 토스트 없음(SO-03 설계 결정 ⑤, #118). 화면 데이터는 그대로라 목록도 다시 받지 않음
             if (!done && cause === 'applied' && order?.status === config.fromStatus[action]) {
                 setLock(orderNumber, { kind: 'unconfirmed', action, cause })
                 return

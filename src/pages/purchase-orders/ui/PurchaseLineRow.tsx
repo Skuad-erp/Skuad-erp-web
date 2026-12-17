@@ -61,10 +61,10 @@ export function PurchaseLineRow({ index, control, pickedSkus, savedPrices, onRem
                                 name={field.name}
                                 value={field.value}
                                 onBlur={field.onBlur}
-                                // 숫자만 남김. 15자리: JS가 정확히 다루는 정수 한계, 업무 상한은 서버가 판단
+                                // 숫자만 남김. maxLength는 두지 않음: 숫자만 남기기 전 글자 수로 잘라 붙여 넣은 쉼표 숫자가 다른 수가 됨(PR #117).
+                                // 상한(서버 Integer)은 스키마가 검사(#118)
                                 onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
                                 inputMode="numeric"
-                                maxLength={15}
                                 placeholder="수량"
                                 aria-label={`${no}번째 줄 주문 수량`}
                                 aria-invalid={fieldState.invalid || undefined}

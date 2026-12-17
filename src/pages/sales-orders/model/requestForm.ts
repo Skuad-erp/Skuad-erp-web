@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import type { PickedItem } from '@/features/item-picker'
 import type { CreateSalesOrderBody, SalesOrderUrgency } from '@/shared/api'
-import { addDays, formatNumber, seoulToday, type PricedLine } from '@/shared/lib'
+import { INT_MAX, addDays, formatNumber, seoulToday, type PricedLine } from '@/shared/lib'
 
 export const MAX_LINES = 100 // 한 주문 1~100줄(FR-SO-02)
 export const MEMO_MAX = 500 // 메모 최대 500자(FR-SO-02)
@@ -43,18 +43,21 @@ export function totalsByUnit(lines: readonly RequestLine[]): [unit: string, tota
 export const toPricedLine = ({ item, quantity }: RequestLine): PricedLine =>
     item !== null && Number(quantity) > 0 ? { unitPrice: item.unitPrice, quantity: Number(quantity) } : null
 
-// 합계 글자 — 'EA 32 · SET 10', 고른 줄이 없으면 '—'(합계 상자 · 확인 모달)
+// 합계 글자(단위별 합을 화면 구분자로 이음, 예: EA 32와 SET 10), 고른 줄이 없으면 '—'(합계 상자와 확인 모달). 수량 칸에 길이 제한이 없어(#118) 합이 정확히 셀 수
+// 없는 수(아주 큰 수, Infinity)면 그 단위는 '—'(예상 금액과 같은 기준, 이때는 상한 검사로 제출도 막힘)
 export const formatTotals = (totals: readonly [string, number][]) =>
-    totals.length ? totals.map(([unit, total]) => `${unit} ${formatNumber(total)}`).join(' · ') : '—'
+    totals.length ? totals.map(([unit, total]) => `${unit} ${Number.isSafeInteger(total) ? formatNumber(total) : '—'}`).join(' · ') : '—'
 
 // ── 화면 검증(#44) — 빨리 알려 주기 위한 것이고 최종 판단은 서버(FR-SO-02). 문구는 명세에 없어 정함(handoff SO-05 ⑤) ──
 
 export const LINES_REQUIRED = '품목을 1개 이상 담아 주세요.'
 const QUANTITY_INVALID = '요청 수량을 1 이상 입력해 주세요.' // 칸 아래에는 안 보이고(빨간 테두리만) 화면 읽기 프로그램만 읽음
+const QUANTITY_TOO_LARGE = `요청 수량은 ${INT_MAX.toLocaleString('ko-KR')} 이하로 입력해 주세요.` // 서버 Integer 상한(#118)
 
 // 부품을 고른 줄만 보냄 — 부품을 안 고른 빈 줄은 빼고(③). 수량만 친 줄도 부품이 없으면 뺌
 const isPicked = (line: RequestLine): line is RequestLine & { item: PickedItem } => line.item !== null
-const isQuantity = (value: string) => /^\d+$/.test(value) && Number(value) > 0 // 숫자만 받는 칸이라 15자리 안의 정수
+const isQuantity = (value: string) => /^\d+$/.test(value) && Number(value) > 0 // 숫자만 받는 칸이라 숫자 글자만 옴
+const isTooLarge = (value: string) => Number(value) > INT_MAX // 아주 긴 숫자는 Infinity라 역시 초과
 
 export const requestFormSchema = z.object({
     // '오늘'은 검사하는 순간의 서울 날짜 — 자정을 넘겨 열어 둔 화면도 그때 기준으로 봄
@@ -75,10 +78,19 @@ export const requestFormSchema = z.object({
             // 고른 줄 0개 — 제출 차단(화면 명세 SO-05 '라인 0개'). 줄 묶음의 오류라 RHF에서는 errors.lines.root
             if (!lines.some(isPicked)) ctx.addIssue({ code: 'custom', message: LINES_REQUIRED })
             lines.forEach((line, i) => {
-                if (isPicked(line) && !isQuantity(line.quantity)) ctx.addIssue({ code: 'custom', message: QUANTITY_INVALID, path: [i, 'quantity'] })
+                if (!isPicked(line)) return
+                if (!isQuantity(line.quantity)) ctx.addIssue({ code: 'custom', message: QUANTITY_INVALID, path: [i, 'quantity'] })
+                else if (isTooLarge(line.quantity)) ctx.addIssue({ code: 'custom', message: QUANTITY_TOO_LARGE, path: [i, 'quantity'] })
             })
         }),
 }) satisfies z.ZodType<RequestForm>
+
+// 화면 검증 실패 때 상한을 넘은 첫 줄의 토스트 문구(없으면 null). 수량 칸은 빨간 테두리만이라(⑤) 비었거나 0인 칸과 달리 넘친 이유가
+// 보이지 않아 이 경우만 서버 줄 오류처럼 'N번째 줄'로 알림(#118)
+export function tooLargeQuantityMessage(lines: readonly RequestLine[]): string | null {
+    const index = lines.findIndex((line) => isPicked(line) && isQuantity(line.quantity) && isTooLarge(line.quantity))
+    return index < 0 ? null : `${index + 1}번째 줄: ${QUANTITY_TOO_LARGE}`
+}
 
 // 보낼 본문 + '보낸 줄 번호 → 화면 줄 번호' 표 — 빈 줄을 빼고 보내서 서버 오류의 줄 번호(lines[2])가 화면 줄과 다름
 export function toRequestBody(values: RequestForm): { body: CreateSalesOrderBody; formIndexes: number[] } {

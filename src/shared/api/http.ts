@@ -32,6 +32,17 @@ export class ApiError extends Error {
     }
 }
 
+// 503인데 서버가 '반영 안 됨'을 확정한 코드. Gateway가 세션 확인(User/Auth)을 못 해 서비스로 넘기기 전에 막은 것이라
+// 어느 처리든 저장되지 않음(Infra GatewayExceptionHandler, 명세 IN-01). GATEWAY_SERVICE_UNAVAILABLE은 서비스 응답 10초 초과도
+// 섞여 있어 넣지 않음(결과 모름)
+const NOT_APPLIED_503: readonly string[] = ['AUTH_SESSION_SERVICE_UNAVAILABLE']
+
+// 처리 요청의 결과를 모르는 실패: 응답 없음(status 0)과 503 — 서버가 받았는지 모름(CM-08). 처리 훅과 화면이 같이 씀(#118).
+// notApplied: 처리마다 더 뺄 503 코드(예: 사용자 등록의 USER_TENANCY_SERVICE_UNAVAILABLE, 주문 제출의 의존 서비스 503)
+export const isOutcomeUnknown = (error: unknown, notApplied: readonly string[] = []) =>
+    error instanceof ApiError &&
+    (error.status === 0 || (error.status === 503 && !NOT_APPLIED_503.includes(error.code) && !notApplied.includes(error.code)))
+
 // axios 오류 → ApiError. 원래 오류(config)는 담지 않는다 — 토큰 · 비밀번호가 들어 있음
 function toApiError(error: unknown): unknown {
     // 취소(화면을 떠나 TanStack Query가 요청을 끊음)는 실패가 아님 — 그대로 넘김

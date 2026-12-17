@@ -3,7 +3,6 @@ export {
     createOrderRecovery,
     failureOf,
     isAlreadyApplied,
-    isOutcomeUnknown,
     refusalMessage,
     sessionGeneration,
     type LockCause,

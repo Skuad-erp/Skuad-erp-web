@@ -1,6 +1,10 @@
 // 폼 검증 스키마 — 설계 7장. 화면 검증은 빨리 알려 주기 위한 것이고 최종 판단은 서버
 import { z } from 'zod'
 
+// 서버 정수 칸(Java Integer)의 상한. 넘으면 서버가 어느 칸인지 없는 400(REQUEST_INVALID_FORMAT)을 주므로 화면이 먼저 칸에서 막음.
+// 부품 단가와 기본 안전재고(IM-02), 발주 요청 수량(SO-05), 구매 주문 수량(PO-02)이 씀(#118)
+export const INT_MAX = 2_147_483_647
+
 // 백엔드 비밀번호 한도가 글자 수가 아니라 UTF-8 바이트 — 한글은 1자 3바이트
 const utf8Bytes = (v: string) => new TextEncoder().encode(v).length
 

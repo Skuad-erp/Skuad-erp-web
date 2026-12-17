@@ -11,6 +11,7 @@ import { tokenStore } from '@/shared/auth'
 import type { Role, SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 import { stockKeys } from './inventory'
+import { waitForRefresh } from './refreshWait'
 
 // 발주 상태 — 백엔드 요구사항 상태 값 그대로(도착 완료는 RECEIVED — D-07)
 export const SALES_ORDER_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'SHIPPED', 'RECEIVED', 'CANCELED'] as const
@@ -300,12 +301,17 @@ export function useFetchSalesOrder() {
 // 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있음(handoff 5장 SO-05 ②).
 // 성공하면 발주 캐시 전체를 오래된 것으로 — 목록(SO-04)에 새 주문이 보이게. 재고 키는 그대로: 제출은 재고를 바꾸지 않음
 // (출고 때 본사 차감 · 도착 때 지점 가산 — AC-17)
+// 다시 받기는 3초까지만 기다림(refreshWait, #118): 받는 중에 연결이 끊기면 상세로 가지 못하고 확인 모달이 '처리 중…'에 머물지 않게.
+// 넘으면 상세로 가고 다시 받기는 뒤에서 이어짐(새 주문 상세는 캐시에 없어 들어갈 때 받음)
+// networkMode 'always'(사용자, 창고, 부품 저장과 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내).
+// 기본값('online')은 연결될 때까지 첫 전송을 미뤘다가 연결되면 보내서, 그사이 화면을 떠나면 결과를 알릴 곳 없이 처리됨
 export function useCreateSalesOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
     return useMutation({
         mutationFn: salesOrdersApi.create,
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         // 실패해도 무효화(기다리지 않음): 결과를 모르면 SO-05가 '발주 목록에서 확인'으로 보내는데, 캐시가 남아 있으면 옛 목록이
         // 보여 다시 제출할 수 있어서(구매 등록과 같은 이유, PR #86 리뷰)
         onError: () => void invalidateAll(),
@@ -339,9 +345,13 @@ export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: nu
 //   닫힐 때는 바뀐 상태와 버튼이 이미 그려져 있음(낙관적 업데이트 없이 성공 토스트와 화면이 엇갈리지 않게).
 //   다시 받기가 실패해도 invalidateQueries는 오류를 삼켜 처리 성공으로 끝남 — 처리 요청이 실패로 바뀌면 서버가 처리한 요청을
 //   화면이 실패로 알리게 되어 그대로 둠. 옛 상태가 남는 경우는 화면(SO-02 주문별 복구 상태)이 버튼 잠금과 [다시 확인]으로 다룸(PR #65 리뷰 1차)
+//   기다림은 3초까지만(refreshWait, #118): 받는 중에 연결이 끊기면 연결될 때까지 모달이 '처리 중…'으로 잠기지 않게. 넘으면 모달을
+//   닫고 다시 받기는 뒤에서 이어짐. 그동안 화면은 refreshFrom 경계로 그 주문 버튼을 잠가 둠(처리했지만 못 받음, 받는 중에는 띠 없이)
 // - 실패: 무효화만 걸고 기다리지 않음 — 화면이 토스트를 바로 띄우고, 다시 받은 상태로 버튼을 다시 그림(12/2 '실패 = 토스트 + 재조회').
 //   훅 옵션이라 화면이 내려가도 불림 — 목록으로 돌아가면 30초 안이어도 새로 받음. 결과를 모르는 실패(응답 없음, 503)는
 //   화면의 CM-08 확인이 상세를 다시 받으며 이 요청을 대신함
+// networkMode 'always'(사용자, 창고, 부품 저장과 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내).
+// 기본값('online')은 연결될 때까지 첫 전송을 미뤘다가 연결되면 보내서, 그사이 화면을 떠나면 결과를 알릴 곳 없이 처리됨
 function useSalesOrderAction<V>(
     request: (variables: V) => Promise<SalesOrderActionResult>,
     soNumberOf: (variables: V) => string,
@@ -360,7 +370,8 @@ function useSalesOrderAction<V>(
             ])
             return { ...result, refreshFrom: Date.now() }
         },
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }

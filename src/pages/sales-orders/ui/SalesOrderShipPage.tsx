@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { useParams } from 'react-router'
 import { useForm, type FieldError, type UseFormRegisterReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { failureOf, isAlreadyApplied, RecoveryNotice, sessionGeneration } from '@/features/order-recovery'
+import { failureOf, isAlreadyApplied, RecoveryNotice, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
     useSalesOrder,
@@ -170,13 +170,15 @@ function ShipView({ soNumber }: { soNumber: string }) {
                 (error: unknown) => {
                     if (sessionGeneration() !== session) return
                     setConfirming(null) // 닫고 알림 — 열린 동안은 토스트가 dim 아래에 가려짐
-                    // 422 이미 반영됨 — 다시 보내지 않고 결과 확인(SO-03 설계 결정 ⑤). 처음 요청의 날짜를 몰라 출고일은 고정하지 않음
+                    // 422 다른 내용으로 이미 반영됨 — 서버 문구 토스트, 다시 보내지 않고 결과 확인(SO-03 설계 결정 ⑤, #118). 처음 요청의
+                    // 날짜를 몰라 출고일은 고정하지 않음
                     if (isAlreadyApplied(error)) {
+                        showToast({ message: (error as ApiError).message })
                         recovery.start(soNumber, 'ship', 'applied')
                         return
                     }
-                    const failure = failureOf(error)
-                    // 응답 없음, 503 — 서버가 받았는지 모름. 다시 보낼 때 같은 출고일로만(명세 SO-03, SO-03 설계 결정 ②)
+                    const failure = failureOf(error, { changesStock: true })
+                    // 응답 없음, 503, 5xx — 서버가 받았는지 모름. 다시 보낼 때 같은 출고일로만(명세 SO-03, SO-03 설계 결정 ②)
                     if (failure === 'unknown') {
                         recovery.fixBody(soNumber, { action: 'ship', body })
                         recovery.start(soNumber, 'ship')
@@ -189,8 +191,9 @@ function ShipView({ soNumber }: { soNumber: string }) {
                     if (refused.code === 'VALIDATION_ERROR' && fieldErrorShown) return
                     // 재고 부족 — 다시 받은 상세로 띠를 그리고, 그것도 실패하면 서버가 준 부족 목록으로(SO-02 승인과 같음)
                     if (refused.code === 'STOCK_INSUFFICIENT') recovery.holdConflict(soNumber, shortageRowsFromDetails(refused.details, snapshot.lines))
-                    // 그 밖(상태 충돌, 수령 지점 비활성, 권한 등)도 서버 문구 토스트. 재조회는 처리 훅이 걸어 둠(12/2)
-                    showToast({ message: refused.message })
+                    // 그 밖(상태 충돌, 수령 지점 비활성, 권한 등)도 서버 문구 토스트. 칸 없는 400은 details의 서버 문구(Inventory가 넘긴 줄
+                    // 사유 등, #118). 재조회는 처리 훅이 걸어 둠(12/2)
+                    showToast({ message: refusalMessage(refused) })
                 },
             )
     }

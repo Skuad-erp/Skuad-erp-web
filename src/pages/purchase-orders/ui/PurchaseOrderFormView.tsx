@@ -10,7 +10,7 @@ import { Link, useNavigate } from 'react-router'
 import { Controller, useFieldArray, useForm, useWatch, type ControllerRenderProps } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown, IconPlus } from '@tabler/icons-react'
-import type { RecoveryView } from '@/features/order-recovery'
+import { failureOf, refusalMessage, type RecoveryView } from '@/features/order-recovery'
 import {
     ApiError,
     useActiveVendorOptions,
@@ -36,6 +36,7 @@ import {
     toFieldName,
     toPricedLine,
     toUpdateBody,
+    tooLargeQuantityMessage,
     withSavedOption,
     type Option,
     type PurchaseOrderFieldName,
@@ -181,6 +182,12 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
         })
     }
 
+    // 화면 검증 실패: 칸 오류는 RHF가 첫 칸으로 커서를 옮김. 수량이 상한을 넘은 줄은 빨간 테두리만으로 이유가 안 보여 토스트로(SO-05와 같음, #118)
+    const onInvalid = () => {
+        const tooLarge = tooLargeQuantityMessage(lines)
+        if (tooLarge) showToast({ message: tooLarge })
+    }
+
     const handleSaveError = (error: Error, formIndexes: readonly number[], fromModal: boolean) => {
         if (!(error instanceof ApiError)) return // 코드 버그: 콘솔에만
         // 정지, 비밀번호 변경 필요: http 인터셉터가 로그인 화면, 강제 변경 화면으로 옮김
@@ -198,8 +205,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
             returnToDetail()
             return
         }
-        // 응답 없음, 503: 서버가 저장했는지 모름
-        if (error.status === 0 || error.status === 503) {
+        // 응답 없음, 503: 서버가 저장했는지 모름. 세션 확인 503과 의존 서비스 503(부품, 창고를 확인 못 함)은 저장 전에 막힌 답이라
+        // 아래 서버 문구 토스트로(failureOf, #118)
+        if (failureOf(error) === 'unknown') {
             showToast(
                 order
                     ? // 수정은 다시 보내도 됨: 이미 저장됐으면 version이 올라 서버가 409로 막고, 그때 상세로 가서 저장된 내용을 봄
@@ -216,7 +224,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     }
 
     // 400 VALIDATION_ERROR: details 키를 칸에 붙임(서버 문구 그대로). 줄 칸은 빨간 테두리라 문구가 안 보여서 첫 줄 오류는 토스트로
-    // 'N번째 줄'과 함께 알림. 붙일 칸이 없으면 서버 문구 토스트(SO-05와 같음). 커서를 옮길 첫 칸을 돌려줌
+    // 'N번째 줄'과 함께 알림. 붙일 칸이 없으면 details의 첫 서버 문구 토스트(SO-05와 같음, #118). 커서를 옮길 첫 칸을 돌려줌
     const showValidationError = (error: ApiError, formIndexes: readonly number[]): PurchaseOrderFieldName | null => {
         const details = (error.details ?? {}) as Record<string, string>
         let first: PurchaseOrderFieldName | null = null
@@ -229,7 +237,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
             const line = /^lines\.(\d+)\./.exec(field)
             if (line && !lineMessage) lineMessage = `${Number(line[1]) + 1}번째 줄: ${message}`
         }
-        if (!first) showToast({ message: error.message })
+        if (!first) showToast({ message: refusalMessage(error) })
         else if (lineMessage) showToast({ message: lineMessage })
         return first
     }
@@ -265,7 +273,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                 임시저장
             </Button>
             {/* handleSubmit을 누를 때 부름: 그리는 중에 부르면 react-hooks/refs에 걸림(SO-05와 같음) */}
-            <Button locked={saving} onClick={() => void handleSubmit(openConfirm)()} className="w-24">
+            <Button locked={saving} onClick={() => void handleSubmit(openConfirm, onInvalid)()} className="w-24">
                 확정
             </Button>
         </>
@@ -276,7 +284,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
             {/* noValidate: 브라우저 기본 검사 말풍선 대신 화면 문구 */}
             {/* min-w-210(840): 품목 표 고정 열 합 560 + 부품 열 최소 214 + 상자 테두리 2 + 좌우 여백 64. 더 좁은 창은 화면이 가로 스크롤
                 (SO-05와 같은 이유로 표 상자 안 스크롤은 쓰지 않음, 12/16) */}
-            <form noValidate onSubmit={(e) => void handleSubmit(save)(e)} className="flex min-w-210 flex-col gap-4 px-8 pt-7 pb-8">
+            <form noValidate onSubmit={(e) => void handleSubmit(save, onInvalid)(e)} className="flex min-w-210 flex-col gap-4 px-8 pt-7 pb-8">
                 {order ? (
                     // 수정: 상세와 같은 머리(‹, 번호 | 주문 수정, 상태 점, 화면 명세 PO-02). 뒤로는 온 곳으로, 기록이 없으면 상세
                     <PurchaseOrderHeader poNumber={order.poNumber} status={order.status} page="주문 수정" backTo={`/purchase-orders/${order.poNumber}`}>

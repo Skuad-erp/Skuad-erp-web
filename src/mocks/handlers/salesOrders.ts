@@ -364,13 +364,15 @@ export const salesOrdersHandlers = [
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
         // 수령 창고 = 로그인 소속 지점(지점 소속 코드 = 지점 창고 코드), 출고 창고 = 그 지점의 담당 본사 창고(FR-SO-08).
-        // 수령 지점이 비활성이면 거절(FR-SO-01 '수령 창고는 자기 지점의 활성 창고'). WH-01에서 사용자가 있는 지점도 비활성으로 바꿀 수
-        // 있게 돼 흉내 냄(PR #98 리뷰). 코드는 같은 Sales의 자동 발주 API 오류 표와 공통 규칙의 400 WAREHOUSE_INACTIVE를 빌린 가정,
-        // 칸 검사 뒤에 두는 순서와 문구도 목 가정. 화면(SO-05)은 VALIDATION_ERROR가 아니면 서버 문구 토스트
+        // 수령 지점이나 담당 본사 창고가 비활성이면 거절(FR-SO-01). 모양과 문구는 Sales requireActiveSupplyWarehouse(808c2c7):
+        // 400 VALIDATION_ERROR + details.warehouseCode(#118). SO-05에는 warehouseCode 칸이 없어 details 문구를 토스트로
         const branch = db.warehouses.find((w) => w.warehouseCode === user.tenancyCode)
         if (!branch?.supplyWarehouseCode) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') // 목 시드가 깨졌을 때만
         if (!branch.active) {
-            return fail(400, 'WAREHOUSE_INACTIVE', '지점 창고가 비활성이라 발주를 요청할 수 없습니다.', { warehouseCode: branch.warehouseCode })
+            return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { warehouseCode: '활성 지점에서만 발주를 제출할 수 있습니다.' })
+        }
+        if (!db.warehouses.find((w) => w.warehouseCode === branch.supplyWarehouseCode)?.active) {
+            return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { warehouseCode: '지점의 활성 담당 본사 창고를 확인해 주세요.' })
         }
 
         // 요청 본문 이름(desiredArrivalDate, memo, quantity)은 가정 그대로 받고, 저장은 서버 상세 이름으로(제출 API는 서버에 아직 없음)

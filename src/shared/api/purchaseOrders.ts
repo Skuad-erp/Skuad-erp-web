@@ -9,6 +9,7 @@ import { tokenStore } from '@/shared/auth'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 import { stockKeys } from './inventory'
+import { waitForRefresh } from './refreshWait'
 
 // 상태: 서버 PurchaseOrderStatus 그대로(임시저장, 확정, 입고 완료, 취소됨)
 export const PURCHASE_ORDER_STATUSES = ['DRAFT', 'CONFIRMED', 'RECEIVED', 'CANCELED'] as const
@@ -158,10 +159,11 @@ export const purchaseOrdersApi = {
         http.get<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, { signal }).then((res) => res.data),
     // 초안 작성(PO-02 등록). 응답은 번호와 상태만
     create: (body: CreatePurchaseOrderBody) => http.post<CreatePurchaseOrderResult>('/api/purchase-orders', body).then((res) => res.data),
-    // 초안 수정(PO-02 수정 모드). 응답은 수정된 상세지만 화면은 쓰지 않고 다시 받음(확정, 취소와 같은 흐름)
+    // 초안 수정(PO-02 수정 모드). 응답은 저장 뒤 상세 전체(상세 조회와 같은 toDetailResponse, version도 올린 값, Procurement 3dc8b15).
+    // 수정 훅이 이 응답을 상세 캐시에 넣음(useUpdatePurchaseOrder, PR #119 리뷰)
     update: ({ poNumber, body }: { poNumber: string; body: UpdatePurchaseOrderBody }) =>
         http.patch<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, body).then((res) => res.data),
-    // 본문 없음(취소는 사유 없음, FR-PO-09). 응답은 처리된 상세 전체(서버 cc5e74a)지만 화면은 쓰지 않고 다시 받음(수정과 같음)
+    // 본문 없음(취소는 사유 없음, FR-PO-09). 응답은 처리된 상세 전체(서버 cc5e74a)지만 화면은 쓰지 않고 다시 받음(받기 전에는 refreshFrom 잠금)
     confirm: (poNumber: string) =>
         http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
     cancel: (poNumber: string) =>
@@ -247,9 +249,11 @@ export type PurchaseOrderActionOutcome = PurchaseOrderActionResult & { refreshFr
 
 // 확정, 취소, 입고 공통(발주 useSalesOrderAction과 같은 흐름): 다시 보내지 않음(queryClient 기본값).
 // 성공이면 끊고 구매 주문 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림(모달은 그동안 '처리 중…', 닫힐 때 바뀐 상태가 그려져 있음).
+// 기다림은 3초까지만(refreshWait, #118): 넘으면 모달을 닫고 다시 받기는 뒤에서 이어지며, 그동안 화면은 refreshFrom 경계로 버튼을 잠금.
 // 실패면 무효화만 걸고 기다리지 않음(토스트를 바로 띄우고 다시 받은 상태로 버튼을 그림, 12/2).
 // 구매 주문 키 말고 더 다시 받을 키는 alsoRefresh로: 확정, 취소는 재고를 바꾸지 않아 없음, 입고는 납품 창고 재고를 더해서 재고 키 전체
 // (IV-01 목록, 숫자, 패널 최근 이동, 단건 version, 발주 출고와 같음). 재고 이력(IV-03)과 대시보드 키는 그 화면을 만들 때 더함
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 function usePurchaseOrderAction<V>(
     request: (variables: V) => Promise<PurchaseOrderActionResult>,
     poNumberOf: (variables: V) => string,
@@ -267,7 +271,8 @@ function usePurchaseOrderAction<V>(
             ])
             return { ...result, refreshFrom: Date.now() }
         },
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }
@@ -276,26 +281,50 @@ function usePurchaseOrderAction<V>(
 // 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있음(발주 제출 useCreateSalesOrder와 같은 판단).
 // 성공하면 구매 주문 캐시 전체(목록, 숫자)를 무효화하고 기다림: 화면이 PO-03으로 갈 때 PO-01 목록과 숫자도 새 주문을 셈.
 // 실패해도 무효화(기다리지 않음): 결과를 모르면(응답 없음, 503) 화면이 '구매 목록에서 확인'으로 보내는데, 30초 캐시가 남아 있으면
-// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음)
+// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음).
+// 성공 뒤 기다림은 3초까지만(refreshWait, #118, 넘으면 PO-03으로 가고 다시 받기는 뒤에서 이어짐)
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useCreatePurchaseOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
         mutationFn: purchaseOrdersApi.create,
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }
 
 // 초안 수정(PO-02 수정 모드): 작성과 같이 다시 보내지 않음. 성공이든 실패든 구매 주문 캐시 전체를 무효화:
 // 성공이면 바뀐 상세, 목록 금액과 예정일을 다시 받고, 실패(409 그사이 확정, 취소, 다른 저장)면 화면이 PO-03으로 가서 지금 상태를 보여 줌(명세 PO-02 오류 처리).
-// 성공 때만 다시 받기를 기다림(PO-03에 바뀐 값이 그려진 채로 도착), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음)
+// 성공 때만 다시 받기를 기다림(3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음).
+// 성공 응답(저장 뒤 상세)은 받자마자 상세 캐시에 넣음: 다시 받기가 3초를 넘어 PO-03으로 먼저 가도 수정 전 상세로 [확정]을 열어 두지
+// 않게(PR #119 리뷰. 처리 훅은 refreshFrom 잠금이 이 틈을 덮지만 수정에는 그 잠금이 없음). 서버가 확정한 값이라 낙관적 업데이트가 아님.
+// 넣는 것은 캐시에 상세가 없거나 캐시 상세의 version이 응답보다 작을 때만(PR #119 리뷰 3차): 서버는 수정, 확정, 취소, 입고마다 version을
+// 올려서 같은 주문에서는 version이 클수록 최신. 받은 시각으로는 서버가 언제 읽었는지 몰라, 보낸 뒤에 끝난 저장 전 조회를 새 상세로 봄.
+// 응답이 늦는 사이 화면을 나가 확정, 취소를 마쳤으면 캐시의 처리 뒤 상세가 version이 커서 그대로 둠.
+// 받은 시각은 보낸 시각으로 찍음(리뷰 2차): 확정 뒤 다시 받기가 아직 안 끝나 넣더라도 refreshFrom보다 일러 처리 잠금이 풀리지 않게.
+// 진행 중인 상세 조회를 끊지 않음(리뷰 3차): 끊기(되돌리기)는 같은 키로 받는 결과 확인(CM-08) 조회까지 옛 상세로 끝내 확인을 실패시킴.
+// 저장 전 조회가 응답을 덮을 틈은 없음: 바로 뒤 onSuccess의 무효화가 같은 순간에 화면 조회를 끊고 새로 보냄(cancelRefetch, 조용한
+// 끊기라 결과 확인은 새 조회를 이어받음). 화면이 없는 조회는 화면이 내려갈 때 이미 끊김(signal).
+// 로그인이 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 다시 받는 것은 그대로
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useUpdatePurchaseOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
-        mutationFn: purchaseOrdersApi.update,
-        onSuccess: () => invalidateAll(),
+        mutationFn: async (variables: { poNumber: string; body: UpdatePurchaseOrderBody }) => {
+            const session = tokenStore.getGeneration()
+            const sentAt = Date.now()
+            const detail = await purchaseOrdersApi.update(variables)
+            const key = purchaseOrderKeys.detail(variables.poNumber)
+            const cached = queryClient.getQueryData<PurchaseOrderDetail | null>(key)
+            if (session === tokenStore.getGeneration() && !(cached && cached.version >= detail.version))
+                queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail, { updatedAt: sentAt })
+            return detail
+        },
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }

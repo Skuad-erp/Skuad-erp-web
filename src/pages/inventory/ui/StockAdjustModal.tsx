@@ -100,7 +100,8 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
 
     // 결과를 모름(응답 없음, 503): 저장을 잠근 채 단건 재고를 다시 받아 보낸 version과 비교(결정 B1, handoff 12/8 ②).
     // 503도 여기로: IV-02 명세는 503을 '조정 미반영'이라 하지만 Gateway 읽기 시간 초과도 503이라(COM-06, http.ts) 서버가 이미
-    // 반영했을 수 있음. 재고가 그대로면 명세대로 '반영 안 됨, 다시 시도'가 보임
+    // 반영했을 수 있음. 재고가 그대로면 명세대로 '반영 안 됨, 다시 시도'가 보임. 세션 확인 503은 Gateway가 넘기기 전에 막은 것이라
+    // failureOf가 거절로 나눠 위쪽에 서버 문구만(#118)
     // 확인 중에는 칸이 잠겨 있어 지금 보는 재고(single)가 key의 재고와 같음
     const confirmOutcome = async (key: string, target: AdjustOutcome) => {
         onOutcomeChange(key, target) // 확인 전 기록 — 이 사이에 닫았다 열어도 잠금이 남음
