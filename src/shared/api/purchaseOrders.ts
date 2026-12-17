@@ -9,6 +9,7 @@ import { tokenStore } from '@/shared/auth'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 import { stockKeys } from './inventory'
+import { waitForRefresh } from './refreshWait'
 
 // 상태: 서버 PurchaseOrderStatus 그대로(임시저장, 확정, 입고 완료, 취소됨)
 export const PURCHASE_ORDER_STATUSES = ['DRAFT', 'CONFIRMED', 'RECEIVED', 'CANCELED'] as const
@@ -247,9 +248,11 @@ export type PurchaseOrderActionOutcome = PurchaseOrderActionResult & { refreshFr
 
 // 확정, 취소, 입고 공통(발주 useSalesOrderAction과 같은 흐름): 다시 보내지 않음(queryClient 기본값).
 // 성공이면 끊고 구매 주문 캐시 전체를 무효화한 뒤 다시 받을 때까지 기다림(모달은 그동안 '처리 중…', 닫힐 때 바뀐 상태가 그려져 있음).
+// 기다림은 3초까지만(refreshWait, #118): 넘으면 모달을 닫고 다시 받기는 뒤에서 이어지며, 그동안 화면은 refreshFrom 경계로 버튼을 잠금.
 // 실패면 무효화만 걸고 기다리지 않음(토스트를 바로 띄우고 다시 받은 상태로 버튼을 그림, 12/2).
 // 구매 주문 키 말고 더 다시 받을 키는 alsoRefresh로: 확정, 취소는 재고를 바꾸지 않아 없음, 입고는 납품 창고 재고를 더해서 재고 키 전체
 // (IV-01 목록, 숫자, 패널 최근 이동, 단건 version, 발주 출고와 같음). 재고 이력(IV-03)과 대시보드 키는 그 화면을 만들 때 더함
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 function usePurchaseOrderAction<V>(
     request: (variables: V) => Promise<PurchaseOrderActionResult>,
     poNumberOf: (variables: V) => string,
@@ -267,7 +270,8 @@ function usePurchaseOrderAction<V>(
             ])
             return { ...result, refreshFrom: Date.now() }
         },
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }
@@ -276,26 +280,31 @@ function usePurchaseOrderAction<V>(
 // 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있음(발주 제출 useCreateSalesOrder와 같은 판단).
 // 성공하면 구매 주문 캐시 전체(목록, 숫자)를 무효화하고 기다림: 화면이 PO-03으로 갈 때 PO-01 목록과 숫자도 새 주문을 셈.
 // 실패해도 무효화(기다리지 않음): 결과를 모르면(응답 없음, 503) 화면이 '구매 목록에서 확인'으로 보내는데, 30초 캐시가 남아 있으면
-// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음)
+// 다시 받지 않은 옛 목록이 보여 '안 만들어졌다'고 보고 다시 저장할 수 있어서(PR #86 리뷰). 재고는 그대로(작성은 재고를 바꾸지 않음).
+// 성공 뒤 기다림은 3초까지만(refreshWait, #118, 넘으면 PO-03으로 가고 다시 받기는 뒤에서 이어짐)
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useCreatePurchaseOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
         mutationFn: purchaseOrdersApi.create,
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }
 
 // 초안 수정(PO-02 수정 모드): 작성과 같이 다시 보내지 않음. 성공이든 실패든 구매 주문 캐시 전체를 무효화:
 // 성공이면 바뀐 상세, 목록 금액과 예정일을 다시 받고, 실패(409 그사이 확정, 취소, 다른 저장)면 화면이 PO-03으로 가서 지금 상태를 보여 줌(명세 PO-02 오류 처리).
-// 성공 때만 다시 받기를 기다림(PO-03에 바뀐 값이 그려진 채로 도착), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음)
+// 성공 때만 다시 받기를 기다림(PO-03에 바뀐 값이 그려진 채로 도착, 3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음)
+// networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useUpdatePurchaseOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
         mutationFn: purchaseOrdersApi.update,
-        onSuccess: () => invalidateAll(),
+        networkMode: 'always',
+        onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
 }
