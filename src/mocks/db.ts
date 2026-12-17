@@ -35,6 +35,9 @@ export function seoulNow() {
 // Sales 서버 LocalDateTime 꼴 'yyyy-MM-ddTHH:mm:ss'(서울, 오프셋 없음). 초는 목이 쓰지 않아 00
 export const seoulDateTime = () => `${seoulNow().replace(' ', 'T')}:00`
 
+// Inventory 서버 OffsetDateTime 꼴 'yyyy-MM-ddTHH:mm:ss+09:00'(서울로 바꿔 줌). 재고의 최근 조정과 이동 일시(#110)
+export const seoulOffsetDateTime = () => `${seoulDateTime()}+09:00`
+
 type UserSeed = Pick<MockUser, 'employeeNumber' | 'name' | 'position' | 'role' | 'tenancyCode' | 'createdAt'> & {
     status?: MockUser['status']
 }
@@ -142,11 +145,11 @@ export type MockMovement = {
     sourceNo: string | null // 초기 재고는 null
     actorEmployeeNo: string // 초기 재고는 'SYSTEM'
     actorName: string
-    movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
+    movedAt: string // 'yyyy-MM-ddTHH:mm:ss+09:00'(seoulOffsetDateTime, Inventory 서버와 같은 꼴)
 }
 
 // 시드 적재 시각 — 목 전용 가정(팀 시드에 적재 시각이 없음). 서버는 실제 적재 때 시각을 씀
-const SEED_LOADED_AT = '2026-11-20 09:00'
+const SEED_LOADED_AT = '2026-11-20T09:00:00+09:00'
 
 // 초기 재고 이동(D-14): 현재고가 양수인 행마다 ADJUST 한 건. 사유, 출처, 실행자는 Inventory main 시드 적재(InventorySeedRunner)와 같은 값
 const movements: MockMovement[] = stocks
@@ -178,7 +181,7 @@ export type MockAdjustment = {
     memo: string | null
     actorEmployeeNo: string
     actorName: string
-    adjustedAt: string // 'yyyy-MM-dd HH:mm'(서울) — 재고 행의 lastAdjustedAt에도 같은 값
+    adjustedAt: string // 'yyyy-MM-ddTHH:mm:ss+09:00'(seoulOffsetDateTime). 재고 행의 lastAdjustedAt에도 같은 값
     createdAtMs: number // 최근 7일 계산용(목 전용 — 서울 글자 시각끼리 빼지 않으려고)
 }
 const adjustments: MockAdjustment[] = []

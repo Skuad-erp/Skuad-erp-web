@@ -14,7 +14,7 @@ import {
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { addDays, HQ, HQ_MANAGERS, isValidDate, oneYearLater, seoulToday, type Role } from '@/shared/lib'
-import { currentUser, db, seoulDateTime, seoulNow, type MockPurchaseOrder, type MockPurchaseOrderLine } from '../db'
+import { currentUser, db, seoulDateTime, seoulOffsetDateTime, type MockPurchaseOrder, type MockPurchaseOrderLine } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const PURCHASE_ORDERS = `${env.apiBaseUrl}/api/purchase-orders`
@@ -482,7 +482,7 @@ export const purchaseOrdersHandlers = [
             return fail(400, 'WAREHOUSE_INACTIVE', '납품 창고가 비활성이라 입고할 수 없습니다.', { warehouseCode: order.targetWarehouseCode })
         }
 
-        const movedAt = seoulNow()
+        const movedAt = seoulOffsetDateTime()
         for (const line of order.lines) {
             let stock = db.stocks.find((s) => s.warehouseCode === order.targetWarehouseCode && s.sku === line.sku)
             if (!stock) {
