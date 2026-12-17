@@ -1,6 +1,6 @@
 // 설계 2장 라우트 표. 화면은 그 주소를 처음 열 때 받음(#120 화면별 lazy)
 import type { ReactElement } from 'react'
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, type RouteObject } from 'react-router'
 import { ADMIN_ONLY, BRANCH, HQ, HQ_MANAGERS } from '@/shared/lib'
 import { FullPageLoading } from '@/shared/ui'
 import { HomeRedirect, RequireAuth, RequireRole } from './guards'
@@ -31,8 +31,16 @@ function lazyPage<M>(load: () => Promise<M>, render: (pages: M) => ReactElement)
     return async () => ({ element: render(await load()) })
 }
 
+// 가드(RequireAuth, RequireRole) 바로 아래의 오류 경계(PR #121 리뷰). 화면 파일 받기 실패는 그 라우트 위의 가장 가까운 경계로
+// 가고, 경계 아래 라우트는 그리지 않음. 경계가 가드 위에만 있으면 가드를 건너뛰어 권한 밖 주소도 500 화면이 됨. 가드 아래에 두면
+// 가드가 먼저 그려져 권한 밖은 CM-01, 로그인 전은 로그인 화면으로 감.
+// 화면 라우트 자신에 errorElement를 두면 안 됨: React Router는 lazy가 남은(받기에 실패한) 라우트를 그리지 않아 빈 화면이 됨
+function belowGuard(errorElement: ReactElement, children: RouteObject[]): RouteObject[] {
+    return [{ errorElement, children }]
+}
+
 export const router = createBrowserRouter([
-    // 바깥 오류 경계(#120): 아래 안쪽 경계 밖(로그인, 강제 비밀번호 변경, 가드, 레이아웃과 사이드바)에서 난 오류를 화면 전체에.
+    // 바깥 오류 경계(#120): 아래 경계들 밖(로그인, RequireAuth)에서 난 오류를 화면 전체에.
     // 없으면 React Router 기본 화면(영문)이 뜸. 경로 없는 라우트라 주소는 그대로
     {
         errorElement: <RootErrorPage />,
@@ -43,10 +51,11 @@ export const router = createBrowserRouter([
             // 로그인 전에도 여는 화면
             { path: '/login', lazy: lazyPage(loginPages, (p) => <p.LoginPage />) },
 
-            // 로그인해야 여는 화면 — RequireAuth가 로그인 여부와 PENDING을 먼저 거름
+            // 로그인해야 여는 화면 — RequireAuth가 로그인 여부와 PENDING을 먼저 거름.
+            // 그 아래 경계(강제 비밀번호 변경, 레이아웃과 사이드바의 오류)는 사이드바가 없어 화면 전체(RootErrorPage)
             {
                 element: <RequireAuth />,
-                children: [
+                children: belowGuard(<RootErrorPage />, [
                     // 사이드바 없는 화면 — PENDING은 여기만 열 수 있음
                     { path: '/password/change', lazy: lazyPage(passwordChangePages, (p) => <p.PasswordChangePage mode="forced" />) },
 
@@ -56,7 +65,7 @@ export const router = createBrowserRouter([
                         element: <AppLayout />,
                         children: [
                             // 안쪽 오류 경계: 화면이 던진 오류(조회 403은 CM-01, 그 밖은 500 화면)는 본문 자리에만.
-                            // 경로 없는 라우트에 붙여 사이드바는 그대로(다른 메뉴를 누르면 오류가 풀림)
+                            // 경로 없는 라우트에 붙여 사이드바는 그대로(다른 메뉴를 누르면 오류가 풀림). 아래 RequireRole 밑에도 같은 경계
                             {
                                 errorElement: <RouteErrorPage />,
                                 children: [
@@ -77,13 +86,15 @@ export const router = createBrowserRouter([
                                     // ADMIN
                                     {
                                         element: <RequireRole roles={ADMIN_ONLY} />,
-                                        children: [{ path: 'users', lazy: lazyPage(userPages, (p) => <p.UsersPage />) }],
+                                        children: belowGuard(<RouteErrorPage />, [
+                                            { path: 'users', lazy: lazyPage(userPages, (p) => <p.UsersPage />) },
+                                        ]),
                                     },
 
                                     // 본사(HQ)
                                     {
                                         element: <RequireRole roles={HQ} />,
-                                        children: [
+                                        children: belowGuard(<RouteErrorPage />, [
                                             { path: 'dashboard', lazy: lazyPage(dashboardPages, (p) => <p.DashboardPage />) },
                                             {
                                                 path: 'purchase-orders',
@@ -106,13 +117,13 @@ export const router = createBrowserRouter([
                                                 lazy: lazyPage(salesOrderPages, (p) => <p.SalesOrderShipPage />),
                                             },
                                             { path: 'warehouses', lazy: lazyPage(warehousePages, (p) => <p.WarehousesPage />) },
-                                        ],
+                                        ]),
                                     },
 
                                     // 지점(BRANCH)
                                     {
                                         element: <RequireRole roles={BRANCH} />,
-                                        children: [
+                                        children: belowGuard(<RouteErrorPage />, [
                                             {
                                                 path: 'sales-orders/new',
                                                 lazy: lazyPage(salesOrderPages, (p) => <p.SalesOrderCreatePage />),
@@ -121,13 +132,15 @@ export const router = createBrowserRouter([
                                                 path: 'sales-orders/:soNumber/arrive',
                                                 lazy: lazyPage(salesOrderPages, (p) => <p.SalesOrderArrivePage />),
                                             },
-                                        ],
+                                        ]),
                                     },
 
                                     // ADMIN, HQ_MANAGER
                                     {
                                         element: <RequireRole roles={HQ_MANAGERS} />,
-                                        children: [{ path: 'vendors', lazy: lazyPage(vendorPages, (p) => <p.VendorsPage />) }],
+                                        children: belowGuard(<RouteErrorPage />, [
+                                            { path: 'vendors', lazy: lazyPage(vendorPages, (p) => <p.VendorsPage />) },
+                                        ]),
                                     },
 
                                     // 없는 주소 — 사이드바는 그대로(CM-02)
@@ -136,7 +149,7 @@ export const router = createBrowserRouter([
                             },
                         ],
                     },
-                ],
+                ]),
             },
         ],
     },
