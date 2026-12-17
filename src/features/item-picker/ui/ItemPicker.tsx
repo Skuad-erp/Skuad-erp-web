@@ -153,6 +153,10 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                         aria-controls={hasList ? listId : undefined}
                         aria-activedescendant={hasList ? rowId(activeIndex) : undefined}
                         aria-describedby={value ? chosenId : undefined}
+                        // 좁은 칸에서 말줄임된 부품명과 SKU 전체를 마우스로 확인(PR #109 리뷰 2차). 고른 표시는 마우스를 받지 않아
+                        // (pointer-events-none) 그 위에 올려도 이 입력칸의 툴팁이 뜸. 화면 읽기 프로그램은 aria-describedby를 읽고
+                        // title은 설명으로 한 번 더 읽지 않음(이름은 aria-label, 설명은 aria-describedby가 먼저)
+                        title={value ? `${value.name} ${value.sku}` : undefined}
                         autoComplete="off"
                         value={query}
                         placeholder={showChosen ? '' : value ? `${value.name} ${value.sku}` : '부품명 또는 SKU 검색'}
@@ -184,10 +188,12 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
             </div>
 
             {open && (
-                // 누를 때 커서를 가져가지 않음 — 입력칸에 커서가 남아 계속 칠 수 있고, 위의 onBlur가 닫지 않음
+                // 누를 때 커서를 가져가지 않음 — 입력칸에 커서가 남아 계속 칠 수 있고, 위의 onBlur가 닫지 않음.
+                // 최소 폭 320(이 PR 전 검색칸 폭): 검색칸이 좁아져도 검색 결과의 부품명과 SKU를 끝까지 보임. 키보드로도 ↓로
+                // 펼쳐 확인할 수 있음(PR #109 리뷰 2차). 검색칸보다 넓으면 오른쪽 칸 위로 겹쳐 펼쳐짐(z-10)
                 <div
                     onMouseDown={(e) => e.preventDefault()}
-                    className={`absolute top-full left-0 z-10 mt-1 w-full pb-2 ${DROPDOWN_SURFACE}`}
+                    className={`absolute top-full left-0 z-10 mt-1 w-full min-w-80 pb-2 ${DROPDOWN_SURFACE}`}
                 >
                     {search.isError && !search.isFetching ? (
                         // 조회 실패 — Figma에 없어 최소 문구(CM-10 모양을 줄인 것). Enter로도 다시 시도
