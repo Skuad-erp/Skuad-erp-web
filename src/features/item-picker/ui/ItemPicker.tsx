@@ -189,11 +189,12 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
 
             {open && (
                 // 누를 때 커서를 가져가지 않음 — 입력칸에 커서가 남아 계속 칠 수 있고, 위의 onBlur가 닫지 않음.
-                // 최소 폭 320(이 PR 전 검색칸 폭): 검색칸이 좁아져도 검색 결과의 부품명과 SKU를 끝까지 보임. 키보드로도 ↓로
-                // 펼쳐 확인할 수 있음(PR #109 리뷰 2차). 검색칸보다 넓으면 오른쪽 칸 위로 겹쳐 펼쳐짐(z-10)
+                // 창 640 이상에서 최소 폭 320(이 PR 전 검색칸 폭): 좁은 검색칸(SO-05 창 1280에서 162)에서도 결과 줄이 덜 접힘
+                // (PR #109 리뷰 2차). 검색칸보다 넓으면 오른쪽 칸 위로 겹쳐 펼쳐짐(z-10). 640 미만은 검색칸 폭 그대로 — 창 400 아래에서
+                // 재고 조정 모달 본문(337)보다 넓어져 본문에 가로 스크롤이 생겼음(리뷰 3차). 창 640이면 모달 본문 520이라 320이 들어감
                 <div
                     onMouseDown={(e) => e.preventDefault()}
-                    className={`absolute top-full left-0 z-10 mt-1 w-full min-w-80 pb-2 ${DROPDOWN_SURFACE}`}
+                    className={`absolute top-full left-0 z-10 mt-1 w-full pb-2 sm:min-w-80 ${DROPDOWN_SURFACE}`}
                 >
                     {search.isError && !search.isFetching ? (
                         // 조회 실패 — Figma에 없어 최소 문구(CM-10 모양을 줄인 것). Enter로도 다시 시도
@@ -231,15 +232,18 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                                 aria-disabled={disabled || undefined}
                                                 onClick={() => choose(index)}
                                                 onMouseMove={() => setActive(index)}
-                                                className={`flex h-11 items-center gap-2 px-3 ${
+                                                className={`flex min-h-11 items-center gap-2 px-3 py-1.5 ${
                                                     disabled ? 'cursor-not-allowed' : 'cursor-pointer'
                                                 } ${index === activeIndex ? DROPDOWN_ROW_ACTIVE : ''}`}
                                             >
+                                                {/* 부품명과 SKU는 말줄임 대신 줄바꿈: 앞부분이 같은 긴 이름도 고르기 전에 끝까지 보임(마우스, 키보드, 터치 모두,
+                                                    PR #109 리뷰 3차). 띄어쓰기와 하이픈에서 먼저 끊고, 끊을 곳 없는 긴 SKU만 칸 끝에서 끊음(wrap-anywhere).
+                                                    한 줄 이름은 지금처럼 44(min-h-11, Figma 448:2990) */}
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className={`truncate text-body ${disabled ? 'text-text-hint' : 'text-text'}`}>
+                                                    <span className={`wrap-anywhere text-body ${disabled ? 'text-text-hint' : 'text-text'}`}>
                                                         {row.name}
                                                     </span>
-                                                    <span className={`truncate text-caption ${disabled ? 'text-text-hint' : 'text-text-secondary'}`}>
+                                                    <span className={`wrap-anywhere text-caption ${disabled ? 'text-text-hint' : 'text-text-secondary'}`}>
                                                         {row.sku}
                                                     </span>
                                                 </span>
