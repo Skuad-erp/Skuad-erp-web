@@ -41,7 +41,7 @@ export type StockRow = {
     safetyStockSource: SafetyStockSource // 부품 기본값이면 "기본" 표시
     status: StockStatus
     location: string | null // 보관 위치 — 목록에서는 뺀 열(상세 패널에서 씀)
-    lastAdjustedAt: string | null // 최근 조정 일시 'yyyy-MM-dd HH:mm'(서울), 없으면 null
+    lastAdjustedAt: string | null // 최근 조정 일시 '2026-12-14T09:30:00+09:00'(서울 오프셋, Inventory StockListItemResponse), 없으면 null
 }
 
 // 적용 안전재고의 출처 — WAREHOUSE: 창고별 값 / ITEM_DEFAULT: 부품 기본값(12/8 길선아 확정)
@@ -87,7 +87,7 @@ export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
 // 최근 이동 한 건 — FR-ST-04 '일시 · 유형 · 수량 · 담당자'(창고는 명세에 없어 받지 않음 — handoff 7장 확인 대기)
 export type RecentMovement = {
-    movedAt: string // 'yyyy-MM-dd HH:mm'(서울)
+    movedAt: string // '2026-12-16T14:30:00.123456+09:00'(서울 오프셋, Inventory RecentMovementResponse)
     type: MovementType
     quantity: number // 변동량, 부호 포함(0 없음 — FR-MV-01)
     actorName: string // 실행자 이름 스냅샷(D-03). 초기 재고는 시스템

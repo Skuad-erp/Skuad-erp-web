@@ -18,7 +18,7 @@ import {
 } from '@/shared/api'
 import { env } from '@/shared/config'
 import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
-import { currentUser, db, seoulDateTime, seoulNow, type MockSalesOrder, type MockUser } from '../db'
+import { currentUser, db, seoulDateTime, seoulNow, seoulOffsetDateTime, type MockSalesOrder, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const SALES_ORDERS = `${env.apiBaseUrl}/api/sales-orders`
@@ -452,7 +452,7 @@ export const salesOrdersHandlers = [
             return fail(409, 'STOCK_INSUFFICIENT', '재고가 부족한 품목이 있어 출고할 수 없습니다.', { items } satisfies StockInsufficientDetails)
         }
 
-        const movedAt = seoulNow()
+        const movedAt = seoulOffsetDateTime()
         for (const line of order.lines) {
             // 위 검사를 통과했으면 행이 있음 — 행이 없으면 현재고 0이라 수량 1 이상인 줄은 부족으로 걸림
             const stock = db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === line.sku)!
@@ -545,7 +545,7 @@ export const salesOrdersHandlers = [
             return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고가 있어 도착 확인할 수 없습니다.', { warehouseCode: order.toWarehouseCode })
         }
 
-        const movedAt = seoulNow()
+        const movedAt = seoulOffsetDateTime()
         for (const line of order.lines) {
             const quantity = received.get(line.lineNo) ?? 0 // 위 검사를 통과했으면 모든 줄이 있음
             line.receivedQuantity = quantity

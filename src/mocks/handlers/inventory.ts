@@ -16,7 +16,7 @@ import {
     type StockSummary,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { currentUser, db, seoulNow, type MockStock, type MockUser } from '../db'
+import { currentUser, db, seoulOffsetDateTime, type MockStock, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const STOCKS = `${env.apiBaseUrl}/api/stocks`
@@ -304,7 +304,7 @@ export const inventoryHandlers = [
             stock = { sku: item.sku, warehouseCode: warehouse.warehouseCode, currentQuantity: 0, safetyStock: null, location: null, lastAdjustedAt: null, version: 0 }
             db.stocks.push(stock)
         }
-        const adjustedAt = seoulNow()
+        const adjustedAt = seoulOffsetDateTime()
         const year = adjustedAt.slice(0, 4)
         const sequence = db.adjustments.filter((a) => a.adjustmentNo.startsWith(`ADJ-${year}-`)).length + 1
         const adjustmentNo = `ADJ-${year}-${String(sequence).padStart(4, '0')}`

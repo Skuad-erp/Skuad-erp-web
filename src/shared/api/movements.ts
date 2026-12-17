@@ -41,7 +41,7 @@ export type MovementSourceType = 'PO' | 'SO' | 'ADJ' | 'SEED' | 'USE'
 // 목록 한 행(FR-MV-01, 03). 상세 명세 대기 — 가정: 필드 이름
 export type MovementRow = {
     movementId: number // 원장 id. 화면에 보이지 않고 표의 행 키로만 씀(같은 시각, 같은 부품의 줄이 여러 개일 수 있어서)
-    occurredAt: string // 'yyyy-MM-dd HH:mm'(서울). 엔티티는 Instant라 서버가 UTC로 주면 서울로 바꿔야 함(12/17 대조)
+    occurredAt: string // '2026-12-14T09:30:00+09:00'. 엔티티는 Instant지만 서버가 서울로 바꿔 줌(Inventory MovementSearchRepository, #110)
     sku: string
     itemName: string
     warehouseCode: string
@@ -55,6 +55,11 @@ export type MovementRow = {
     actorName: string // 실행자 이름 스냅샷(D-03). 초기 재고는 '시스템'
 }
 
+// 조회 조건으로 보낼 수 있는 유형(types) — Inventory main MovementType(입고, 출고, 조정). 현장 사용(FIELD_USE)은 서버에 아직 없어
+// 보내면 400이고 목록이 오류 화면이 됨(서버 주석 '현장 출고 이슈에서 추가', #110). 표시 이름은 MOVEMENT_TYPES 그대로라 서버에 생기면 표에는 바로 보임
+export const MOVEMENT_SEARCH_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST'] as const satisfies readonly MovementType[]
+export type MovementSearchType = (typeof MOVEMENT_SEARCH_TYPES)[number]
+
 // 주소 이름 = 요청 파라미터 이름. 배열은 같은 이름 되풀이(?types=INBOUND&types=ADJUST, http.ts paramsSerializer)
 export type MovementListParams = {
     page: number
@@ -63,7 +68,7 @@ export type MovementListParams = {
     direction: SortDirection
     keyword?: string // 부품명, SKU 통합 검색, 50자 이내
     warehouseCodes?: string[]
-    types?: MovementType[]
+    types?: MovementSearchType[]
     startDate?: string // yyyy-MM-dd. 둘 다 안 보내면 서버 기본 기간(최근 30일)
     endDate?: string
 }
