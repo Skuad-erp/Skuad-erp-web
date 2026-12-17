@@ -4,9 +4,11 @@ import { useRouteError } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api'
 import { ForbiddenPage } from './ForbiddenPage'
+import { UnexpectedErrorPage } from './UnexpectedErrorPage'
 
 // 조회가 403(권한 없음)이면 그 화면 자리에 CM-01(app/queryClient의 throwOnError가 던짐).
-// 그 밖의 오류는 다시 던져 지금까지와 같은 기본 동작 — 500 서버 오류 화면은 다듬기 이슈
+// 그 밖의 오류(화면을 그리다 난 예외, 화면 파일 받기 실패)는 500 화면(#120). 다시 던지지 않음: 던지면 위쪽 경계로 올라가고,
+// 맨 위에서는 React Router 기본 화면(영문)이 뜸. 안쪽 경계(router의 사이드바 안)와 바깥 경계(RootErrorPage) 둘 다 이걸 씀
 export function RouteErrorPage() {
     const error = useRouteError()
     const queryClient = useQueryClient()
@@ -33,5 +35,5 @@ export function RouteErrorPage() {
     }, [queryClient, error])
 
     if (error instanceof ApiError && error.status === 403) return <ForbiddenPage />
-    throw error
+    return <UnexpectedErrorPage />
 }
