@@ -13,7 +13,6 @@ export const ITEM_CATEGORY_MAX = 50
 export const ITEM_DESCRIPTION_MAX = 500
 // 단가와 기본 안전재고는 서버가 int라 이 값을 넘으면 어느 칸인지 없는 400(REQUEST_INVALID_FORMAT)이 됨. 화면이 먼저 칸 아래에 알림
 const INT_MAX = 2_147_483_647
-export const ITEM_NUMBER_MAX_LENGTH = String(INT_MAX).length // 숫자 칸 글자 수(10자리)
 
 // 입력 중에는 모두 문자열(단위는 고르기 전 '', 숫자 칸은 SO-05 수량 칸처럼 숫자만 남긴 글자, 설명의 null은 빈칸으로)
 export type ItemForm = {

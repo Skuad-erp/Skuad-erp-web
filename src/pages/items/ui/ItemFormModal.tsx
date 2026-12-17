@@ -16,7 +16,6 @@ import {
     ITEM_DESCRIPTION_MAX,
     ITEM_FORM_FIELDS,
     ITEM_NAME_MAX,
-    ITEM_NUMBER_MAX_LENGTH,
     ITEM_SKU_MAX,
     itemFormOf,
     itemFormSchema,
@@ -382,7 +381,9 @@ function CategoryField({ id, error, control }: CategoryFieldProps) {
 }
 
 // 숫자 칸(단가, 기본 안전재고): 숫자만 남김(SO-05 수량 칸과 같은 방식 — 붙여 넣은 쉼표, 공백도 빠짐). 그래서 0 이상 정수만 들어오고,
-// 화면 검사는 비었는지와 int 상한만 봄. 값은 글자로 두고 보낼 때 Number(양식 모델)
+// 화면 검사는 비었는지와 int 상한만 봄. 값은 글자로 두고 보낼 때 Number(양식 모델).
+// maxLength를 두지 않음: 브라우저는 숫자만 남기기 전 글자 수로 자르므로 '2,147,483,647'을 붙여 넣으면 '2,147,483,'까지만 들어가
+// 2147483으로 말없이 저장됨(PR #117 리뷰). 긴 숫자는 상한 검사가 칸 아래 오류로 막음(아주 길면 Number가 Infinity라 역시 상한 초과)
 function NumberField({ control, name, label }: { control: Control<ItemForm>; name: 'unitPrice' | 'defaultSafetyStock'; label: string }) {
     const {
         field: { ref, name: fieldName, value, onChange, onBlur },
@@ -393,7 +394,6 @@ function NumberField({ control, name, label }: { control: Control<ItemForm>; nam
             label={label}
             required
             inputMode="numeric"
-            maxLength={ITEM_NUMBER_MAX_LENGTH}
             error={error?.message}
             ref={ref}
             name={fieldName}
