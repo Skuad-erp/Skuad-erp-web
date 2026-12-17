@@ -70,10 +70,12 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         return () => window.clearTimeout(timer)
     }, [query, keyword])
 
-    // 키보드로 가리킨 줄이 상자 밖이면 보이게 스크롤
+    // 키보드로 가리킨 줄이 상자 밖이면 보이게 스크롤. search.data: 결과를 기다리는 동안 ↓로 내려간 뒤 새 결과가 오면 번호는
+    // 같아도 줄 위치가 바뀜(긴 이름 줄은 줄바꿈으로 더 높음) — 새 결과를 그린 뒤 다시 맞춤(PR #109 리뷰 4차). effect 안에서 쓰지는
+    // 않는 신호용 값. rows는 데이터가 없으면 렌더마다 새 배열([])이라 쓰지 않음
     useEffect(() => {
         if (open && activeIndex >= 0) document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' })
-    }, [open, activeIndex, listId])
+    }, [open, activeIndex, listId, search.data])
 
     // 닫기 — 고르지 않고 닫으면 친 글자를 버려 원래 고른 부품이 다시 보임. 다음에 열 때 빈 검색어(앞 10건)부터
     const close = () => {
