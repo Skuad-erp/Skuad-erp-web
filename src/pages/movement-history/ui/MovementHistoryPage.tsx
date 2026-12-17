@@ -65,7 +65,7 @@ export function MovementHistoryPage() {
                 <h1 className="text-title text-text">재고 이력</h1>
             </div>
 
-            <div className="flex shrink-0 items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: CM-03 [필터 초기화]를 누르면 아직 적용 전인 입력 글자도 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -74,7 +74,7 @@ export function MovementHistoryPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 <MultiSelect
                     label="창고"
@@ -120,17 +120,17 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         header: '일시',
         sortField: 'occurredAt',
         tone: 'muted',
-        className: 'w-36',
+        width: 144,
         render: (row) => formatDateTime(row.occurredAt),
     },
-    { key: 'sku', header: 'SKU', tone: 'muted', className: 'w-37', render: (row) => row.sku },
+    { key: 'sku', header: 'SKU', tone: 'muted', width: 148, render: (row) => row.sku },
     { key: 'name', header: '부품명', sortField: 'name', tone: 'strong', render: (row) => row.itemName },
-    { key: 'warehouse', header: '창고', sortField: 'warehouse', className: 'w-32', render: (row) => row.warehouseName },
+    { key: 'warehouse', header: '창고', sortField: 'warehouse', width: 128, render: (row) => row.warehouseName },
     {
         key: 'type',
         header: '유형',
         sortField: 'type',
-        className: 'w-20',
+        width: 80,
         render: (row) => <span className={MOVEMENT_TYPE_TONE[row.type]}>{MOVEMENT_TYPE_LABEL[row.type]}</span>,
     },
     {
@@ -138,13 +138,13 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         header: '수량',
         sortField: 'quantity',
         align: 'right',
-        className: 'w-20',
+        width: 80,
         render: (row) => <span className={MOVEMENT_TYPE_TONE[row.type]}>{formatSignedNumber(row.quantity)}</span>,
     },
     // 사유 뒤에 출처 번호(PO, SO, ADJ). 링크는 걸지 않음: 화면 명세가 '표시'까지이고, 원천 상세는 권한이 따로라서
     // (FR-MV-03 'ADJ 상세는 관리 권한만', 발주와 구매 주문은 그 주문의 권한). 초기 재고는 번호가 없음
-    { key: 'reason', header: '사유와 출처', className: 'w-52 pl-6', render: (row) => <ReasonCell row={row} /> },
-    { key: 'actor', header: '담당자', sortField: 'actor', className: 'w-32', render: (row) => <ActorCell row={row} /> },
+    { key: 'reason', header: '사유와 출처', width: 208, className: 'pl-6', render: (row) => <ReasonCell row={row} /> },
+    { key: 'actor', header: '담당자', sortField: 'actor', width: 128, render: (row) => <ActorCell row={row} /> },
 ]
 
 // 모르는 사유 코드(현장 사용처럼 서버에 새로 생긴 값)는 코드 그대로 — 빈칸으로 보이지 않게

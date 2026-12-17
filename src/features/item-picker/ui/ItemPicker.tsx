@@ -70,10 +70,26 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         return () => window.clearTimeout(timer)
     }, [query, keyword])
 
-    // 키보드로 가리킨 줄이 상자 밖이면 보이게 스크롤
+    // 키보드, 마우스로 가리킨 줄이 상자 밖이면 보이게 스크롤. 목록이 화면 아래로 넘쳤으면 화면도 따라감 — 키보드만 쓰는 사람이
+    // ↓로 내려간 줄을 볼 수 있게(창 높이 500에서 10번째 줄은 화면이 따라가야 보임)
     useEffect(() => {
         if (open && activeIndex >= 0) document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' })
     }, [open, activeIndex, listId])
+
+    // 새 결과가 오면 목록 안에서만 다시 맞춤. 결과를 기다리는 동안 ↓로 내려간 뒤 새 결과가 오면 번호는 같아도 줄 위치가 바뀜
+    // (긴 이름 줄은 줄바꿈으로 더 높음, PR #109 리뷰 4차). scrollIntoView는 화면과 모달 본문까지 움직여, 결과를 기다리며 화면을
+    // 올린 사람을 되돌렸음(리뷰 5차) — 결과 도착은 사용자가 한 동작이 아니라 목록의 scrollTop만 바꿈. search.data는 effect 안에서
+    // 쓰지 않는 신호용 값(rows는 데이터가 없으면 렌더마다 새 배열이라 안 씀). 키로 옮길 때도 돌지만 위 effect가 이미 맞춰 할 일이 없음
+    useEffect(() => {
+        const list = document.getElementById(listId)
+        const row = document.getElementById(`${listId}-${activeIndex}`)
+        if (!open || !list || !row) return
+        // 화면 좌표끼리 비교 — 목록 위에 '검색 결과 N건' 줄이 있어 offsetTop은 기준 요소에 따라 달라짐
+        const box = list.getBoundingClientRect()
+        const line = row.getBoundingClientRect()
+        if (line.top < box.top) list.scrollTop -= box.top - line.top
+        else if (line.bottom > box.bottom) list.scrollTop += line.bottom - box.bottom
+    }, [open, activeIndex, listId, search.data])
 
     // 닫기 — 고르지 않고 닫으면 친 글자를 버려 원래 고른 부품이 다시 보임. 다음에 열 때 빈 검색어(앞 10건)부터
     const close = () => {
@@ -153,6 +169,10 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                         aria-controls={hasList ? listId : undefined}
                         aria-activedescendant={hasList ? rowId(activeIndex) : undefined}
                         aria-describedby={value ? chosenId : undefined}
+                        // 좁은 칸에서 말줄임된 부품명과 SKU 전체를 마우스로 확인(PR #109 리뷰 2차). 고른 표시는 마우스를 받지 않아
+                        // (pointer-events-none) 그 위에 올려도 이 입력칸의 툴팁이 뜸. 화면 읽기 프로그램은 aria-describedby를 읽고
+                        // title은 설명으로 한 번 더 읽지 않음(이름은 aria-label, 설명은 aria-describedby가 먼저)
+                        title={value ? `${value.name} ${value.sku}` : undefined}
                         autoComplete="off"
                         value={query}
                         placeholder={showChosen ? '' : value ? `${value.name} ${value.sku}` : '부품명 또는 SKU 검색'}
@@ -172,8 +192,11 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                 showChosen ? '' : 'sr-only'
                             }`}
                         >
+                            {/* 부품명이 먼저 줄고(말줄임), 그래도 모자라면 SKU도 말줄임. SKU 최대 폭은 글자 영역 - 간격(gap-2, 8px)이라
+                                부품명이 0이 돼도 칸 밖으로 넘지 않음. 줄이지 않던 때는 좁은 검색칸(SO-05 창 1280)에서 SKU가 ▾와 옆 칸 위로
+                                넘침(PR #109 리뷰). 화면 읽기 프로그램은 전체 이름과 SKU를 읽음(aria-describedby) */}
                             <span className="truncate text-body-strong text-text">{value.name}</span>
-                            <span className="shrink-0 text-caption text-text-secondary">{value.sku}</span>
+                            <span className="max-w-[calc(100%-0.5rem)] shrink-0 truncate text-caption text-text-secondary">{value.sku}</span>
                         </span>
                     )}
                 </div>
@@ -181,10 +204,13 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
             </div>
 
             {open && (
-                // 누를 때 커서를 가져가지 않음 — 입력칸에 커서가 남아 계속 칠 수 있고, 위의 onBlur가 닫지 않음
+                // 누를 때 커서를 가져가지 않음 — 입력칸에 커서가 남아 계속 칠 수 있고, 위의 onBlur가 닫지 않음.
+                // 창 640 이상에서 최소 폭 320(이 PR 전 검색칸 폭): 좁은 검색칸(SO-05 창 1280에서 162)에서도 결과 줄이 덜 접힘
+                // (PR #109 리뷰 2차). 검색칸보다 넓으면 오른쪽 칸 위로 겹쳐 펼쳐짐(z-10). 640 미만은 검색칸 폭 그대로 — 창 400 아래에서
+                // 재고 조정 모달 본문(337)보다 넓어져 본문에 가로 스크롤이 생겼음(리뷰 3차). 창 640이면 모달 본문 520이라 320이 들어감
                 <div
                     onMouseDown={(e) => e.preventDefault()}
-                    className={`absolute top-full left-0 z-10 mt-1 w-full pb-2 ${DROPDOWN_SURFACE}`}
+                    className={`absolute top-full left-0 z-10 mt-1 w-full pb-2 sm:min-w-80 ${DROPDOWN_SURFACE}`}
                 >
                     {search.isError && !search.isFetching ? (
                         // 조회 실패 — Figma에 없어 최소 문구(CM-10 모양을 줄인 것). Enter로도 다시 시도
@@ -222,15 +248,18 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                                 aria-disabled={disabled || undefined}
                                                 onClick={() => choose(index)}
                                                 onMouseMove={() => setActive(index)}
-                                                className={`flex h-11 items-center gap-2 px-3 ${
+                                                className={`flex min-h-11 items-center gap-2 px-3 py-1.5 ${
                                                     disabled ? 'cursor-not-allowed' : 'cursor-pointer'
                                                 } ${index === activeIndex ? DROPDOWN_ROW_ACTIVE : ''}`}
                                             >
+                                                {/* 부품명과 SKU는 말줄임 대신 줄바꿈: 앞부분이 같은 긴 이름도 고르기 전에 끝까지 보임(마우스, 키보드, 터치 모두,
+                                                    PR #109 리뷰 3차). 띄어쓰기와 하이픈에서 먼저 끊고, 끊을 곳 없는 긴 SKU만 칸 끝에서 끊음(wrap-anywhere).
+                                                    한 줄 이름은 지금처럼 44(min-h-11, Figma 448:2990) */}
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className={`truncate text-body ${disabled ? 'text-text-hint' : 'text-text'}`}>
+                                                    <span className={`wrap-anywhere text-body ${disabled ? 'text-text-hint' : 'text-text'}`}>
                                                         {row.name}
                                                     </span>
-                                                    <span className={`truncate text-caption ${disabled ? 'text-text-hint' : 'text-text-secondary'}`}>
+                                                    <span className={`wrap-anywhere text-caption ${disabled ? 'text-text-hint' : 'text-text-secondary'}`}>
                                                         {row.sku}
                                                     </span>
                                                 </span>

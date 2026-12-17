@@ -15,8 +15,13 @@ export type Column<T, S extends string = string> = {
     sortField?: S // 있으면 머리줄을 눌러 정렬 — API 정렬 필드 이름
     align?: 'left' | 'right' // 숫자는 오른쪽(Figma TableCell '숫자')
     tone?: 'strong' | 'muted' // 강조(부품명 등) · 보조(SKU 등) — Figma TableCell
-    // 열 너비 등 — 머리칸 · 칸에 함께. 표가 고정 배치(table-fixed)라 너비(w-*)를 준 열은 그 너비 그대로,
-    // 안 준 열들이 남은 폭을 나눠 가짐 — 보통 가장 긴 글자 열(부품명 등) 하나만 비워 둠
+    // 열 너비(px). 표가 고정 배치(table-fixed)라 너비를 준 열은 그 너비 그대로, 안 준 열들이 남은 폭을 나눠 가짐
+    // — 보통 가장 긴 글자 열(부품명 등) 하나만 비워 둠. 클래스(w-*)가 아니라 숫자인 이유: 표 최소 폭을 여기서 더해 구해서(아래 minWidth)
+    width?: number
+    // 너비를 안 준 열의 최소 폭(px, 기본 FLEX_MIN_WIDTH). 표 상자가 '너비 합 + 최소 폭'보다 좁으면 열을 더 줄이지 않고
+    // 표 안에서 가로 스크롤. 없으면 이 열이 0까지 줄어 머리칸 글자가 옆 칸에 겹치고 칸 글자는 사라짐(12/16 창 너비 1280 이하)
+    minWidth?: number
+    // 칸 여백 등 — 머리칸, 칸에 함께
     className?: string
     // 줄 고르기 버튼(키보드, 화면 읽기 프로그램용)을 둘 칸. 없으면 첫 칸. US-01은 이름 칸(화면 명세 '이름은 버튼으로')
     rowButton?: boolean
@@ -44,6 +49,8 @@ type DataTableProps<T, S extends string> = {
 type View = 'loading' | 'rows' | 'empty' | 'no-result' | 'error'
 
 const SKELETON_ROWS = 10 // Figma CM-09
+// 너비를 안 준 열의 기본 최소 폭: 머리칸 글자(정렬 화살표 포함, 다섯 글자 안팎)와 칸 여백이 들어가는 폭
+const FLEX_MIN_WIDTH = 96
 const TONE = { strong: 'text-body-strong text-text', muted: 'text-body text-text-secondary' } as const
 // 칸 좌우 여백 — 표 상자 가장자리는 16(Figma 표 상자 글자 시작 x16), 열 사이는 6 + 6.
 // 모두 16이면 IV-01(상세 패널 옆 740px)에서 7열이 다 들어가지 않음(가장 긴 시드 값 기준 823px 필요, 12/7 측정),
@@ -73,6 +80,8 @@ export function DataTable<T, S extends string>({
         columns.findIndex((col) => col.rowButton),
         0,
     )
+    // 표 최소 폭 = 열 너비 합 + 늘어나는 열의 최소 폭. 넓은 화면(Figma 1440)에서는 상자가 더 넓어 아무것도 바뀌지 않음
+    const minWidth = columns.reduce((sum, col) => sum + (col.width ?? col.minWidth ?? FLEX_MIN_WIDTH), 0)
 
     return (
         // 높이: 행만큼(flex-initial — 행이 적으면 상자가 줄고 아래 줄이 마지막 행 바로 아래), 화면을 넘으면
@@ -102,7 +111,7 @@ export function DataTable<T, S extends string>({
             <div className="isolate flex min-h-0 flex-1 flex-col overflow-auto">
                 {/* table-fixed: 열 너비를 머리칸 너비로만 정함 — 자동 배치면 검색 · 필터 · 페이지마다 칸 글자 길이에 따라
                     열 너비가 바뀌어 표가 흔들림. 넘치는 글자는 칸 안에서 말줄임 */}
-                <table className="w-full table-fixed border-collapse">
+                <table className="w-full table-fixed border-collapse" style={{ minWidth }}>
                     {/* z-10: 고른 줄 막대(첫 칸 relative + ::before)는 위치가 정해진 요소라, 쌓임 순서가 없으면
                         문서 순서상 뒤에 오는 그 칸이 스크롤할 때 고정 머리줄 위에 그려짐 */}
                     <thead className="sticky top-0 z-10 bg-divider">
@@ -115,14 +124,17 @@ export function DataTable<T, S extends string>({
                                         key={col.key}
                                         scope="col"
                                         aria-sort={sorted ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
-                                        className={`h-10 ${CELL_X} text-caption-strong whitespace-nowrap text-text-secondary ${
+                                        // 열 너비는 머리칸에만(고정 배치는 첫 줄로 정함). truncate: 그래도 칸보다 긴 머리글은 옆 칸 위로 넘치지 않고 말줄임
+                                        style={{ width: col.width }}
+                                        className={`h-10 ${CELL_X} truncate text-caption-strong text-text-secondary ${
                                             col.align === 'right' ? 'text-right' : 'text-left'
                                         } ${col.className ?? ''}`}
                                     >
                                         {field === undefined ? (
                                             col.header
                                         ) : (
-                                            <button type="button" onClick={() => list.toggleSort(field)} className="cursor-pointer">
+                                            // 정렬 버튼도 머리칸 폭 안에서 말줄임(인라인 블록이라 머리칸의 말줄임이 안쪽 글자에 닿지 않음)
+                                            <button type="button" onClick={() => list.toggleSort(field)} className="max-w-full cursor-pointer truncate align-middle">
                                                 {col.header}
                                                 {sorted && <span aria-hidden>{direction === 'asc' ? ' ↑' : ' ↓'}</span>}
                                             </button>

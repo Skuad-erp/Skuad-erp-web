@@ -91,7 +91,7 @@ export function UsersPage() {
                 </Button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 초기화를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -100,7 +100,7 @@ export function UsersPage() {
                     maxLength={100}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 <Select
                     label="권한"
@@ -181,23 +181,24 @@ function makeColumns(
     menuItems: (row: UserRow) => RowMenuItem[],
 ): readonly Column<UserRow, UserSortField>[] {
     return [
-        { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', className: 'w-24', render: (row) => row.employeeNumber },
-        { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, className: 'w-24', render: (row) => row.name },
+        { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 96, render: (row) => row.employeeNumber },
+        { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 96, render: (row) => row.name },
         { key: 'tenancy', header: '소속', sortField: 'tenancyCode', render: (row) => tenancyName(row.tenancyCode) },
-        { key: 'role', header: '권한', sortField: 'role', className: 'w-28', render: (row) => ROLE_LABEL[row.role] },
+        { key: 'role', header: '권한', sortField: 'role', width: 112, render: (row) => ROLE_LABEL[row.role] },
         {
             key: 'status',
             header: '상태',
             sortField: 'status',
-            className: 'w-28 pl-6',
+            width: 112,
+            className: 'pl-6',
             render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
         },
-        { key: 'createdAt', header: '가입일', sortField: 'createdAt', className: 'w-24', render: (row) => row.createdAt },
+        { key: 'createdAt', header: '가입일', sortField: 'createdAt', width: 96, render: (row) => row.createdAt },
         {
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.employeeNumber} 메뉴`} items={menuItems(row)} />,
         },
     ]

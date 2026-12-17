@@ -85,7 +85,9 @@ export function InventoryPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        // min-w-250(1000): 표 상자 최소 520(쪽 번호 '1 … 41'과 페이지당이 겹치지 않는 폭) + 간격 16 + 상세 패널 400 + 좌우 여백 64.
+        // 첫 줄을 늘 골라 패널이 거의 항상 열려 있어서, 창이 1220보다 좁으면 표를 더 줄이지 않고 화면이 가로 스크롤(12/16)
+        <div className="flex h-screen min-w-250 flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
                     재고 조회
@@ -115,7 +117,7 @@ export function InventoryPage() {
                 <KpiTile label="최근 7일 조정" value={kpi?.recentAdjustmentCount} isError={summary.isError} onRetry={refresh} />
             </div>
 
-            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key — 초기화(필터 줄 · CM-03)를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -124,7 +126,7 @@ export function InventoryPage() {
                     maxLength={50}
                     value={list.params.keyword ?? ''}
                     onSearch={(keyword, options) => list.setFilter('keyword', keyword, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 {/* 지점은 자기 지점 고정 — 선택 목록을 기다리지 않고 소속 코드로 보여 줌(지점 소속 코드 = 지점 창고 코드) */}
                 <MultiSelect
@@ -230,15 +232,15 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
             </>
         ),
     },
-    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', className: 'w-37', render: (row) => row.sku },
-    { key: 'warehouse', header: '창고', sortField: 'warehouse', className: 'w-26', render: (row) => row.warehouseName },
+    { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', width: 148, render: (row) => row.sku },
+    { key: 'warehouse', header: '창고', sortField: 'warehouse', width: 104, render: (row) => row.warehouseName },
     {
         key: 'currentQuantity',
         header: '현재고',
         sortField: 'currentQuantity',
         align: 'right',
         tone: 'strong',
-        className: 'w-16',
+        width: 64,
         render: (row) => formatNumber(row.currentQuantity),
     },
     {
@@ -247,7 +249,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'safetyStock',
         align: 'right',
         tone: 'muted',
-        className: 'w-19',
+        width: 76,
         // 부품 기본값을 쓰면 "기본"(화면 명세 IV-01) — 숫자 앞에 둬서 숫자 끝이 열 오른쪽에 맞게
         render: (row) => (
             <>
@@ -260,7 +262,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'status',
         header: '상태',
         sortField: 'status',
-        className: 'w-13',
+        width: 52,
         render: (row) => <StatusDot tone={STOCK_STATUS_TONE[row.status]}>{STOCK_STATUS_LABEL[row.status]}</StatusDot>,
     },
     {
@@ -269,7 +271,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         sortField: 'lastAdjustedAt',
         align: 'right',
         tone: 'muted',
-        className: 'w-25',
+        width: 100,
         render: (row) => (row.lastAdjustedAt ? formatMonthDayTime(row.lastAdjustedAt) : '—'),
     },
 ]

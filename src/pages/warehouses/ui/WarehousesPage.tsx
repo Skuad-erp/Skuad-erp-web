@@ -139,7 +139,7 @@ export function WarehousesPage() {
                 />
             </div>
 
-            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key — 초기화를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
                 <SearchInput
                     key={list.resetVersion}
@@ -148,7 +148,7 @@ export function WarehousesPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
-                    className="flex-1"
+                    className="min-w-50 flex-1"
                 />
                 <Select
                     label="유형"
@@ -216,13 +216,13 @@ export function WarehousesPage() {
 // 너비는 주소만 비워 남은 폭을 갖게 함(DataTable table-fixed). 긴 주소는 말줄임, 마우스를 올리면 전체(화면 명세)
 function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
     const columns: Column<WarehouseRow, WarehouseSortField>[] = [
-        { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', className: 'w-36', render: (row) => row.code },
-        { key: 'name', header: '창고명', sortField: 'name', className: 'w-48', render: (row) => row.name },
-        { key: 'type', header: '유형', sortField: 'type', className: 'w-24', render: (row) => WAREHOUSE_TYPE_LABEL[row.type] },
+        { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', width: 144, render: (row) => row.code },
+        { key: 'name', header: '창고명', sortField: 'name', width: 192, render: (row) => row.name },
+        { key: 'type', header: '유형', sortField: 'type', width: 96, render: (row) => WAREHOUSE_TYPE_LABEL[row.type] },
         {
             key: 'supply',
             header: '담당 창고',
-            className: 'w-36',
+            width: 144,
             // 지점만 담당 본사 창고가 있음(FR-WH-02, 본사는 null)
             render: (row) => row.supplyWarehouse?.name ?? '—',
         },
@@ -243,7 +243,8 @@ function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): 
             key: 'status',
             header: '상태',
             sortField: 'active',
-            className: 'w-28 pl-6',
+            width: 112,
+            className: 'pl-6',
             render: (row) => {
                 const status = warehouseStatusOf(row.active)
                 return <StatusDot tone={status.tone}>{status.label}</StatusDot>
@@ -255,7 +256,7 @@ function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): 
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.code} 메뉴`} items={menuItems(row)} />,
         })
     return columns

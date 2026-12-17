@@ -110,12 +110,13 @@ export function VendorsPage() {
 // 4열(코드, 이름, 상태, ⋮). 정렬 단추 없음(서버 코드 오름차순 고정). 너비는 이름만 비워 남은 폭을 갖게 함(DataTable table-fixed)
 function makeColumns(menuItems: (row: VendorRow) => RowMenuItem[]): readonly Column<VendorRow, 'vendorCode'>[] {
     return [
-        { key: 'vendorCode', header: '공급사 코드', tone: 'strong', className: 'w-40', render: (row) => row.vendorCode },
+        { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 160, render: (row) => row.vendorCode },
         { key: 'name', header: '공급사 이름', render: (row) => row.name },
         {
             key: 'status',
             header: '상태',
-            className: 'w-28 pl-6',
+            width: 112,
+            className: 'pl-6',
             render: (row) => {
                 const status = vendorStatusOf(row.active)
                 return <StatusDot tone={status.tone}>{status.label}</StatusDot>
@@ -125,7 +126,7 @@ function makeColumns(menuItems: (row: VendorRow) => RowMenuItem[]): readonly Col
             key: 'menu',
             header: '',
             align: 'right',
-            className: 'w-14',
+            width: 56,
             render: (row) => <RowMenu label={`${row.vendorCode} 메뉴`} items={menuItems(row)} />,
         },
     ]
