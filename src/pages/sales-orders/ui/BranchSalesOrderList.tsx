@@ -55,7 +55,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
             refetch: orders.refetch,
         },
         user,
-        branchOf: () => ({ code: branchCode, label: branchLabel }), // 서버가 자기 지점 주문만 줌(줄에 지점이 없어도 앎)
+        branchOf: () => ({ code: branchCode, label: branchLabel }), // 서버가 자기 지점 주문만 줘서 줄의 branchCode와 같음
     })
     // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
     const columns = makeColumns(rowActions.menuItems)

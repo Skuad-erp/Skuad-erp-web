@@ -42,8 +42,8 @@ export function HqSalesOrderList() {
     }, [tenancies.data, urlWarehouseCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
     const warehouseCode = tenancies.data && urlWarehouseCode && !branchNames.has(urlWarehouseCode) ? undefined : urlWarehouseCode
-    // 줄의 요청 지점 이름. 소속 목록을 못 받으면 코드(계정 블록 칩과 같은 기준), 줄에 지점이 없으면(확인 대기, 신다솔 ⑫) undefined
-    const branchLabelOf = (row: SalesOrderRow) => (row.branchCode ? (branchNames.get(row.branchCode) ?? row.branchCode) : undefined)
+    // 줄의 요청 지점 이름. 소속 목록을 못 받으면 코드(계정 블록 칩과 같은 기준)
+    const branchLabelOf = (row: SalesOrderRow) => branchNames.get(row.branchCode) ?? row.branchCode
 
     const orders = useSalesOrders({
         page,
@@ -177,14 +177,14 @@ export function HqSalesOrderList() {
 
 // 10열(Figma 353:3505 — 요청번호 · 요청 지점 · 요청자 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 총 금액 · 상태 · ⋮).
 // 정렬은 요청일 · 총 수량 · 금액(화면 명세 SO-01). 너비는 요청자만 비워 남은 폭을 갖게 함(DataTable table-fixed)
-// 지점, 요청자, 총 금액은 목록 줄에 아직 없을 수 있어(확인 대기, 신다솔 ⑫) 없으면 "—"(정렬은 서버가 해서 금액 정렬은 그대로 됨)
+// 지점과 총 금액은 늘 옴(Sales #15, #112). 요청자만 비어 있을 수 있어 아래 requesterOf가 "—"로 그림
 function makeColumns(
-    branchLabelOf: (row: SalesOrderRow) => string | undefined,
+    branchLabelOf: (row: SalesOrderRow) => string,
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
         { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => <SoNumberLink row={row} /> },
-        { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) ?? '—' },
+        { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) },
         { key: 'requester', header: '요청자', render: requesterOf },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
@@ -203,7 +203,7 @@ function makeColumns(
             sortField: 'totalAmount',
             align: 'right',
             width: 128,
-            render: (row) => (row.totalAmount === undefined ? '—' : `₩${formatNumber(row.totalAmount)}`),
+            render: (row) => `₩${formatNumber(row.totalAmount)}`,
         },
         { key: 'status', header: '상태', width: 112, className: 'pl-6', render: (row) => <OrderStatusCell row={row} /> },
         {
@@ -216,6 +216,6 @@ function makeColumns(
     ]
 }
 
-// 요청자: 이름과 역할(전과 같은 표시, Figma 353:3505). 줄에 없으면(확인 대기, 신다솔 ⑫) "—"
+// 요청자: 이름과 역할(전과 같은 표시, Figma 353:3505). 이름이 없으면(서버 시드 주문) "—", 역할이 없으면(자동 발주) 이름만
 const requesterOf = (row: SalesOrderRow) =>
     row.requesterName ? [row.requesterName, row.requesterRole && ROLE_LABEL[row.requesterRole]].filter(Boolean).join(' · ') : '—'
