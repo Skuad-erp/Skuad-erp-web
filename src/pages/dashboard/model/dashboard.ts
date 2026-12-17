@@ -63,6 +63,6 @@ export function useBranchName() {
 }
 
 export function useWarehouseName() {
-    const { data } = useWarehouseOptions()
+    const { data } = useWarehouseOptions({ throwOnError: false })
     return (code: string) => data?.find((w) => w.code === code)?.name ?? code
 }
