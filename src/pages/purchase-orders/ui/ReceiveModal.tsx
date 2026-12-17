@@ -9,7 +9,7 @@
 import { useId, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { failureOf, isAlreadyApplied, sessionGeneration } from '@/features/order-recovery'
+import { failureOf, isAlreadyApplied, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import { ApiError, useReceivePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
 import { formatNumber, seoulToday } from '@/shared/lib'
 import { Button, Modal, UnitChip, useToast } from '@/shared/ui'
@@ -79,7 +79,9 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
                     }
                 }
                 onClose() // 닫고 알림: 열린 동안은 토스트가 dim 아래에 가려짐
+                // 422 다른 내용으로 이미 반영됨: 서버 문구 토스트, 다시 보내지 않고 결과 확인(발주 출고와 같음, #118)
                 if (isAlreadyApplied(error)) {
+                    showToast({ message: (error as ApiError).message })
                     recovery.start(poNumber, 'receive', 'applied')
                     return
                 }
@@ -89,7 +91,8 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
                     recovery.start(poNumber, 'receive')
                     return
                 }
-                if (failure === 'refused') showToast({ message: (error as ApiError).message })
+                // 서버 문구 토스트. 입고일 말고 다른 칸의 400(lines[i].receivedQuantity, Inventory가 넘긴 줄 사유 등)은 details의 서버 문구(#118)
+                if (failure === 'refused') showToast({ message: refusalMessage(error as ApiError) })
             },
         )
     }
