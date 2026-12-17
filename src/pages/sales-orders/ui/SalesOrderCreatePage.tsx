@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router'
 import { useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
-import { failureOf } from '@/features/order-recovery'
+import { failureOf, refusalMessage } from '@/features/order-recovery'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
 import { Button, ConfirmModal, useToast } from '@/shared/ui'
@@ -23,6 +23,7 @@ import {
     toFieldName,
     toPricedLine,
     toRequestBody,
+    tooLargeQuantityMessage,
     totalsByUnit,
     type RequestFieldName,
     type RequestForm,
@@ -80,9 +81,12 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
 
     const openConfirm = (values: RequestForm) => setPending(toRequestBody(values))
 
-    // 화면 검증 실패 — 칸이 있는 오류는 RHF가 첫 칸으로 커서를 옮김. 고른 품목 0줄은 칸이 없어 첫 줄 부품 칸으로
+    // 화면 검증 실패 — 칸이 있는 오류는 RHF가 첫 칸으로 커서를 옮김. 고른 품목 0줄은 칸이 없어 첫 줄 부품 칸으로.
+    // 수량이 상한을 넘은 줄은 빨간 테두리만으로 이유가 안 보여 토스트로(#118)
     const onInvalid = (invalid: FieldErrors<RequestForm>) => {
         if (invalid.lines?.root && !invalid.desiredArrivalDate) setFocus('lines.0.item')
+        const tooLarge = tooLargeQuantityMessage(lines)
+        if (tooLarge) showToast({ message: tooLarge })
     }
 
     const submit = () => {
@@ -117,7 +121,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
     }
 
     // 400 VALIDATION_ERROR — details 키를 칸에 붙임(서버 문구 그대로). 줄 칸은 빨간 테두리라 문구가 안 보여서
-    // 첫 줄 오류는 토스트로 'N번째 줄'과 함께 알림. 붙일 칸이 하나도 없으면 서버 문구 토스트(설계 5장)
+    // 첫 줄 오류는 토스트로 'N번째 줄'과 함께 알림. 붙일 칸이 하나도 없으면 details의 첫 서버 문구 토스트(설계 5장). 예: warehouseCode
+    // (소속 지점이나 담당 본사 창고 비활성), urgency — 맨 위 문구는 늘 '요청 값이 올바르지 않습니다.'라 이유가 안 보여서(#118)
     const showValidationError = (error: ApiError, formIndexes: readonly number[]) => {
         const details = (error.details ?? {}) as Record<string, string>
         let first: RequestFieldName | null = null
@@ -131,7 +136,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
             if (line && !lineMessage) lineMessage = `${Number(line[1]) + 1}번째 줄: ${message}`
         }
         if (!first) {
-            showToast({ message: error.message })
+            showToast({ message: refusalMessage(error) })
             return
         }
         if (lineMessage) showToast({ message: lineMessage })

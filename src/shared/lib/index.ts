@@ -1,6 +1,6 @@
 export { HQ, BRANCH, ADMIN_ONLY, HQ_MANAGERS, ALL_ROLES, HOME_BY_ROLE, ROLE_LABEL, NAV_GROUPS } from './permissions'
 export type { Role } from './permissions'
-export { loginSchema, changePasswordSchema, newPasswordSchema, passwordRules, PASSWORD_RULES_ERROR } from './validation'
+export { INT_MAX, loginSchema, changePasswordSchema, newPasswordSchema, passwordRules, PASSWORD_RULES_ERROR } from './validation'
 export type { LoginForm, ChangePasswordForm } from './validation'
 export { useListParams, useLastPageFallback } from './useListParams'
 export type { SortDirection, ListConfig, ListControls } from './useListParams'
