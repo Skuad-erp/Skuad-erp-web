@@ -159,10 +159,11 @@ export const purchaseOrdersApi = {
         http.get<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, { signal }).then((res) => res.data),
     // 초안 작성(PO-02 등록). 응답은 번호와 상태만
     create: (body: CreatePurchaseOrderBody) => http.post<CreatePurchaseOrderResult>('/api/purchase-orders', body).then((res) => res.data),
-    // 초안 수정(PO-02 수정 모드). 응답은 수정된 상세지만 화면은 쓰지 않고 다시 받음(확정, 취소와 같은 흐름)
+    // 초안 수정(PO-02 수정 모드). 응답은 저장 뒤 상세 전체(상세 조회와 같은 toDetailResponse, version도 올린 값, Procurement 3dc8b15).
+    // 수정 훅이 이 응답을 상세 캐시에 넣음(useUpdatePurchaseOrder, PR #119 리뷰)
     update: ({ poNumber, body }: { poNumber: string; body: UpdatePurchaseOrderBody }) =>
         http.patch<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, body).then((res) => res.data),
-    // 본문 없음(취소는 사유 없음, FR-PO-09). 응답은 처리된 상세 전체(서버 cc5e74a)지만 화면은 쓰지 않고 다시 받음(수정과 같음)
+    // 본문 없음(취소는 사유 없음, FR-PO-09). 응답은 처리된 상세 전체(서버 cc5e74a)지만 화면은 쓰지 않고 다시 받음(받기 전에는 refreshFrom 잠금)
     confirm: (poNumber: string) =>
         http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
     cancel: (poNumber: string) =>
@@ -296,13 +297,26 @@ export function useCreatePurchaseOrder() {
 
 // 초안 수정(PO-02 수정 모드): 작성과 같이 다시 보내지 않음. 성공이든 실패든 구매 주문 캐시 전체를 무효화:
 // 성공이면 바뀐 상세, 목록 금액과 예정일을 다시 받고, 실패(409 그사이 확정, 취소, 다른 저장)면 화면이 PO-03으로 가서 지금 상태를 보여 줌(명세 PO-02 오류 처리).
-// 성공 때만 다시 받기를 기다림(PO-03에 바뀐 값이 그려진 채로 도착, 3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음)
+// 성공 때만 다시 받기를 기다림(3초까지만 #118), 실패는 오류 처리를 바로 하도록 기다리지 않음(확정, 취소와 같음).
+// 성공 응답(저장 뒤 상세)은 받자마자 그 주문의 진행 중 상세 조회를 끊고 상세 캐시에 넣음: 다시 받기가 3초를 넘어 PO-03으로 먼저 가도
+// 수정 전 상세로 [확정]을 열어 두지 않게(PR #119 리뷰. 처리 훅은 refreshFrom 잠금이 이 틈을 덮지만 수정에는 그 잠금이 없음).
+// 끊는 이유: 저장 전에 시작한 조회가 뒤에 끝나면 저장 전 상세로 덮어써서. 서버가 확정한 값이라 낙관적 업데이트가 아님. 로그인이
+// 바뀌었으면 넣지 않음(fetchDetail과 같음). 그 뒤 무효화로 서버에서 다시 받는 것은 그대로
 // networkMode 'always'(발주 처리와 같음, #118): 오프라인에서 누르면 미루지 않고 바로 실패(상태 0, 결과 모름 안내)
 export function useUpdatePurchaseOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
-        mutationFn: purchaseOrdersApi.update,
+        mutationFn: async (variables: { poNumber: string; body: UpdatePurchaseOrderBody }) => {
+            const session = tokenStore.getGeneration()
+            const detail = await purchaseOrdersApi.update(variables)
+            if (session === tokenStore.getGeneration()) {
+                const key = purchaseOrderKeys.detail(variables.poNumber)
+                await queryClient.cancelQueries({ queryKey: key, exact: true })
+                queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail)
+            }
+            return detail
+        },
         networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
