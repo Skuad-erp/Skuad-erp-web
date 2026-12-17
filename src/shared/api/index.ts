@@ -180,3 +180,13 @@ export type {
     ReceivePurchaseOrderBody,
     UpdatePurchaseOrderBody,
 } from './purchaseOrders'
+export { dashboardKeys, useActiveItemCount, useInventoryDashboard, useProcurementDashboard, useSalesDashboard } from './dashboard'
+export type {
+    ActiveItemCount,
+    InventoryDashboard,
+    ProcurementDashboard,
+    PurchaseOrderDelay,
+    SalesDashboard,
+    SalesOrderDelay,
+    SalesOrderWaiting,
+} from './dashboard'

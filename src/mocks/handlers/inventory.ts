@@ -8,6 +8,7 @@ import {
     STOCK_STATUSES,
     type AdjustReason,
     type AdjustType,
+    type InventoryDashboard,
     type SingleStock,
     type StockAdjustmentResult,
     type StockItemDetail,
@@ -16,6 +17,7 @@ import {
     type StockSummary,
 } from '@/shared/api'
 import { env } from '@/shared/config'
+import { HQ, type Role } from '@/shared/lib'
 import { currentUser, db, seoulOffsetDateTime, type MockStock, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
@@ -52,10 +54,14 @@ function toRow(stock: MockStock): StockRow {
     }
 }
 
-// 조회 범위 — 지점 사용자는 자기 지점 창고만(ST-API-01 · 02 '지점은 자기 지점')
-function rowsInScope(user: MockUser) {
+const isActiveWarehouse = (code: string) => db.warehouses.some((w) => w.warehouseCode === code && w.active)
+
+// 조회 범위 — 지점 사용자는 자기 지점 창고만(ST-API-01, 02 '지점은 자기 지점').
+// activeOnly: 창고를 직접 고르지 않은 기본 조회(목록, 상세, 위쪽 숫자, 대시보드)는 활성 창고만, 직접 고르면 고른 창고 그대로
+// (비활성도 보임). 서버 StockSearchService.scope와 같은 규칙: 폐점 지점의 빈 재고 행이 '없음'으로 잡히지 않게(PR #115 리뷰)
+function rowsInScope(user: MockUser, { activeOnly }: { activeOnly: boolean }) {
     const stocks = user.tenancyType === 'BRANCH' ? db.stocks.filter((s) => s.warehouseCode === user.tenancyCode) : db.stocks
-    return stocks.map(toRow)
+    return stocks.filter((s) => !activeOnly || isActiveWarehouse(s.warehouseCode)).map(toRow)
 }
 
 // 정렬 값(서버 sort 값) → 비교할 행 필드. name · warehouse만 필드 이름과 다름.
@@ -91,19 +97,37 @@ function guard(request: Request) {
     return { user }
 }
 
+// 위쪽 숫자(ST-API-02) — 조회 범위 전체 기준(검색, 필터 무관, FR-ST-03). 대시보드 재고 지표(KP-API-01)도 같은 계산.
+// 창고를 고르지 않은 범위라 활성 창고만(조정 건수도). 그래서 대시보드에서 눌러 간 IV-01 기본 목록과 숫자가 같음
+function summaryOf(user: MockUser): StockSummary {
+    const rows = rowsInScope(user, { activeOnly: true })
+    return {
+        totalSkuCount: new Set(rows.map((r) => r.sku)).size,
+        shortageCount: rows.filter((r) => r.status === 'SHORTAGE').length,
+        outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
+        // 최근 7일 완료 조정 건수 — 실사 일치(변동 0)도 셈, 시드(초기 재고)는 조정 기록이 아니라 빠짐(FR-ST-03)
+        recentAdjustmentCount: db.adjustments.filter(
+            (a) => inScope(user, a.warehouseCode) && isActiveWarehouse(a.warehouseCode) && Date.now() - a.createdAtMs < WEEK_MS,
+        ).length,
+    }
+}
+
 export const inventoryHandlers = [
     // ST-API-02 위쪽 숫자 — 조회 범위 전체 기준(검색 · 필터 무관, FR-ST-03). /api/stocks보다 앞에 둬도 뒤에 둬도 겹치지 않음(경로 끝이 다름)
     http.get(`${STOCKS}/summary`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
-        const rows = rowsInScope(user)
-        return ok({
-            totalSkuCount: new Set(rows.map((r) => r.sku)).size,
-            shortageCount: rows.filter((r) => r.status === 'SHORTAGE').length,
-            outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
-            // 최근 7일 완료 조정 건수 — 실사 일치(변동 0)도 셈, 시드(초기 재고)는 조정 기록이 아니라 빠짐(FR-ST-03)
-            recentAdjustmentCount: db.adjustments.filter((a) => inScope(user, a.warehouseCode) && Date.now() - a.createdAtMs < WEEK_MS).length,
-        } satisfies StockSummary)
+        return ok(summaryOf(user))
+    }),
+
+    // KP-API-01 대시보드 재고 지표(FR-KP-01) — 본사 역할만(서버 SecurityConfig). 숫자는 위쪽 숫자와 같은 계산(서버 DEC-112)이라
+    // DA-01에서 눌러 간 IV-01의 숫자와 같음. 서버의 daily, asOf는 웹이 쓰지 않아 주지 않음
+    http.get(`${env.apiBaseUrl}/api/inventory/dashboard`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (!(HQ as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+        const { shortageCount, outOfStockCount, recentAdjustmentCount } = summaryOf(user)
+        return ok({ shortageCount, outOfStockCount, recentAdjustmentCount } satisfies InventoryDashboard)
     }),
 
     // ST-API-03 부품별 재고 상세 — 조회 범위 안의 창고별 재고 + 최근 이동 5건(FR-ST-04).
@@ -113,7 +137,7 @@ export const inventoryHandlers = [
         if (!user) return error
         const sku = String(params.sku).trim().toUpperCase() // 서버처럼 공백 제거 · 대문자(설계 7장 SKU)
         const item = db.items.find((i) => i.sku === sku)
-        const rows = rowsInScope(user).filter((r) => r.sku === sku)
+        const rows = rowsInScope(user, { activeOnly: true }).filter((r) => r.sku === sku) // 서버도 상세는 활성 창고만
         if (!item || (user.tenancyType === 'BRANCH' && rows.length === 0)) {
             return fail(404, 'STOCK_NOT_FOUND', '재고 정보를 찾을 수 없습니다.')
         }
@@ -218,7 +242,7 @@ export const inventoryHandlers = [
         if (!warehouseCodes.every(visible)) return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
 
         const needle = keyword.toLowerCase()
-        const filtered = rowsInScope(user).filter(
+        const filtered = rowsInScope(user, { activeOnly: warehouseCodes.length === 0 }).filter(
             (r) =>
                 (!needle || r.itemName.toLowerCase().includes(needle) || r.sku.toLowerCase().includes(needle)) &&
                 (warehouseCodes.length === 0 || warehouseCodes.includes(r.warehouseCode)) &&

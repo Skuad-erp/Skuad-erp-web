@@ -9,14 +9,16 @@ type KpiTileProps = {
     value: number | undefined // 불러오는 중이면 undefined
     isError?: boolean // 조회 실패
     onRetry?: () => void // 실패했을 때 › 자리의 [다시 시도](화면 명세 DA-01 '위젯 오류')
-    onClick?: () => void // 있으면 상자 전체가 버튼 + › — 아래 목록에 필터를 거는 상자
-    selected?: boolean // 그 필터가 지금 걸려 있음
+    onClick?: () => void // 있으면 상자 전체가 버튼 + ›: 아래 목록에 필터를 거는 상자, 또는 다른 목록으로 가는 상자(DA-01)
+    // 그 필터가 지금 걸려 있음. 주지 않으면 aria-pressed를 달지 않음 — 다른 화면으로 가는 상자(DA-01)나 필터를 푸는 상자('전체')는
+    // 켜고 끄는 버튼이 아니라서(화면 읽기 프로그램이 '안 눌림'으로 읽지 않게)
+    selected?: boolean
     valueTone?: 'primary' | 'warning' | 'danger' // 숫자 강조 — PO-01 확정 대기 · 지연 · SO-04 도착 대기 1건 이상(조건은 화면이 정함)
 }
 
 const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning', danger: 'text-danger' } as const
 
-export function KpiTile({ label, value, isError = false, onRetry, onClick, selected = false, valueTone }: KpiTileProps) {
+export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
     // 데이터 → 오류 → 로딩: 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0이 아닌 "—"(CM-10).
     // 불러오는 중은 짧은 줄표 "–"(Figma CM-09 243:5223)
     const failed = value === undefined && isError

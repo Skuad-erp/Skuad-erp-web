@@ -130,9 +130,13 @@ export const warehousesApi = {
 // 응답 없음(http.ts가 status 0)과 503: 서버가 받았는지 모름
 const isOutcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 503)
 
-// 창고 이름이 바뀔 일이 드물어 30초보다 길게 둬도 되지만, 기본값(staleTime 30초)과 다르게 둘 근거가 없어 그대로
-export function useWarehouseOptions() {
-    return useQuery({ queryKey: warehouseKeys.options, queryFn: ({ signal }) => warehousesApi.options(signal) })
+// 창고 이름이 바뀔 일이 드물어 30초보다 길게 둬도 되지만, 기본값(staleTime 30초)과 다르게 둘 근거가 없어 그대로.
+// throwOnError: 코드를 이름으로만 바꾸는 곳(DA-01)은 false를 넘겨 403이어도 화면 전체를 CM-01로 바꾸지 않고 코드를 보임
+// (useTenancies와 같은 기준, PR #115 리뷰). 고르는 칸으로 쓰는 화면은 넘기지 않아 앱 기본값 그대로. 관찰자마다 정하는 옵션이라
+// 같은 키를 여러 화면이 함께 써도 서로 영향이 없음. 옵션은 펼쳐서 넣음 — throwOnError: undefined를 직접 적으면 기본 옵션을
+// 덮어써(TanStack Query가 기본값 위에 펼침) 다른 화면의 403 → CM-01이 꺼지기 때문
+export function useWarehouseOptions(options: { throwOnError?: false } = {}) {
+    return useQuery({ queryKey: warehouseKeys.options, queryFn: ({ signal }) => warehousesApi.options(signal), ...options })
 }
 
 // 비활성까지 모든 창고 — IV-03 창고 필터(FR-MV-03 '비활성 창고 포함', handoff 5장 12/2). 선택 목록(options)은 활성만이라 못 씀
