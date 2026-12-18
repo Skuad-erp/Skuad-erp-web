@@ -1,8 +1,5 @@
-// SO-02 거절 사유 모달 — Figma 'SO-02 상태 거절 사유 모달'(modal-reject)의 문구와 칸 그대로. 다른 점: 폭은 Figma 560이 아니라
-// 공통 폼 모달 520(Modal md, IV-02와 PO-05 기준), 안내 첫 줄은 가운뎃점 없이 번호와 지점을 넣은 대상 줄(확인 모달과 같음). 사유는 드롭다운 하나(Figma, 안내북), 메모는 기타일 때 필수(FR-SO-07).
-// 양식과 거절 요청을 이 모달이 같이 가짐 — 서버 400 details를 칸에 붙이려면 useForm이 있는 곳에서 실패를 받아야 해서.
-// SO-01 행 메뉴에서도 같은 모달을 엶(#62, OrderActionDialogs). 입력 버림(취소, 닫기, Esc): 연 화면이 열 때마다 key를 바꿔 이 컴포넌트를 새로 만듦 — 닫을 때 없애면 열린 dialog가
-// DOM에서 빠져 커서가 연 버튼으로 돌아가지 않음
+// SO-02 거절 사유 모달. 400 details를 칸에 붙이려고 양식과 거절 요청을 이 모달이 같이 가짐
+// 연 화면이 열 때마다 key를 바꿔 새로 만듦(닫을 때 없애면 커서가 연 버튼으로 돌아가지 않음)
 import { useId, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -16,12 +13,12 @@ import { orderSummaryLine, REJECT_REASON_LABEL, type OrderSummary } from '../mod
 
 type RejectModalProps = {
     open: boolean
-    order: OrderSummary // 상세 또는 목록 줄(행 메뉴에서 열 때, #62) — 번호, 품목 수, 총 금액만 씀
+    order: OrderSummary // 번호, 품목 수, 총 금액만 씀(목록 줄로도 열림)
     branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
-    hasShortage: boolean // 부족 품목이 있으면 '재고 부족'을 먼저 골라 둠 — 이 컴포넌트를 만들 때(여는 순간) 값. 목록은 가용 재고를 몰라 false
+    hasShortage: boolean // 여는 순간의 값. 목록은 가용 재고를 몰라 false
     onClose: () => void
-    onUnknownOutcome: () => void // 응답 없음, 503 — 연 화면이 처리 결과 확인(CM-08)을 시작
-    onSucceeded: (refreshFrom: number) => void // 거절 성공 — 처리 훅이 준 다시 받기 경계로 연 화면이 잠금을 기록(PR #65 리뷰 1차, 2차, #62 리뷰)
+    onUnknownOutcome: () => void // 응답 없음, 503이면 연 화면이 결과 확인을 시작
+    onSucceeded: (refreshFrom: number) => void // 처리 훅이 준 다시 받기 경계로 연 화면이 잠금을 기록
 }
 
 export function RejectModal({ open, order, branchLabel, hasShortage, onClose, onUnknownOutcome, onSucceeded }: RejectModalProps) {
@@ -43,7 +40,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
     const pending = reject.isPending
     const close = () => !pending && onClose()
 
-    // 서버 400 VALIDATION_ERROR — details 키가 칸 이름과 같으면 칸 아래에 서버 문구, 첫 칸으로 커서. 붙인 칸이 있으면 true
+    // 400 VALIDATION_ERROR면 칸 아래에 서버 문구를 붙이고 첫 칸으로 커서. 붙인 칸이 있으면 true
     const showFieldErrors = (error: ApiError) => {
         const details = (error.details ?? {}) as Record<string, unknown>
         const fields = (['reasonCode', 'memo'] as const).filter((field) => typeof details[field] === 'string')
@@ -52,8 +49,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
         return fields.length > 0
     }
 
-    // 결과는 mutateAsync의 약속으로 받음 — 응답 전에 화면을 나가도 결과 확인과 잠금이 기록되게. 그사이 사용자가 바뀌었으면 버림
-    // (useRunOrderAction 주석)
+    // mutateAsync로 받아 응답 전에 화면을 나가도 결과가 기록되게 함. 그사이 사용자가 바뀌었으면 버림
     const submit = (values: RejectForm) => {
         const session = sessionGeneration()
         void reject.mutateAsync({ soNumber: order.soNumber, body: toRejectBody(values) }).then(
@@ -65,12 +61,12 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
             },
             (error: unknown) => {
                 if (sessionGeneration() !== session) return
-                // 400은 모달을 열어 둔 채 칸 아래에(입력을 고쳐 다시 보냄). 붙일 칸이 없으면 아래 토스트로
+                // 400은 모달을 열어 둔 채 칸 아래에. 붙일 칸이 없으면 토스트로
                 if (error instanceof ApiError && error.code === 'VALIDATION_ERROR' && showFieldErrors(error)) return
-                onClose() // 닫고 알림 — 열린 동안은 토스트가 dim 아래에 가려짐(Modal이 최상위 층)
-                const failure = failureOf(error) // 승인, 취소와 같은 나눔(useRunOrderAction)
+                onClose() // 모달이 열려 있으면 토스트가 가려져서 먼저 닫음
+                const failure = failureOf(error)
                 if (failure === 'unknown') onUnknownOutcome()
-                // 이미 처리됨, 권한 없음 등 — 서버 문구. 재조회는 훅이 걸어 둠
+                // 이미 처리됨, 권한 없음 등은 서버 문구로. 재조회는 훅이 함
                 if (failure === 'refused') showToast({ message: (error as ApiError).message })
             },
         )
@@ -91,7 +87,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
             initialFocusRef={reasonRef}
             footer={
                 <>
-                    {/* 처리 중에는 aria-disabled — 커서가 머물던 버튼이 잠겨도 커서가 body로 빠지지 않게(ConfirmModal과 같음) */}
+                    {/* disabled 대신 aria-disabled라 처리 중에도 포커스가 버튼에 남음 */}
                     <Button variant="secondary" aria-disabled={pending || undefined} onClick={close} className={pending ? 'cursor-default' : ''}>
                         취소
                     </Button>
@@ -101,7 +97,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
                 </>
             }
         >
-            {/* noValidate — 브라우저 기본 검사 말풍선 대신 칸 아래 문구 */}
+            {/* noValidate: 브라우저 말풍선 대신 칸 아래 문구 */}
             <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)} className="flex flex-col gap-5">
                 <div id={`${fieldId}-context`} className="text-caption text-text-secondary">
                     <p>{orderSummaryLine(order, branchLabel)}</p>
@@ -112,14 +108,13 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
                     <label htmlFor={`${fieldId}-reason`} className="text-caption-strong text-text-secondary">
                         사유<span className="text-danger" aria-hidden> *</span>
                     </label>
-                    {/* 브라우저 기본 <select> — 칸 4개짜리 양식 칸이라 펼친 목록 모양보다 키보드, 화면 읽기 기본 동작을 택함
-                        (필터 줄 Select는 '전체'가 있는 필터용이라 쓰지 않음) */}
+                    {/* 키보드와 화면 읽기 기본 동작 때문에 브라우저 기본 select를 씀 */}
                     <div className="relative">
                         <select
                             {...reason}
                             ref={(el) => {
                                 reason.ref(el)
-                                reasonRef.current = el // 열 때 커서를 여기에(Modal initialFocusRef)
+                                reasonRef.current = el // 열 때 커서를 여기에
                             }}
                             id={`${fieldId}-reason`}
                             aria-required
@@ -129,7 +124,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
                                 reasonCode === '' ? 'text-text-hint' : 'text-text'
                             } ${errors.reasonCode ? 'border-danger' : 'border-border-input focus:border-primary'}`}
                         >
-                            {/* 고르기 전 자리 — 다시 고를 수는 없게 disabled */}
+                            {/* 고르기 전 자리. 다시 고를 수는 없게 disabled */}
                             <option value="" disabled>
                                 사유를 선택해 주세요
                             </option>

@@ -1,7 +1,5 @@
-// US-03 사용자 상세 패널(ADMIN). 설계 docs/designs/us-users.md 2장. 목록 줄의 값이 아니라 상세 응답(GET /api/users/{사번})을 그대로 씀.
-// IV-01 패널과 같은 틀(DetailPanel)이지만 처음엔 닫혀 있고(정할 것 A) 줄을 눌러 열기 때문에 머리에 닫기 버튼을 둠.
-// 아래 버튼(정지 또는 정지 해제, 비밀번호 초기화, 정보 수정)은 다시 받은 상세의 상태로만 그림. 정지와 초기화는 페이지의 확인 모달
-// (onAction, 행 메뉴와 공용), 정보 수정은 페이지의 수정 모달(onEdit, US-04)
+// US-03 사용자 상세 패널(ADMIN). 목록 줄 값이 아니라 상세 응답을 씀
+// 아래 버튼은 다시 받은 상세의 상태로만 그림. 모달은 페이지가 가짐(onAction, onEdit)
 import { IconX } from '@tabler/icons-react'
 import { ApiError, useTenancyName, useUser, type UserDetail } from '@/shared/api'
 import { ROLE_LABEL } from '@/shared/lib'
@@ -10,7 +8,7 @@ import { USER_STATUS_VIEW } from '../model/userList'
 import type { UserActionKind } from './UserActionDialogs'
 
 type UserDetailPanelProps = {
-    employeeNumber: string // 주소 ?selected=의 사번(지금 페이지에 없는 사번이어도 상세를 따로 불러 엶, 정할 것 A)
+    employeeNumber: string // 주소 ?selected=의 사번(지금 페이지에 없어도 상세를 따로 불러 엶)
     onClose: () => void
     onAction: (kind: UserActionKind, user: UserDetail) => void
     onEdit: (user: UserDetail) => void
@@ -18,7 +16,7 @@ type UserDetailPanelProps = {
 
 export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: UserDetailPanelProps) {
     const user = useUser(employeeNumber)
-    // 소속은 코드로 오므로 비활성 포함 소속 목록으로 이름(목록 표와 같은 캐시라 요청이 늘지 않음). 불러오는 중엔 빈칸
+    // 소속 이름은 목록 표와 같은 캐시라 요청이 늘지 않음
     const tenancyName = useTenancyName(user.data?.tenancyCode ?? '')
     const closeButton = (
         <button type="button" aria-label="상세 닫기" onClick={onClose} className="-m-1 shrink-0 cursor-pointer rounded p-1 text-text-secondary">
@@ -26,8 +24,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
         </button>
     )
 
-    // 404(없는 사번)는 보던 내용이 있어도 '찾을 수 없음'으로(처리 뒤 다시 받았는데 404인 경우까지). 문구는 서버 message(IV-01과 같음).
-    // 그 밖의 실패는 보던 내용을 두고(다시 받기 실패), 내용이 없을 때만 다시 시도
+    // 404는 보던 내용이 있어도 '찾을 수 없음'으로. 그 밖의 실패는 보던 내용을 두고, 없을 때만 다시 시도
     const notFound = user.error instanceof ApiError && user.error.status === 404
     if (notFound || !user.data) {
         return (
@@ -45,8 +42,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
 
     const data = user.data
     const suspended = data.status === 'SUSPENDED'
-    // ADMIN 줄 = 본인 줄(ADMIN은 사번 ADMIN 하나, 설계 1장). 서버가 막는 기준(USER_ADMIN_PROTECTED)이 ADMIN 계정이라 역할로 가림.
-    // 본인은 정지, 초기화 없이 정보 수정만(화면 명세 US-03)
+    // ADMIN 계정은 서버가 정지, 초기화를 막아서 정보 수정만
     const protectedAccount = data.role === 'ADMIN'
 
     return (
@@ -57,7 +53,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2.5">
                             <h2 className="truncate text-heading text-text">{data.name}</h2>
-                            {/* 정지는 배지(테두리와 글자 danger, 화면 명세 US-03), 그 밖은 목록과 같은 색 점 */}
+                            {/* 정지는 배지, 나머지는 색 점 */}
                             {suspended ? (
                                 <span className="shrink-0 rounded-sm border border-danger px-2 py-0.5 text-label text-danger">정지</span>
                             ) : (
@@ -73,7 +69,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
                 <>
                     {!protectedAccount && (
                         <>
-                            {/* 왼쪽 글자 버튼(mr-auto): 정지는 빨강, 정지면 정지 해제(남색), 화면 명세 US-03 */}
+                            {/* 왼쪽 글자 버튼: 정지는 빨강, 정지 계정이면 정지 해제 */}
                             {suspended ? (
                                 <Button variant="primary-text" onClick={() => onAction('resume', data)} className="mr-auto -ml-3">
                                     정지 해제
@@ -105,7 +101,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
     )
 }
 
-// 정보 한 줄: 이름 왼쪽, 값 오른쪽. 값이 null일 때만 "—"(화면 명세 US-03 '응답 필드를 그대로 쓰고')
+// 정보 한 줄. 값이 null일 때만 대시로 표시
 function Field({ label, value }: { label: string; value: string | null }) {
     return (
         <div className="flex items-baseline gap-4 border-b border-divider py-3 last:border-b-0">
@@ -115,7 +111,7 @@ function Field({ label, value }: { label: string; value: string | null }) {
     )
 }
 
-// 불러오는 중: IV-01 패널과 같은 회색 줄
+// 불러오는 중: 회색 줄
 function PanelLoading() {
     return (
         <div className="flex flex-col gap-3 p-4">

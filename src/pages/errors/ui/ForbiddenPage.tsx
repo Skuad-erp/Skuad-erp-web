@@ -1,4 +1,4 @@
-// CM-01 접근 권한 없음 — 권한 밖 주소를 직접 열었을 때(RequireRole). 메뉴에서는 처음부터 숨김
+// CM-01 접근 권한 없음. 권한 밖 주소를 직접 열었을 때
 import { ErrorView } from './ErrorView'
 
 export function ForbiddenPage() {

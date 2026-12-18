@@ -1,4 +1,4 @@
-// CM-02 페이지 없음 — 없는 주소(router의 '*'). 다른 지점 데이터의 404는 상세 화면 안 '찾을 수 없음'으로 따로 처리
+// CM-02 없는 주소. 데이터 404는 상세 화면 안에서 따로 처리
 import { ErrorView } from './ErrorView'
 import { useHomeLink } from '../model/useHomeLink'
 
