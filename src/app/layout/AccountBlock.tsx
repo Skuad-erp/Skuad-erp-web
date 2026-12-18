@@ -2,6 +2,7 @@
 import { NavLink } from 'react-router'
 import { IconLogout } from '@tabler/icons-react'
 import { useLogoutAction } from '@/features/logout'
+import { useTenancies } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { ROLE_LABEL } from '@/shared/lib'
 import { TenancyChip } from '@/shared/ui'
@@ -9,10 +10,12 @@ import { TenancyChip } from '@/shared/ui'
 export function AccountBlock() {
     const user = useAuthStore((s) => s.user)
     const requestLogout = useLogoutAction()
+    const tenancies = useTenancies({ includeInactive: true }).data
     if (!user) return null
 
-    // TODO: 서버 확정 전 가정. 소속 목록 API 응답 필드가 정해지면 지점 이름으로 바꿈
-    const tenancyLabel = user.tenancyType === 'HQ' ? '본사' : user.tenancyCode
+    // 지점 이름을 못 받으면 코드로 보임
+    const tenancyLabel =
+        user.tenancyType === 'HQ' ? '본사' : (tenancies?.find((t) => t.code === user.tenancyCode)?.name ?? user.tenancyCode)
 
     return (
         <div className="mt-auto border-t border-divider px-3 pt-1.75 pb-2">

@@ -66,8 +66,8 @@ function toApiError(error: unknown): unknown {
 
 export const http = axios.create({
     baseURL: env.apiBaseUrl,
-    // TODO: 서버 확정 전 가정. Gateway 시간 초과(연결 3초 + 읽기 5초) 503을 먼저 받을 여유로 10초
-    timeout: 10_000,
+    // Gateway 시간 초과 503(세션 확인 1초, 연결 2초, 응답 10초)을 먼저 받으려고 15초
+    timeout: 15_000,
     headers: { Accept: 'application/json' },
     withCredentials: false, // 쿠키는 웹 인증 요청에만 실음(WEB_AUTH)
     // 배열은 같은 이름을 되풀이(a=1&a=2). axios 기본 a[]=1은 Spring List 파라미터가 못 받음
