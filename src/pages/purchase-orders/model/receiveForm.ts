@@ -1,5 +1,5 @@
 // 입고 모달 양식: 칸은 입고일 하나. 수량은 주문 수량 전부라 본문을 만들 때 주문 줄에서 채움
-// TODO: 서버 확정 전 가정(receivedDate 필드 이름). 칸 이름이 같아 400 details 키를 그대로 붙임
+// 칸 이름이 요청 필드와 같아 400 details 키를 그대로 붙임
 import { z } from 'zod'
 import type { PurchaseOrderLine, ReceivePurchaseOrderBody } from '@/shared/api'
 import { seoulToday } from '@/shared/lib'

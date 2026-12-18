@@ -6,7 +6,6 @@ import {
     PURCHASE_ORDER_STATUSES,
     type CreatePurchaseOrderResult,
     type ProcurementDashboard,
-    type PurchaseOrderActionResult,
     type PurchaseOrderDetail,
     type PurchaseOrderRow,
     type PurchaseOrderSortField,
@@ -24,12 +23,11 @@ const PAGE_SIZES = ['10', '20', '50']
 const DEFAULT_STATUSES: readonly PurchaseOrderStatus[] = ['DRAFT', 'CONFIRMED', 'RECEIVED'] // 상태를 안 보내면 취소 제외(서버와 같음)
 
 // 보호 API 공통(Gateway 흉내): 로그인, PENDING, 본사 역할 검사
-// TODO: 서버 확정 전 가정(지점 사용자 403을 어디서 주는지)
 function guard(request: Request) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
     if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
-    if (!(HQ as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') }
+    if (!(HQ as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.') }
     return { user }
 }
 
@@ -71,7 +69,6 @@ function toDetail(order: MockPurchaseOrder): PurchaseOrderDetail {
 }
 
 // 값이 없는 줄은 sort 쪽에서 방향과 상관없이 먼저 뒤로 보냄
-// TODO: 서버 확정 전 가정(null 정렬 위치)
 function compare(a: PurchaseOrderRow, b: PurchaseOrderRow, field: PurchaseOrderSortField) {
     if (field === 'totalAmount') return a.totalAmount - b.totalAmount
     return String(a[field]).localeCompare(String(b[field]))
@@ -84,7 +81,7 @@ const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR
 // 처리 요청(확정, 취소, 입고) 공통. 확정, 취소는 서버와 같고 입고는 서버에 아직 없어 목 가정
 const notFound = () => fail(404, 'PO_NOT_FOUND', '구매 주문을 찾을 수 없습니다.')
 const statusConflict = (message = '이미 처리된 구매 주문입니다. 바뀐 상태를 확인해 주세요.') => fail(409, 'PO_STATUS_CONFLICT', message)
-const actionResult = (order: MockPurchaseOrder) => ok<PurchaseOrderActionResult>({ poNumber: order.poNumber, status: order.status })
+const actionResult = (order: MockPurchaseOrder) => ok(toDetail(order)) // 확정, 취소, 입고 모두 처리된 상세 전체
 
 // ── 초안 작성과 수정. 서버처럼 두 단계로 막음: 본문 형식은 칸마다 모아 400, 업무 검사는 처음 걸린 칸 하나만 400 ──
 
@@ -449,46 +446,34 @@ export const purchaseOrdersHandlers = [
         return ok(toDetail(order))
     }),
 
-    // 입고: 확정만(아니면 409), 전량만 받고 하나라도 다르면 전체 거절. 재전송 422는 흉내 내지 않음
+    // 입고: 확정만(아니면 409, 다시 보내도 409), 전량만 받고 하나라도 다르면 전체 거절
     // 본문을 먼저 읽어 상태 검사와 반영 사이에 await가 없게 함(겹친 두 요청이 둘 다 더하지 않게)
-    // TODO: 서버 확정 전 가정(입고 본문 모양)
     http.post(`${PURCHASE_ORDERS}/:poNumber/receive`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
         const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
         if (!order) return notFound()
-        if (order.status !== 'CONFIRMED') return statusConflict()
+        if (order.status !== 'CONFIRMED') return statusConflict('확정 상태의 구매 주문만 입고할 수 있습니다.')
 
         const today = seoulToday()
         const { receivedDate, lines } = body
-        const details: Record<string, string> = {}
-        if (typeof receivedDate !== 'string' || !isValidDate(receivedDate)) details.receivedDate = '입고일을 선택해 주세요.'
-        else if (receivedDate > today) details.receivedDate = '입고일은 오늘 또는 지난 날짜여야 합니다.'
-        let partial = false
-        if (!Array.isArray(lines) || lines.length !== order.lines.length) {
-            details.lines = '모든 품목의 입고 수량을 보내 주세요.'
-            partial = true
-        } else {
-            const seen = new Set<number>()
-            lines.forEach((line: { lineNo?: unknown; receivedQuantity?: unknown }, i) => {
-                const target = order.lines.find((l) => l.lineNo === line?.lineNo)
-                if (!target || seen.has(target.lineNo)) {
-                    details[`lines[${i}].lineNo`] = '주문에 없는 품목이거나 같은 품목이 두 번 있습니다.'
-                    return
-                }
-                seen.add(target.lineNo)
-                if (line.receivedQuantity !== target.orderedQuantity) {
-                    details[`lines[${i}].receivedQuantity`] = `주문 수량(${target.orderedQuantity}) 전부만 입고할 수 있습니다.`
-                    partial = true
-                }
-            })
+        // 서버처럼 처음 걸린 칸 하나만 400
+        const invalid = (field: string, message: string) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', { [field]: message })
+        if (typeof receivedDate !== 'string' || !isValidDate(receivedDate)) return invalid('receivedDate', '실제 입고일을 입력해 주세요.')
+        if (receivedDate > today) return invalid('receivedDate', '실제 입고일은 오늘 또는 이전 날짜로 입력해 주세요.')
+        if (!Array.isArray(lines) || lines.length === 0) return invalid('lines', '입고할 주문 품목을 모두 입력해 주세요.')
+        const seen = new Set<number>()
+        for (const [i, line] of (lines as { lineNo?: unknown; receivedQuantity?: unknown }[]).entries()) {
+            const target = order.lines.find((l) => l.lineNo === line?.lineNo)
+            if (!target) return invalid(`lines[${i}].lineNo`, '주문에 없는 품목 줄입니다.')
+            if (seen.has(target.lineNo)) return invalid(`lines[${i}].lineNo`, '같은 품목 줄을 두 번 입력할 수 없습니다.')
+            seen.add(target.lineNo)
+            if (line.receivedQuantity !== target.orderedQuantity) {
+                return invalid(`lines[${i}].receivedQuantity`, '실입고 수량은 주문 수량과 같아야 합니다.')
+            }
         }
-        if (Object.keys(details).length > 0) {
-            // 수량 문제면 맨 위 문구에 이유를 넣음(입고 모달은 수량 칸이 없어 토스트로 보여 줌, 목 가정)
-            const message = partial ? '주문 수량 전부만 입고할 수 있습니다. 일부만 들어왔다면 공급사와 확인해 주세요.' : '요청 값이 올바르지 않습니다.'
-            return fail(400, 'VALIDATION_ERROR', message, details)
-        }
+        if (seen.size !== order.lines.length) return invalid('lines', '입고할 주문 품목을 모두 입력해 주세요.')
         // 확정 뒤에 납품 창고가 비활성이 될 수 있어 입고 때 다시 봄(문구는 목 가정)
         if (!db.warehouses.find((w) => w.warehouseCode === order.targetWarehouseCode)?.active) {
             return fail(400, 'WAREHOUSE_INACTIVE', '납품 창고가 비활성이라 입고할 수 없습니다.', { warehouseCode: order.targetWarehouseCode })

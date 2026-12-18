@@ -16,8 +16,12 @@ export const isAlreadyApplied = (error: unknown) =>
 
 // 처리 요청 실패 나누기. unknown: 서버가 받았는지 모름(응답 없음, 503), silent: 인터셉터가 화면을 옮기거나 코드 버그,
 // refused: 서버가 받지 않음(서버 문구 토스트). changesStock이면 의존 서비스 503과 그 밖 5xx도 unknown
-export function failureOf(error: unknown, { changesStock = false }: { changesStock?: boolean } = {}): 'unknown' | 'silent' | 'refused' {
-    if (isOutcomeUnknown(error, changesStock ? [] : DEPENDENCY_UNAVAILABLE)) return 'unknown'
+// notApplied: 처리 전에 거절한 것이 확실한 503 코드(처리마다 다름)
+export function failureOf(
+    error: unknown,
+    { changesStock = false, notApplied = [] }: { changesStock?: boolean; notApplied?: readonly string[] } = {},
+): 'unknown' | 'silent' | 'refused' {
+    if (isOutcomeUnknown(error, [...(changesStock ? [] : DEPENDENCY_UNAVAILABLE), ...notApplied])) return 'unknown'
     if (!(error instanceof ApiError)) return 'silent'
     // 재고만 반영되고 주문 저장이 실패했을 수 있음. 같은 본문으로 다시 보내면 서버가 주문을 끝냄
     if (changesStock && error.status >= 500 && error.status !== 503) return 'unknown'

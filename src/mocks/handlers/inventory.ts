@@ -185,7 +185,6 @@ export const inventoryHandlers = [
     }),
 
     // 창고별 안전재고 수정. 기본값과 같은 숫자를 보내도 창고별 값으로 저장(이동 이력 없음)
-    // TODO: 서버 확정 전 가정(응답 모양은 바뀐 행)
     http.patch(`${STOCKS}/:warehouseCode/:sku/safety-stock`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -225,9 +224,9 @@ export const inventoryHandlers = [
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
         const warehouseCodes = q.getAll('warehouseCodes')
-        const visible = (code: string) =>
-            db.warehouses.some((w) => w.warehouseCode === code) && (user.tenancyType === 'HQ' || code === user.tenancyCode)
-        if (!warehouseCodes.every(visible)) return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
+        // 지점이 남의 창고를 고르면 404. 본사는 없는 코드여도 빈 목록(서버와 같음)
+        const foreign = user.tenancyType === 'HQ' ? undefined : warehouseCodes.find((code) => code !== user.tenancyCode)
+        if (foreign) return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.', { warehouseCode: foreign })
 
         const needle = keyword.toLowerCase()
         const filtered = rowsInScope(user, { activeOnly: warehouseCodes.length === 0 }).filter(
@@ -243,7 +242,6 @@ export const inventoryHandlers = [
                 return a.lastAdjustedAt === null ? 1 : -1
             }
             // 안전재고 0은 비율이 없어 방향과 상관없이 뒤로
-            // TODO: 서버 확정 전 가정(안전재고 0의 정렬 위치)
             if (sort === 'safetyRatio' && (a.safetyStock === 0) !== (b.safetyStock === 0)) {
                 return a.safetyStock === 0 ? 1 : -1
             }
@@ -260,42 +258,52 @@ export const inventoryHandlers = [
         })
     }),
 
-    // 재고 조정(ADMIN, HQ_MANAGER). 순서: 권한 → 칸 → 부품 → 창고 → version 409 → 결과 음수
-    // TODO: 서버 확정 전 가정(검사 순서, 문구)
+    // 재고 조정(ADMIN, HQ_MANAGER). 순서: 권한 → 칸 → 칸끼리 규칙 → 부품 → 창고 → version 409 → 결과 음수
     http.post(ADJUSTMENTS, async ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
         if (user.role !== 'ADMIN' && user.role !== 'HQ_MANAGER') return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
 
-        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+        // version 칸이 빠지거나 본문이 깨지면 칸 오류가 아니라 형식 오류
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+        if (body === null || typeof body !== 'object' || !('version' in body)) {
+            return fail(400, 'REQUEST_INVALID_FORMAT', '요청 형식이 올바르지 않습니다.')
+        }
         const { sku, warehouseCode, adjustType, quantity, reason, memo = null, version } = body
+        const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
+        // 서버는 칸 하나씩 보는 검사에서 걸리면 거기서 400, 통과해야 칸끼리 엮인 규칙을 봄
         const details: Record<string, string> = {}
-        if (typeof sku !== 'string' || sku.trim() === '') details.sku = '부품을 선택해 주세요.'
-        if (typeof warehouseCode !== 'string' || warehouseCode === '') details.warehouseCode = '창고를 선택해 주세요.'
-        const isType = (ADJUST_TYPES as readonly unknown[]).includes(adjustType)
-        if (!isType) details.adjustType = '조정 유형을 선택해 주세요.'
-        // 증가, 감소는 1부터, 실사 보정은 0부터(최종 수량). 유형이 빠지면 0부터로 봄
-        const min = adjustType === 'STOCKTAKE' || !isType ? 0 : 1
-        if (!(Number.isSafeInteger(quantity) && (quantity as number) >= min && (quantity as number) <= ADJUST_MAX_QUANTITY)) {
-            details.quantity = `${min} 이상 ${ADJUST_MAX_QUANTITY.toLocaleString('ko-KR')} 이하의 정수로 입력해 주세요.`
+        if (blank(sku)) details.sku = '필수 값입니다.'
+        if (blank(warehouseCode)) details.warehouseCode = '필수 값입니다.'
+        if (adjustType == null) details.adjustType = '필수 값입니다.'
+        else if (!(ADJUST_TYPES as readonly unknown[]).includes(adjustType)) {
+            details.adjustType = 'INCREASE, DECREASE, STOCKTAKE 중 하나여야 합니다.'
         }
-        if (!(ADJUST_REASONS as readonly unknown[]).includes(reason)) details.reason = '사유를 선택해 주세요.'
-        if (memo !== null && !(typeof memo === 'string' && memo.length <= ADJUST_MEMO_MAX)) {
-            details.memo = `${ADJUST_MEMO_MAX}자 이하로 입력해 주세요.`
-        } else if (reason === 'OTHER' && (typeof memo !== 'string' || memo.trim() === '')) {
-            details.memo = '사유가 기타면 메모를 입력해 주세요.'
+        if (!Number.isSafeInteger(quantity)) details.quantity = '필수 값입니다.'
+        else if ((quantity as number) < 0) details.quantity = '0 이상이어야 합니다.'
+        else if ((quantity as number) > ADJUST_MAX_QUANTITY) details.quantity = `${ADJUST_MAX_QUANTITY} 이하여야 합니다.`
+        if (reason == null) details.reason = '필수 값입니다.'
+        else if (!(ADJUST_REASONS as readonly unknown[]).includes(reason)) {
+            details.reason = 'MISSING_INBOUND, DAMAGED, STOCKTAKE, RETURNED, OTHER 중 하나여야 합니다.'
         }
-        // version은 늘 보냄(재고 행이 없으면 null). 빠지면 화면에서 본 값을 모르니 거절
-        if (!(version === null || (Number.isSafeInteger(version) && (version as number) >= 0))) details.version = 'version 값이 올바르지 않습니다.'
+        if (memo !== null && !(typeof memo === 'string' && memo.length <= ADJUST_MEMO_MAX)) details.memo = `${ADJUST_MEMO_MAX}자 이하여야 합니다.`
+        if (!(version === null || (Number.isSafeInteger(version) && (version as number) >= 0))) details.version = '0 이상이어야 합니다.'
         if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
         const normalized = (sku as string).trim().toUpperCase() // 서버처럼 공백 제거, 대문자
+        const savedMemo = typeof memo === 'string' && memo.trim() !== '' ? memo.trim() : null // 공백뿐인 메모는 없는 것으로
+        if (!/^[A-Z0-9-]{1,50}$/.test(normalized)) details.sku = '형식이 올바르지 않은 SKU입니다.'
+        if (adjustType !== 'STOCKTAKE' && (quantity as number) < 1) details.quantity = '증가, 감소 수량은 1 이상이어야 합니다.'
+        if (reason === 'OTHER' && savedMemo === null) details.memo = '사유가 기타면 메모를 입력해 주세요.'
+        if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+
         const item = db.items.find((i) => i.sku === normalized)
-        if (!item) return fail(404, 'ITEM_NOT_FOUND', '부품을 찾을 수 없습니다.')
+        if (!item) return fail(404, 'ITEM_NOT_FOUND', '부품을 찾을 수 없습니다.', { sku: normalized })
         if (!item.active) return fail(400, 'ITEM_INACTIVE', '비활성 부품은 조정할 수 없습니다.', { sku: normalized })
-        const warehouse = db.warehouses.find((w) => w.warehouseCode === warehouseCode)
-        if (!warehouse) return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.')
-        if (!warehouse.active) return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고는 조정할 수 없습니다.', { warehouseCode: warehouse.warehouseCode })
+        const code = (warehouseCode as string).trim().toUpperCase()
+        const warehouse = db.warehouses.find((w) => w.warehouseCode === code)
+        if (!warehouse) return fail(404, 'WAREHOUSE_NOT_FOUND', '창고를 찾을 수 없습니다.', { warehouseCode: code })
+        if (!warehouse.active) return fail(400, 'WAREHOUSE_INACTIVE', '비활성 창고입니다.', { warehouseCode: warehouse.warehouseCode })
 
         // 화면이 본 version과 다르면 409와 현재 재고. null은 재고 행이 없을 때만 맞음(있으면 먼저 만든 사람이 있음)
         let stock = db.stocks.find((s) => s.warehouseCode === warehouse.warehouseCode && s.sku === item.sku)
@@ -309,7 +317,7 @@ export const inventoryHandlers = [
         const amount = quantity as number
         const type = adjustType as AdjustType
         const after = type === 'INCREASE' ? before + amount : type === 'DECREASE' ? before - amount : amount
-        if (after < 0) return fail(400, 'ADJUSTMENT_NEGATIVE_RESULT', '조정 결과가 0보다 작아 저장할 수 없습니다.')
+        if (after < 0) return fail(400, 'ADJUSTMENT_NEGATIVE_RESULT', '조정 결과가 0보다 작아 저장할 수 없습니다.', { currentQuantity: before })
 
         // 재고 행이 없으면 새로 만듦(안전재고는 부품 기본값)
         if (!stock) {
@@ -324,7 +332,6 @@ export const inventoryHandlers = [
         stock.currentQuantity = after
         stock.version += 1
         stock.lastAdjustedAt = adjustedAt
-        const savedMemo = typeof memo === 'string' && memo.trim() !== '' ? memo : null // 공백뿐인 메모는 없는 것으로
         db.adjustments.push({
             adjustmentNo,
             sku: item.sku,
@@ -355,6 +362,16 @@ export const inventoryHandlers = [
                 movedAt: adjustedAt,
             })
         }
-        return ok({ adjustmentNo, currentQuantity: after, version: stock.version } satisfies StockAdjustmentResult)
+        const result: StockAdjustmentResult = {
+            adjustmentNo,
+            sku: item.sku,
+            warehouseCode: warehouse.warehouseCode,
+            adjustType: type,
+            beforeQuantity: before,
+            currentQuantity: after,
+            delta: after - before,
+            version: stock.version,
+        }
+        return ok(result)
     }),
 ]
