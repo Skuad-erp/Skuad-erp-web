@@ -1,6 +1,4 @@
-// 대시보드(DA-01) — 네 서비스를 따로 부름(화면 명세 DA-01 '서비스별로 따로 호출', F-08). 한 서비스가 실패해도
-// 그 숫자와 목록만 "—"로 두고 나머지 위젯은 그대로 그리려고. 모두 본사 역할만(지점 403).
-// 응답 모양은 백엔드 main 코드(Item 0399572, Inventory 18f4cbd, Procurement 3dc8b15, Sales 808c2c7, 설계 docs/designs/da-01-dashboard.md 1장)
+// 대시보드(DA-01). 한 서비스가 실패해도 나머지 위젯은 그리게 네 서비스를 따로 부름. 본사 역할만
 import { useQuery } from '@tanstack/react-query'
 import { http } from './http'
 import { stockKeys } from './inventory'
@@ -8,18 +6,17 @@ import { itemKeys } from './items'
 import { purchaseOrderKeys } from './purchaseOrders'
 import { salesOrderKeys } from './salesOrders'
 
-// IT-API-07 활성 부품 수(FR-IT-08) — '총 SKU'
+// 활성 부품 수('총 SKU')
 export type ActiveItemCount = { count: number }
 
-// KP-API-01 재고 지표(FR-KP-01). 재고 화면 위쪽 숫자(StockSummary)를 본사 범위(활성 창고 전체)로 센 것과 같은 계산(서버 DEC-112).
-// 서버는 daily(최근 7일 활동)와 asOf(집계 시각)도 주지만 화면 명세에 없어 적지 않음(handoff 7장 길선아 12/17 ②)
+// 재고 지표. 서버가 주는 daily, asOf는 화면에 쓰지 않아 뺌
 export type InventoryDashboard = {
     shortageCount: number // 부족 (부품 x 창고) 행 수
     outOfStockCount: number // 무재고 행 수
     recentAdjustmentCount: number // 최근 7일 조정 건수(실사 일치 포함, 시드 제외)
 }
 
-// 구매 지연 줄. 판매 지연 줄과는 번호, 창고, 날짜 칸 이름만 다르고, 화면이 둘을 합쳐 정렬함(요구사항 723행)
+// 구매 지연 줄. 판매 지연 줄과 합쳐 정렬함
 export type PurchaseOrderDelay = {
     poNumber: string
     orderType: 'PO'
@@ -29,7 +26,7 @@ export type PurchaseOrderDelay = {
     delayDays: number // 서울 오늘과 예정일의 날짜 차이(서버 계산)
 }
 
-// 구매 대시보드(FR-PO-12). 확정(CONFIRMED)만 세고 기간 제한이 없음(목록의 기본 90일을 쓰지 않음)
+// 구매 대시보드. 확정만 세고 기간 제한이 없음
 export type ProcurementDashboard = {
     confirmedCount: number // '진행 중 PO'
     dueWithin7DaysCount: number // 예정일이 오늘부터 7일 뒤까지
@@ -42,7 +39,7 @@ export type SalesOrderWaiting = {
     soNumber: string
     orderType: 'SO'
     toWarehouseCode: string // 요청 지점 = 소속 코드
-    // 요청됨이면 요청일, 승인됨이면 승인일. 서버 정렬이 'NULLS LAST'로 빈 값을 다뤄(승인일 없는 시드) null일 수 있음
+    // 요청됨이면 요청일, 승인됨이면 승인일. 승인일 없는 시드는 null
     referenceDate: string | null
     itemSummary: string
 }
@@ -57,7 +54,7 @@ export type SalesOrderDelay = {
     delayDays: number // 서울 오늘과 희망일의 날짜 차이(서버 계산)
 }
 
-// 판매 대시보드(FR-SO-14). 기간 제한 없음. 지연 건수 칸은 따로 없어 delayedOrders 길이로 셈
+// 판매 대시보드. 기간 제한 없음. 지연 건수 칸은 따로 없어 delayedOrders 길이로 셈
 export type SalesDashboard = {
     requestedCount: number // '승인 대기 SO'
     approvedCount: number // '출고 대기 SO'
@@ -66,9 +63,7 @@ export type SalesDashboard = {
     delayedOrders: SalesOrderDelay[] // 희망일 오래된 순, 전부
 }
 
-// 쿼리 키 — 각 도메인 키 아래에 둠(설계 da-01 7장 A1). 승인, 출고, 도착, 입고, 조정 같은 처리 훅이 이미 도메인 키 전체를
-// 무효화해서, 대시보드를 훅마다 따로 적지 않아도 같이 다시 받음(설계 6장 '처리 뒤 다시 불러올 것' 표).
-// 이동 이력 키를 ['stocks', 'movements']로 둔 것과 같은 방식
+// 키를 각 도메인 키 아래에 둠: 처리 훅이 도메인 키를 무효화하면 대시보드도 같이 다시 받게
 export const dashboardKeys = {
     activeItemCount: [...itemKeys.all, 'active-count'] as const,
     inventory: [...stockKeys.all, 'dashboard'] as const,
@@ -85,8 +80,7 @@ export const dashboardApi = {
     sales: (signal?: AbortSignal) => http.get<SalesDashboard>('/api/sales/dashboard', { signal }).then((res) => res.data),
 }
 
-// 캐시는 기본값(30초, 창으로 돌아오면 다시). 주기 조회는 하지 않음(명세는 [새로고침]).
-// 403은 기본값대로 화면 전체 CM-01(다른 화면과 같은 기준), 그 밖의 실패는 쓰는 화면이 그 위젯만 "—"로 그림
+// 주기 조회는 하지 않음([새로고침]으로). 403은 CM-01, 그 밖의 실패는 그 위젯만 실패로 그림
 export function useActiveItemCount() {
     return useQuery({ queryKey: dashboardKeys.activeItemCount, queryFn: ({ signal }) => dashboardApi.activeItemCount(signal) })
 }

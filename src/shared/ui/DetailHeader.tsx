@@ -1,5 +1,4 @@
-// 주문 상세 머리 — 위치 줄(목록 / 번호 [/ 화면]), 뒤로, 번호, 상태, 오른쪽 버튼(Figma SO-02, SO-03).
-// 발주 요청(SO-02, SO-03, SO-06)과 구매 주문(PO-03, PO-02 수정)이 같이 씀(#79). 목록 이름과 상태 이름, 색은 쓰는 화면이 넘김
+// 주문 상세 머리(위치 줄, 뒤로, 번호, 상태, 오른쪽 버튼). 발주 요청과 구매 주문이 같이 씀
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { IconChevronLeft } from '@tabler/icons-react'
@@ -7,12 +6,12 @@ import { useGoBack } from '@/shared/lib'
 import { StatusDot, type StatusTone } from './StatusDot'
 
 type DetailHeaderProps = {
-    list: { label: string; to: string } // 위치 줄 첫 칸 — 목록 이름과 주소. 상세 주소는 '{to}/{number}'
-    number: string // 주소에서 — 불러오는 중이나 오류에도 어느 주문인지 보이게
+    list: { label: string; to: string } // 위치 줄 첫 칸. 상세 주소는 '{to}/{number}'
+    number: string // 주소에서 받음(불러오는 중이나 오류에도 보이게)
     status?: { label: string; tone: StatusTone } // 받은 상세의 상태. 아직 없으면 비움
-    // 상세 아래 화면 이름(SO-03 '출고 처리'). 있으면 위치 줄 끝 칸과 제목 옆에 붙고, 위치 줄의 번호는 상세로 가는 링크가 됨
+    // 상세 아래 화면 이름(예: 출고 처리). 있으면 위치 줄의 번호가 상세 링크가 됨
     page?: string
-    backTo: string // 이 탭에 앱이 쌓은 이전 기록이 없을 때 뒤로가 갈 곳(useGoBack)
+    backTo: string // 이전 기록이 없을 때 뒤로가 갈 곳
     children?: ReactNode // 오른쪽 버튼
 }
 
@@ -46,7 +45,7 @@ export function DetailHeader({ list, number, status, page, backTo, children }: D
                 >
                     <IconChevronLeft size={16} aria-hidden />
                 </button>
-                {/* 화면 이름도 제목 안에 — 화면 읽기 프로그램이 "번호 출고 처리"로 읽게 */}
+                {/* 화면 이름도 제목 안에 둠(화면 읽기 프로그램이 함께 읽게) */}
                 <h1 className="flex items-center gap-3 text-title text-text">
                     {number}
                     {page && (
@@ -63,8 +62,7 @@ export function DetailHeader({ list, number, status, page, backTo, children }: D
     )
 }
 
-// 상태 — 목록과 같은 점과 글자. 끝난 회색 상태(muted, 예: 취소됨)만 글자도 흐리게, 점은 입력칸 테두리색
-// (화면 명세 SO-02 지점 취소됨)
+// 목록과 같은 점과 글자. 끝난 회색 상태(muted)만 글자도 흐리게
 function DetailStatus({ label, tone }: { label: string; tone: StatusTone }) {
     if (tone === 'muted') {
         return (

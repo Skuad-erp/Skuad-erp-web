@@ -1,5 +1,4 @@
-// 필터 줄 선택칸(여러 개 고르기) — 닫힌 모양은 Select와 같음(Figma 00 Select 306:1772, IV-01 창고 필터).
-// 펼친 모양은 Select와 같은 상자(dropdown.ts)에 체크 상자 줄을 둠. 누를 때마다 바로 적용(Select와 같음) — 아무것도 안 고르면 '전체'
+// 필터 줄 선택칸(여러 개 고르기). 누를 때마다 바로 적용, 아무것도 안 고르면 '전체'
 import { useCallback, useId, useRef, useState } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconChevronDown } from '@tabler/icons-react'
@@ -7,14 +6,14 @@ import { DROPDOWN_PANEL, DROPDOWN_ROW, useCloseOnOutsidePointer } from './dropdo
 import type { SelectOption } from './Select'
 
 type MultiSelectProps = {
-    label: string // 칸 안 앞 글자 + 펼침 목록 이름(예: '창고')
-    icon?: Icon // 앞 아이콘 16(IV-01 창고는 building-warehouse)
-    values: readonly string[] // 고른 값 — 비었으면 '전체'
-    options: readonly SelectOption[] // 후보가 API에서 옴(창고 선택 목록)
+    label: string // 칸 안 앞 글자이자 목록 이름
+    icon?: Icon // 앞 아이콘
+    values: readonly string[] // 고른 값(비었으면 '전체')
+    options: readonly SelectOption[] // 후보는 API에서 옴
     onChange: (values: string[]) => void // 후보 순서대로
-    emptyLabel?: string // 아무것도 안 고른 칸의 글자 — 기본 '전체'. 서버 기본이 '전체'가 아니면 그 뜻(SO 상태 '거절 · 취소 제외')
-    disabled?: boolean // 고정(지점 사용자는 자기 지점 창고) — 후보가 아직 없을 때도 잠금
-    className?: string // 너비(Figma 필터 줄 200)
+    emptyLabel?: string // 아무것도 안 고른 칸의 글자. 서버 기본이 전체가 아니면 그 뜻으로
+    disabled?: boolean // 고정(지점 사용자는 자기 지점). 후보가 아직 없을 때도 잠금
+    className?: string // 너비
 }
 
 export function MultiSelect({
@@ -38,7 +37,7 @@ export function MultiSelect({
 
     const toggle = (value: string) => {
         const next = values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
-        // 후보 순서로 맞춤 — 같은 선택이 늘 같은 주소 · 쿼리 키가 되게
+        // 후보 순서로 맞춤(같은 선택이면 같은 주소와 쿼리 키)
         onChange(options.map((o) => o.value).filter((v) => next.includes(v)))
     }
 
@@ -72,10 +71,10 @@ export function MultiSelect({
                 <span className="flex min-w-0 flex-1 gap-2 text-body whitespace-nowrap text-text">
                     <span>{label}</span>
                     {' '}
-                    {/* 화면 읽기 이름이 '상태 전체'로 띄어 읽히게 — flex 안 공백 글자는 화면에 안 그려짐(간격은 gap-2) */}
+                    {/* 화면 읽기 이름을 띄어 읽게 하는 공백 */}
                     <span className="truncate">{summary(values, options, emptyLabel)}</span>
                 </span>
-                {/* 잠기면(지점 고정) 펼침 화살표를 숨김 — 눌러도 열리지 않는 칸으로 보이게 */}
+                {/* 잠기면 화살표를 숨김(열리지 않는 칸으로 보이게) */}
                 {!locked && <IconChevronDown size={14} aria-hidden className="shrink-0 text-text-secondary" />}
             </button>
             {open && (
@@ -97,8 +96,7 @@ export function MultiSelect({
     )
 }
 
-// 닫힌 칸에 보이는 값 — 없으면 '전체'(emptyLabel), 하나면 그 이름, 여럿이면 '첫 이름 외 n'(Figma에 여러 개 고른 모양이 없어 정함)
-// 후보에 없는 값(주소를 손으로 고침)은 코드 그대로
+// 닫힌 칸 글자. 여럿이면 '첫 이름 외 n', 후보에 없는 값은 코드 그대로
 function summary(values: readonly string[], options: readonly SelectOption[], emptyLabel: string) {
     if (values.length === 0) return emptyLabel
     const first = options.find((o) => o.value === values[0])?.label ?? values[0]

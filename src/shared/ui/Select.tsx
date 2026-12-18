@@ -1,8 +1,5 @@
-// 필터 줄 선택칸(하나 고르기) — Figma 00 Select(306:1772). "이름  값" 한 줄, 값이 없으면 '전체', 오른쪽 chevron 14.
-// 펼친 목록도 직접 그림(WAI-ARIA listbox) — 브라우저 기본 <select> 목록은 글꼴 · 색 · 선택 줄(파란 바탕)을 바꿀 수 없어
-// 화면과 따로 놀았음(12/7). 펼친 모양은 MultiSelect와 같은 상자(dropdown.ts), 고른 줄에 체크 표시.
-// 후보에 tone이 있으면(상태 필터) 줄 앞에 표의 상태 열과 같은 색 점 — 목록에서 고를 값이 표에서 어떻게 보이는지 바로 알게.
-// 닫힌 칸도 고른 값 앞에 같은 점(12/8, 박성현 결정 — Figma 닫힌 칸에는 점 없음)
+// 필터 줄 선택칸(하나 고르기). 기본 select 목록은 글꼴과 색을 못 바꿔서 listbox로 직접 그림
+// 후보에 tone이 있으면 표의 상태 열과 같은 색 점을 붙임
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
@@ -12,12 +9,12 @@ import { StatusDot, type StatusTone } from './StatusDot'
 export type SelectOption<V extends string = string> = { value: V; label: string; tone?: StatusTone }
 
 type SelectProps<V extends string> = {
-    label: string // 칸 안 앞 글자 + 펼침 목록 이름(예: '상태')
-    icon?: Icon // 앞 아이콘 16(IV-01 상태는 circle-check)
+    label: string // 칸 안 앞 글자이자 목록 이름
+    icon?: Icon // 앞 아이콘
     value: V | undefined // 없으면 '전체'
     options: readonly SelectOption<V>[]
     onChange: (value: V | undefined) => void // '전체'를 고르면 undefined
-    className?: string // 너비(Figma 필터 줄 160 · 200)
+    className?: string // 너비
 }
 
 export function Select<V extends string>({ label, icon: LeadingIcon, value, options, onChange, className = '' }: SelectProps<V>) {
@@ -30,16 +27,15 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
     const close = useCallback(() => setOpen(false), [])
     useCloseOnOutsidePointer(rootRef, open, close)
 
-    // 줄 = '전체'(값 없음) + 후보. 후보에 없는 값(주소를 손으로 고침)은 useListParams가 이미 걸러 '전체'로 옴
+    // 맨 위는 '전체'. 후보에 없는 값은 useListParams가 이미 걸러서 옴
     const rows: readonly { value: V | undefined; label: string; tone?: StatusTone }[] = [{ value: undefined, label: '전체' }, ...options]
     const hasTones = options.some((o) => o.tone)
     const selectedIndex = Math.max(0, rows.findIndex((row) => row.value === value))
-    // 가리키는 줄은 늘 지금 후보 안으로: 펼친 사이 후보가 줄면(선택지를 받기 전 임시 후보 → 받은 목록) 가리키던 줄이 없어져
-    // Enter가 없는 줄을 고르다 예외가 남(PR #82 리뷰). effect로 상태를 고치지 않고 읽을 때 맞춤('전체' 줄이 있어 rows는 1줄 이상)
+    // 펼친 사이 후보가 줄면 가리키던 줄이 없어져 Enter에서 예외가 남. 읽을 때 범위 안으로 맞춤
     const active = Math.min(pointed, rows.length - 1)
     const rowId = (index: number) => `${listId}-${index}`
 
-    // 펼치면 커서를 목록으로 — 위아래 · Enter · Esc를 목록이 받음(aria-activedescendant로 가리키는 줄을 읽어 줌)
+    // 펼치면 포커스를 목록으로. 가리키는 줄은 aria-activedescendant로 읽어 줌
     useEffect(() => {
         if (open) listRef.current?.focus()
     }, [open])
@@ -102,8 +98,8 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
                 <span className="flex min-w-0 flex-1 gap-2 text-body whitespace-nowrap text-text">
                     <span>{label}</span>
                     {' '}
-                    {/* 화면 읽기 이름이 '상태 전체'로 띄어 읽히게 — flex 안 공백 글자는 화면에 안 그려짐(간격은 gap-2) */}
-                    {/* 고른 값에 색이 있으면 닫힌 칸에도 같은 점 — 지금 어떤 상태로 거른 목록인지 표의 상태 열과 같은 모양으로(12/8) */}
+                    {/* 화면 읽기 이름을 띄어 읽게 하는 공백(flex 안이라 화면엔 안 보임) */}
+                    {/* 고른 값에 색이 있으면 닫힌 칸에도 점 */}
                     {rows[selectedIndex].tone ? (
                         <StatusDot tone={rows[selectedIndex].tone}>{rows[selectedIndex].label}</StatusDot>
                     ) : (
@@ -136,7 +132,7 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
                             {row.tone ? (
                                 <StatusDot tone={row.tone}>{row.label}</StatusDot>
                             ) : hasTones ? (
-                                // '전체'처럼 점이 없는 줄 — 점 자리를 비워 글자 시작을 다른 줄과 맞춤(StatusDot과 같은 8 + 6)
+                                // 점이 없는 줄은 점 자리를 비워 글자 시작을 맞춤
                                 <span className="inline-flex items-center gap-1.5">
                                     <span aria-hidden className="size-2 shrink-0" />
                                     {row.label}
