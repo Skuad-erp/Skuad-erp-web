@@ -2,7 +2,6 @@
 import { useNavigate } from 'react-router'
 import { IconInfoCircle, IconLock, IconShield, IconUser, type Icon } from '@tabler/icons-react'
 import { useMe, useTenancyName, type UserDetail } from '@/shared/api'
-import { ROLE_LABEL } from '@/shared/lib'
 import { Button } from '@/shared/ui'
 
 export function MyPage() {
@@ -42,10 +41,6 @@ function MyInfo({ me }: { me: UserDetail }) {
                         </span>
                         <p className="text-heading text-text">{me.name}</p>
                         <p className="text-caption text-text-secondary">{me.employeeNumber}</p>
-                        {/* 권한 배지. 공통 StatusBadge를 만들면 바꿈 */}
-                        <span className="inline-flex h-5 items-center rounded border border-border-input px-2 text-label text-text-secondary">
-                            {ROLE_LABEL[me.role]}
-                        </span>
                     </div>
                     <div className="min-w-0 flex-1">
                         <dl className="grid grid-cols-2 gap-x-8">
