@@ -13,9 +13,9 @@ export function AccountBlock() {
     const tenancies = useTenancies({ includeInactive: true }).data
     if (!user) return null
 
-    // 지점 이름을 못 받으면 코드로 보임
-    const tenancyLabel =
-        user.tenancyType === 'HQ' ? '본사' : (tenancies?.find((t) => t.code === user.tenancyCode)?.name ?? user.tenancyCode)
+    // 지점 이름은 '도시 지점명' 꼴이라 뒤 단어만 씀(서울 강남지점 → 강남지점). 못 받으면 코드
+    const branchName = tenancies?.find((t) => t.code === user.tenancyCode)?.name
+    const tenancyLabel = user.tenancyType === 'HQ' ? '본사' : (branchName?.split(' ').at(-1) ?? user.tenancyCode)
 
     return (
         <div className="mt-auto border-t border-divider px-3 pt-1.75 pb-2">
@@ -29,12 +29,13 @@ export function AccountBlock() {
                     {user.name.charAt(0)}
                 </span>
                 <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                        {/* 폭이 모자라면 칩부터 말줄임. 사용자 이름은 줄 폭의 70%까지 */}
+                    <span className="flex items-center gap-1.5">
+                        {/* 폭이 모자라면 칩부터 말줄임, 이름은 줄 폭의 70%까지. 간격 6px은 세 글자 이름 옆에 다섯 글자 지점이 들어가는 폭 */}
                         <span className="max-w-[70%] shrink-0 truncate text-status text-text">{user.name}</span>
                         <TenancyChip type={user.tenancyType} label={tenancyLabel} />
                     </span>
-                    <span className="mt-1 block text-caption text-text-secondary">{ROLE_LABEL[user.role]}</span>
+                    {/* 직급이 없으면 권한 */}
+                    <span className="mt-1 block truncate text-caption text-text-secondary">{user.position || ROLE_LABEL[user.role]}</span>
                 </span>
                 <span aria-hidden className="text-status font-normal text-text-hint">›</span>
             </NavLink>

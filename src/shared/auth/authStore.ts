@@ -11,6 +11,8 @@ export type AuthUser = {
     tenancyCode: string // 소속 코드(이름은 소속 목록 API로 바꿔 표시)
     status: 'PENDING' | 'ACTIVE' // 인증 결과에는 이 둘만 옴(정지 계정은 로그인 자체가 403)
     passwordChangeRequired: boolean // 강제 비밀번호 변경 의무
+    // TODO: 서버가 로그인, 재발급 응답에 직급을 넣으면 선택 칸을 뗌
+    position?: string | null // 직급, 없으면 null
 }
 
 // 세션이 끝난 이유. 로그인 화면 문구와 원래 주소를 담을지(로그아웃이면 안 담음)를 정함
