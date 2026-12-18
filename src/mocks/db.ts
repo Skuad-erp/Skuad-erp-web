@@ -378,8 +378,8 @@ const purchaseOrders: MockPurchaseOrder[] = seed.purchaseOrders.map((row, index)
         expectedArrivalDate: draft ? null : row.expected_arrival,
         note: draft ? row.note.replace('승인 대기', '작성 중') : row.note,
         createdBy: row.created_by,
-        // 백엔드 적재는 등록 일시가 null. 목은 시드 주문이 목록에 보이게 적재 시각에 1분씩 더해 넣음
-        // TODO: 서버 확정 전 가정(시드 주문 등록 일시)
+        // 서버 시드는 등록 일시가 null이라 목록에 안 나옴. 목은 화면 확인용으로 적재 시각에 1분씩 더해 넣음
+        // TODO: 서버 시드도 등록 일시를 채울지 확인
         createdAt: `${SEED_LOADED_AT.slice(0, 10)}T09:${String(index).padStart(2, '0')}:00`,
         confirmedBy: draft ? null : row.approved_by,
         confirmedDate: draft ? null : row.ordered_at, // 백엔드 적재는 발주일(ordered_at)을 확정일로 씀

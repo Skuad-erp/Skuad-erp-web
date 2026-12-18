@@ -1,5 +1,4 @@
 // 재고 이동 이력(IV-03). 지점은 자기 지점만
-// TODO: 서버 확정 전 가정(요청 파라미터는 재고 목록과 같은 이름, 행 필드는 서버 엔티티 기준)
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { http, type PageData } from './http'
@@ -13,7 +12,7 @@ export type MovementSortField = (typeof MOVEMENT_SORT_FIELDS)[number]
 export const MOVEMENT_PAGE_SIZES = [20, 50, 100] as const
 export const MOVEMENT_DEFAULT_PAGE_SIZE = 50
 
-// 조회 기간: 기본 최근 30일, 최대 365일(그날 포함). 서버 계산 방식을 몰라 어느 쪽이어도 거절되지 않게 365로 둠
+// 조회 기간: 기본 최근 30일, 최대 365일(그날 포함, 서버와 같음)
 export const MOVEMENT_DEFAULT_DAYS = 30
 export const MOVEMENT_MAX_DAYS = 365
 

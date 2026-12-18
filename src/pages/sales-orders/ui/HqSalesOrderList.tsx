@@ -57,7 +57,6 @@ export function HqSalesOrderList() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
     // 숫자 상자를 누르면 그 조건만 남기고, 다시 누르면 기본 조건으로. 지연은 상태와 따로 켜는 조건
-    // TODO: 서버 확정 전 가정(delayed=true, 지금 서버는 무시함)
     const noOtherFilters = !keyword && !warehouseCode && !period.query.startDate && !period.query.endDate
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const onlyDelayed = noOtherFilters && delayed && !statuses

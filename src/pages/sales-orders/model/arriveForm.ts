@@ -1,5 +1,4 @@
 // SO-06 도착 확인 양식. 줄 순서는 상세 줄 순서 그대로라 index로 상세 줄과 짝지음
-// TODO: 서버 확정 전 가정(요청 필드 이름)
 import { z } from 'zod'
 import {
     SALES_ORDER_DIFFERENCE_REASONS,
@@ -123,7 +122,6 @@ export const sameArriveBody = (a: ArriveSalesOrderBody, b: ArriveSalesOrderBody)
     a.lines.every((line, i) => line.lineNo === b.lines[i].lineNo && line.receivedQuantity === b.lines[i].receivedQuantity)
 
 // 400 details 키를 칸 이름으로 바꿈. 모르는 키는 null(화면이 토스트)
-// TODO: 서버 확정 전 가정(줄 키 모양 lines[2].receivedQuantity)
 export type ArriveFieldName = 'receivedDate' | 'arrivalDifferenceReasonCode' | 'arrivalDifferenceNote' | `lines.${number}.receivedQuantity`
 
 export function toArriveFieldName(key: string, lineCount: number): ArriveFieldName | null {

@@ -5,7 +5,6 @@ export const formatNumber = (value: number) => value.toLocaleString('ko-KR')
 export const formatMonthDayTime = (value: string) => `${value.slice(5, 10)} ${value.slice(11, 16)}`
 
 // 'yyyy-MM-dd HH:mm'. 자르기만 함(new Date로 읽으면 PC 시간대를 탐)
-// TODO: 서버 확정 전 가정(오프셋 없는 값은 서울 시각)
 export const formatDateTime = (value: string) => `${value.slice(0, 10)} ${value.slice(11, 16)}`
 
 // 부호 붙은 수량. 빼기는 하이픈 대신 '+'와 폭이 같은 U+2212

@@ -108,7 +108,7 @@ export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: Invento
                         ))}
                     </tbody>
                 </table>
-                {/* TODO: 부품 기본값 숫자는 상세 응답에 오는지 확인 대기라 뺌 */}
+                {/* 상세 응답에 부품 기본값이 없어 숫자는 안 보임 */}
                 {editingCode && (
                     <p id={helpId} className="mt-2 text-caption text-text-secondary">
                         비워 두면 부품 기본 안전재고를 따릅니다.
@@ -126,7 +126,7 @@ export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: Invento
             {data.recentMovements.length === 0 ? (
                 <p className="px-4 pt-2 pb-4 text-body text-text-hint">—</p>
             ) : (
-                // TODO: 창고 열은 명세에 없어 뺌(서버 확인 대기)
+                // 창고 열은 화면 명세에 없어 뺌
                 <table className="mx-4 mt-2 mb-4 table-fixed border-collapse">
                     <thead className="sr-only">
                         <tr>

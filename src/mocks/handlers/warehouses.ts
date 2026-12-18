@@ -17,7 +17,7 @@ import { fail, ok, unauthorized } from '../respond'
 // 목 DB는 warehouseCode로 두고 응답만 서버 칸 이름(code)으로 바꿈
 const WAREHOUSES = `${env.apiBaseUrl}/api/warehouses`
 const PAGE_SIZES = ['10', '20', '50'] // 창고 목록은 최대 50
-const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,}$/ // 신규 코드: 접두어 + 숫자 3자리 이상
+const CODE_PATTERN = /^WH-(HQ|BR)-\d{3}$/ // 신규 코드: 접두어 + 숫자 3자리
 const PREFIX: Record<WarehouseType, string> = { HQ: 'WH-HQ-', BRANCH: 'WH-BR-' }
 
 const formatError = () => fail(400, 'REQUEST_INVALID_FORMAT', '요청 형식이 올바르지 않습니다.')
@@ -169,7 +169,7 @@ export const warehousesHandlers = [
         const code = typeof record.code === 'string' ? record.code.trim() : ''
         if (!code) details.code = '창고 코드를 입력해 주세요.'
         else if (code.length > 20) details.code = '창고 코드는 20자 이하여야 합니다.'
-        else if (!CODE_PATTERN.test(code)) details.code = '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상이어야 합니다.'
+        else if (!CODE_PATTERN.test(code)) details.code = '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리여야 합니다.'
         else if (type && !code.startsWith(PREFIX[type])) details.code = '창고 코드 접두어가 창고 유형과 맞지 않습니다.'
         if (Object.keys(details).length > 0 || !type) return invalid(details)
         if (findWarehouse(code)) return fail(400, 'WAREHOUSE_CODE_DUPLICATED', '이미 사용 중인 창고 코드입니다.', { code })

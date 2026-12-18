@@ -87,6 +87,7 @@ export type {
 export {
     ADJUST_MAX_QUANTITY,
     ADJUST_MEMO_MAX,
+    ADJUST_NOT_APPLIED,
     ADJUST_REASONS,
     ADJUST_TYPES,
     MOVEMENT_TYPES,
@@ -190,7 +191,6 @@ export type {
     CreatePurchaseOrderBody,
     CreatePurchaseOrderResult,
     PurchaseOrderActionOutcome,
-    PurchaseOrderActionResult,
     PurchaseOrderDetail,
     PurchaseOrderDraftLine,
     PurchaseOrderLine,

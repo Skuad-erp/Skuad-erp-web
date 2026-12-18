@@ -5,7 +5,7 @@ import { bootstrap } from '@/shared/api'
 import { Button } from '@/shared/ui'
 
 export function BootCheckFailed() {
-    // 다시 확인하는 동안 버튼만 처리 중으로. boot를 pending으로 되돌리면 빈 로딩 화면이 10초까지 보일 수 있어서
+    // 다시 확인하는 동안 버튼만 처리 중으로. boot를 pending으로 되돌리면 빈 로딩 화면이 15초까지 보일 수 있어서
     const [retrying, setRetrying] = useState(false)
     const retry = async () => {
         setRetrying(true)

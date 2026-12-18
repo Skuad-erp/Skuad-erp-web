@@ -9,6 +9,7 @@ import { ItemPicker } from '@/features/item-picker'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import {
     ADJUST_MEMO_MAX,
+    ADJUST_NOT_APPLIED,
     ADJUST_REASONS,
     ADJUST_TYPES,
     ApiError,
@@ -121,7 +122,7 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
     }
 
     const onFailed = (error: unknown, key: string, sent: AdjustOutcome, pinned: boolean) => {
-        const failure = failureOf(error)
+        const failure = failureOf(error, { notApplied: ADJUST_NOT_APPLIED })
         if (failure === 'silent') return // 정지, 비밀번호 변경 필요: http 인터셉터가 다른 화면으로 옮김
         if (failure === 'unknown') {
             const unknown = error as ApiError

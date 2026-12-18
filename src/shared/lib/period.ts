@@ -13,7 +13,6 @@ export type Period = { from: string; to: string; query: { startDate?: string; en
 export const defaultFrom = (to: string, rule: PeriodRule) => addDays(to, -(rule.defaultDays - 1))
 
 // 주소에 없는 쪽은 서버 기본이라 요청에서 빼고 칸에는 그 날짜를 보임. 잘못된 기간이면 기본 기간(400 방지)
-// TODO: 서버 확정 전 가정(하나만 있으면 빠진 쪽은 오늘이나 기본 일수로 채움)
 export function periodOf(startDate: string | undefined, endDate: string | undefined, rule: PeriodRule): Period {
     const today = seoulToday()
     const fromValue = startDate && isValidDate(startDate) ? startDate : undefined

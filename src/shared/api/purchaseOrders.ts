@@ -1,5 +1,4 @@
 // 구매 주문(PO): 목록, 숫자, 상세, 초안 작성과 수정, 확정, 취소, 입고. 필드 이름은 서버 DTO와 같게 둠
-// TODO: 입고는 서버에 아직 없어 주소와 본문은 가정
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
@@ -25,8 +24,7 @@ export type PurchaseOrderRow = {
     poNumber: string
     vendorCode: string // 지금 공급사 코드(공급사 코드를 바꾸면 바뀐 코드로 보임)
     vendorName: string // 주문할 때 저장한 공급사 이름(스냅샷)
-    // 등록 일시(오프셋 없는 서울 시각). 시드 주문은 null
-    // TODO: 등록일로 거르는 목록에 시드 주문이 나오는지 서버 확인 대기
+    // 등록 일시(오프셋 없는 서울 시각). 시드 주문은 null이라 등록일로 거르는 목록과 숫자에 안 나옴
     createdAt: string | null
     expectedArrivalDate: string | null // 도착 예정일 yyyy-MM-dd. 임시저장은 비어 있을 수 있음
     lineCount: number // 품목 수
@@ -118,16 +116,9 @@ export type CreatePurchaseOrderResult = {
 export type UpdatePurchaseOrderBody = { version: number } & Partial<CreatePurchaseOrderBody>
 
 // 입고 본문: 실제 입고일과 줄마다 입고 수량(전량만 받아 주문 수량과 같음)
-// TODO: 서버에 아직 없어 발주 도착 본문과 같은 꼴로 가정
 export type ReceivePurchaseOrderBody = {
     receivedDate: string // 실제 입고일 yyyy-MM-dd, 오늘 또는 지난 날
     lines: { lineNo: number; receivedQuantity: number }[] // 모든 줄, 상세 줄 순서 그대로
-}
-
-// 처리 성공 응답(화면은 쓰지 않고 다시 받음). TODO: 서버 확정 전 가정
-export type PurchaseOrderActionResult = {
-    poNumber: string
-    status: PurchaseOrderStatus
 }
 
 // 처리가 구매 주문 전체(목록, 숫자, 상세)를 무효화하므로 all을 둠
@@ -151,14 +142,13 @@ export const purchaseOrdersApi = {
     // 초안 수정. 응답은 저장 뒤 상세 전체(올린 version 포함)
     update: ({ poNumber, body }: { poNumber: string; body: UpdatePurchaseOrderBody }) =>
         http.patch<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}`, body).then((res) => res.data),
-    // 본문 없음. 응답은 처리된 상세 전체지만 화면은 쓰지 않고 다시 받음
+    // 확정, 취소, 입고 응답은 처리된 상세 전체지만 화면은 쓰지 않고 다시 받음
     confirm: (poNumber: string) =>
         http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/confirm`).then((res) => res.data),
     cancel: (poNumber: string) =>
         http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/cancel`).then((res) => res.data),
-    // TODO: 입고는 서버에 아직 없어 응답을 { poNumber, status }로 가정
     receive: ({ poNumber, body }: { poNumber: string; body: ReceivePurchaseOrderBody }) =>
-        http.post<PurchaseOrderActionResult>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/receive`, body).then((res) => res.data),
+        http.post<PurchaseOrderDetail>(`/api/purchase-orders/${encodeURIComponent(poNumber)}/receive`, body).then((res) => res.data),
 }
 
 // 조건을 바꾸는 동안 이전 페이지를 보여 줌
@@ -227,13 +217,13 @@ export function cancelPurchaseOrderRefetches(queryClient: QueryClient, poNumber?
 }
 
 // refreshFrom: 응답 뒤 진행 중인 조회를 끊은 시각
-export type PurchaseOrderActionOutcome = PurchaseOrderActionResult & { refreshFrom: number }
+export type PurchaseOrderActionOutcome = PurchaseOrderDetail & { refreshFrom: number }
 
 // 확정, 취소, 입고 공통. 입고는 재고가 바뀌어 alsoRefresh로 재고 키도 다시 받음.
 // 성공: 끊고 무효화한 뒤 3초까지 기다림(넘으면 화면이 refreshFrom으로 버튼을 잠금). 실패: 무효화만 하고 기다리지 않음.
 // 'always'라 오프라인이면 미루지 않고 바로 실패
 function usePurchaseOrderAction<V>(
-    request: (variables: V) => Promise<PurchaseOrderActionResult>,
+    request: (variables: V) => Promise<PurchaseOrderDetail>,
     poNumberOf: (variables: V) => string,
     alsoRefresh: readonly QueryKey[] = [],
 ) {
@@ -295,5 +285,5 @@ export function useUpdatePurchaseOrder() {
 export const useConfirmPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.confirm, (poNumber: string) => poNumber)
 // 취소: 임시저장이나 확정에서, ADMIN과 HQ_MANAGER만. 재고 변화 없음
 export const useCancelPurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.cancel, (poNumber: string) => poNumber)
-// 입고: 확정만, 주문당 한 번, 전량만. 같은 처리가 이미 반영됐으면 422 STOCK_CHANGE_KEY_MISMATCH
+// 입고: 확정만, 주문당 한 번, 전량만. 이미 입고됐으면 409. 422 STOCK_CHANGE_KEY_MISMATCH는 재고 서비스 거절을 넘길 때만
 export const useReceivePurchaseOrder = () => usePurchaseOrderAction(purchaseOrdersApi.receive, ({ poNumber }) => poNumber, [stockKeys.all])

@@ -17,7 +17,6 @@ export const REJECT_REASON_LABEL: Record<SalesOrderRejectReason, string> = {
     OTHER: '기타',
 }
 
-// TODO: 서버 확정 전 가정(차이 사유 코드 이름)
 export const DIFFERENCE_REASON_LABEL: Record<SalesOrderDifferenceReason, string> = {
     MISSING_INBOUND: '배송 누락',
     DAMAGED: '파손',

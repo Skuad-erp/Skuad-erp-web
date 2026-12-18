@@ -107,7 +107,6 @@ export function toRequestBody(values: RequestForm): { body: CreateSalesOrderBody
 }
 
 // 400 details 키를 칸 이름으로. 줄 번호는 화면 줄로 되돌리고 sku 오류는 부품 칸에, 모르는 키는 null
-// TODO: 서버 확정 전 가정(줄 키 모양 lines[2].quantity)
 export type RequestFieldName = 'desiredArrivalDate' | 'memo' | 'lines' | `lines.${number}.item` | `lines.${number}.quantity`
 
 export function toFieldName(key: string, formIndexes: readonly number[]): RequestFieldName | null {

@@ -1,11 +1,9 @@
 // 재고: IV-01 목록, 숫자, 부품별 상세, 단건, 안전재고 수정과 IV-02 조정
-// TODO: 서버 확정 전 가정이 섞여 있음(줄마다 표시). 화면은 여기 타입만 써서 이 파일만 고치면 됨
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
 
 // 재고 상태. 없음: 현재고 0, 부족: 적용 안전재고 미만, 과잉: 안전재고의 3배 초과, 정상: 그 외
-// TODO: 서버 확정 전 가정(값 이름)
 export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 
@@ -23,7 +21,6 @@ export const STOCK_SORT_FIELDS = [
 export type StockSortField = (typeof STOCK_SORT_FIELDS)[number]
 
 // 재고 목록 한 행(창고 × 부품)
-// TODO: 서버 확정 전 가정(재고 세 필드 말고 나머지 필드 이름)
 export type StockRow = {
     sku: string
     itemName: string
@@ -43,7 +40,6 @@ export type StockRow = {
 export type SafetyStockSource = 'WAREHOUSE' | 'ITEM_DEFAULT'
 
 // 위쪽 숫자 4개. 조회 범위 전체 기준이라 검색, 필터와 상관없음
-// TODO: 서버 확정 전 가정(필드 이름)
 export type StockSummary = {
     totalSkuCount: number // 고유 SKU 수(≠ 표의 창고 × SKU 행 수)
     shortageCount: number // 부족 행 수
@@ -52,7 +48,6 @@ export type StockSummary = {
 }
 
 // 부품별 재고 상세(IV-01 패널). 지점 사용자는 자기 지점 창고만, 범위 밖 부품은 404
-// TODO: 서버 확정 전 가정(필드 이름, 응답 모양)
 export type StockItemDetail = {
     sku: string
     itemName: string
@@ -80,7 +75,7 @@ export type SingleStock = {
 export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST', 'FIELD_USE'] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
-// 최근 이동 한 건. TODO: 창고는 명세에 없어 받지 않음(서버 확인 대기)
+// 최근 이동 한 건. 서버는 창고 코드와 이름도 주지만 화면 명세에 창고 열이 없어 안 씀
 export type RecentMovement = {
     movedAt: string // 서울 오프셋 일시(소수 초 포함)
     type: MovementType
@@ -89,7 +84,6 @@ export type RecentMovement = {
 }
 
 // 창고별 안전재고 수정. null이면 창고별 값을 지우고 부품 기본값 사용
-// TODO: 서버 확정 전 가정(필드 이름, version을 안 보냄)
 export type SafetyStockUpdate = {
     warehouseCode: string
     sku: string
@@ -104,9 +98,10 @@ export type AdjustReason = (typeof ADJUST_REASONS)[number]
 // 수량 최대(증가, 감소는 1부터, 실사 보정은 0부터)와 메모 최대 글자 수(DB 제약과 같음)
 export const ADJUST_MAX_QUANTITY = 1_000_000
 export const ADJUST_MEMO_MAX = 500
+// Item을 못 불러 조정 전에 거절한 503(재고 안 바뀜)
+export const ADJUST_NOT_APPLIED: readonly string[] = ['ITEM_SERVICE_UNAVAILABLE']
 
 // 조정 요청. version은 화면에서 본 단건 재고 값, 재고 행이 없으면 null. memo는 기타 사유면 필수
-// TODO: 서버 확정 전 가정(필드 이름, DB 칼럼에서 따옴)
 export type StockAdjustmentBody = {
     sku: string
     warehouseCode: string
@@ -117,10 +112,15 @@ export type StockAdjustmentBody = {
     version: number | null
 }
 
-// 조정 성공 응답. TODO: 서버 확정 전 가정(필드 이름)
+// 조정 성공 응답. 화면은 조정번호, 처리 후 현재고, version만 씀
 export type StockAdjustmentResult = {
     adjustmentNo: string // ADJ-2026-0001
+    sku: string
+    warehouseCode: string
+    adjustType: AdjustType
+    beforeQuantity: number
     currentQuantity: number // 처리 후 현재고
+    delta: number // 0이면 실사 일치(이동 이력 없음)
     version: number
 }
 
