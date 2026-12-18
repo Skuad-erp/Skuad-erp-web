@@ -282,8 +282,8 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     return (
         <>
             {/* noValidate: 브라우저 기본 검사 말풍선 대신 화면 문구 */}
-            {/* 필요한 폭 840: 품목 표 고정 열 합 560 + 부품 열 최소 214 + 상자 테두리 2 + 좌우 여백 64(12/16). 창이 좁을 때의 하한은
-                AppLayout 최소 너비(본문 1220)가 정함(12/18). SO-05와 같은 이유로 표 상자 안 스크롤은 쓰지 않음 */}
+            {/* 품목 표에 840이 필요(고정 열 560 + 부품 열 214 + 테두리 2 + 여백 64). AppLayout 최소 너비 안이라 따로 걸지 않음.
+                표 상자 안 스크롤은 SO-05와 같은 이유로 안 씀 */}
             <form noValidate onSubmit={(e) => void handleSubmit(save, onInvalid)(e)} className="flex flex-col gap-4 px-8 pt-7 pb-8">
                 {order ? (
                     // 수정: 상세와 같은 머리(‹, 번호 | 주문 수정, 상태 점, 화면 명세 PO-02). 뒤로는 온 곳으로, 기록이 없으면 상세

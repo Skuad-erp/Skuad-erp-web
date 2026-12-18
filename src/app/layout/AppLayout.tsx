@@ -18,12 +18,7 @@ export function AppLayout() {
     // 'loading'이 되지 않아 화면이 내려가지 않음
     const loadingScreen = useNavigation().state === 'loading'
     return (
-        // 최소 너비 1440(min-w-360, 디자인 기준 폭, 12/18 박성현): 창이 이보다 좁으면 화면을 줄이지 않고 1440 모양 그대로 가로 스크롤.
-        // 본문(main)에 하한이 없으면 공통 컴포넌트가 받은 폭만큼 줄어 숫자 상자 글자가 세로로 서고, 상세 머리의 제목과 버튼이 겹치고,
-        // 필터 줄이 상자 밖으로 나감. 본문 최소 1220(1440 - 사이드바 220)이라 화면마다 따로 두던 최소 너비(재고 조회 1000,
-        // 발주 요청 등록 1060, 구매 등록과 수정 840, 12/16)는 모두 그 안에 들어가 여기 하나로 모음. 넘치는 쪽을 잘라 내지(overflow
-        // hidden) 않는 것은 잘린 오른쪽 버튼(예: 출고 처리)에 닿을 수 없어서. 사이드바 없는 화면(로그인, 강제 비밀번호 변경, 화면 전체
-        // 오류)은 가운데 카드라 이 틀 밖에 둠
+        // 창이 1440보다 좁으면 화면을 줄이지 않고 가로 스크롤. 하한이 없으면 숫자 상자나 상세 제목이 찌그러짐
         <div inert={loggingOut || changingPassword} className="flex min-h-screen min-w-360">
             <Sidebar />
             <main className="min-w-0 flex-1">{loadingScreen ? <FullPageLoading /> : <Outlet />}</main>
