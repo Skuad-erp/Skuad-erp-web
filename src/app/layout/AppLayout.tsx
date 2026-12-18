@@ -18,7 +18,8 @@ export function AppLayout() {
     // 'loading'이 되지 않아 화면이 내려가지 않음
     const loadingScreen = useNavigation().state === 'loading'
     return (
-        <div inert={loggingOut || changingPassword} className="flex min-h-screen">
+        // 창이 1440보다 좁으면 화면을 줄이지 않고 가로 스크롤. 하한이 없으면 숫자 상자나 상세 제목이 찌그러짐
+        <div inert={loggingOut || changingPassword} className="flex min-h-screen min-w-360">
             <Sidebar />
             <main className="min-w-0 flex-1">{loadingScreen ? <FullPageLoading /> : <Outlet />}</main>
         </div>

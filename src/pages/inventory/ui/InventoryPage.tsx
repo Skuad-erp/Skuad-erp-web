@@ -85,9 +85,8 @@ export function InventoryPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
-        // min-w-250(1000): 표 상자 최소 520(쪽 번호 '1 … 41'과 페이지당이 겹치지 않는 폭) + 간격 16 + 상세 패널 400 + 좌우 여백 64.
-        // 첫 줄을 늘 골라 패널이 거의 항상 열려 있어서, 창이 1220보다 좁으면 표를 더 줄이지 않고 화면이 가로 스크롤(12/16)
-        <div className="flex h-screen min-w-250 flex-col gap-4 px-8 pt-7 pb-4">
+        // 표 520 + 간격 16 + 상세 패널 400 + 여백 64 = 1000이 필요한데, AppLayout 최소 너비 안이라 따로 걸지 않음
+        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
                     재고 조회

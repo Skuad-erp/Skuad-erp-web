@@ -282,9 +282,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     return (
         <>
             {/* noValidate: 브라우저 기본 검사 말풍선 대신 화면 문구 */}
-            {/* min-w-210(840): 품목 표 고정 열 합 560 + 부품 열 최소 214 + 상자 테두리 2 + 좌우 여백 64. 더 좁은 창은 화면이 가로 스크롤
-                (SO-05와 같은 이유로 표 상자 안 스크롤은 쓰지 않음, 12/16) */}
-            <form noValidate onSubmit={(e) => void handleSubmit(save, onInvalid)(e)} className="flex min-w-210 flex-col gap-4 px-8 pt-7 pb-8">
+            {/* 품목 표에 840이 필요(고정 열 560 + 부품 열 214 + 테두리 2 + 여백 64). AppLayout 최소 너비 안이라 따로 걸지 않음.
+                표 상자 안 스크롤은 SO-05와 같은 이유로 안 씀 */}
+            <form noValidate onSubmit={(e) => void handleSubmit(save, onInvalid)(e)} className="flex flex-col gap-4 px-8 pt-7 pb-8">
                 {order ? (
                     // 수정: 상세와 같은 머리(‹, 번호 | 주문 수정, 상태 점, 화면 명세 PO-02). 뒤로는 온 곳으로, 기록이 없으면 상세
                     <PurchaseOrderHeader poNumber={order.poNumber} status={order.status} page="주문 수정" backTo={`/purchase-orders/${order.poNumber}`}>

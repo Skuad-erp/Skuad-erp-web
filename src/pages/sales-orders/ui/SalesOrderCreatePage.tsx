@@ -159,9 +159,9 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
         // noValidate — 브라우저 기본 검사 말풍선 대신 화면 문구. handleSubmit은 제출 때 부름 — 렌더 중에 부르면 submit이 쓰는
         // ref(focusAfterClose)를 렌더에서 읽는 것으로 봄(react-hooks/refs, AU-02와 같음)
         <>
-        {/* min-w-265(1060): 품목 표 고정 열 합 808 + 부품 열 최소 186 + 상자 테두리 2 + 좌우 여백 64. 창이 1280보다 좁으면 열을 더 줄이지 않고
-            화면이 가로 스크롤(12/16 글자 겹침). 표 상자 안 스크롤은 부품 검색칸의 펼친 목록이 잘려서 쓰지 않음 */}
-        <form noValidate onSubmit={(e) => void handleSubmit(openConfirm, onInvalid)(e)} className="flex min-w-265 flex-col gap-4 px-8 pt-7 pb-8">
+        {/* 품목 표에 1060이 필요(고정 열 808 + 부품 열 186 + 테두리 2 + 여백 64). AppLayout 최소 너비 안이라 따로 걸지 않음.
+            표 상자 안 스크롤은 부품 검색 목록이 잘려서 안 씀 */}
+        <form noValidate onSubmit={(e) => void handleSubmit(openConfirm, onInvalid)(e)} className="flex flex-col gap-4 px-8 pt-7 pb-8">
             <div className="flex h-10 items-center justify-between">
                 <h1 className="text-title text-text">발주 요청 등록</h1>
                 <div className="flex items-center gap-4">
