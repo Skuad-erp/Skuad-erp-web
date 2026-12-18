@@ -118,8 +118,9 @@ export const usersApi = {
 const USER_NOT_APPLIED = ['USER_TENANCY_SERVICE_UNAVAILABLE']
 
 // 본인 정보: ACTIVE만 부를 수 있음(PENDING은 가드가 먼저 막음)
-export function useMe() {
-    return useQuery({ queryKey: userKeys.me, queryFn: ({ signal }) => usersApi.me(signal) })
+// 계정 블록처럼 모든 화면에 붙는 곳은 throwOnError false를 넘겨 403이어도 화면을 CM-01로 바꾸지 않음
+export function useMe(options: { throwOnError?: false } = {}) {
+    return useQuery({ queryKey: userKeys.me, queryFn: ({ signal }) => usersApi.me(signal), ...options })
 }
 
 // 조건을 바꾸는 동안 이전 목록을 보여 줌
