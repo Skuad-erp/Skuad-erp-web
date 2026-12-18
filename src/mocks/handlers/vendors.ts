@@ -5,8 +5,8 @@ import { HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 import { currentUser, db, type MockVendor } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
-// 공급사(Procurement). 순서, 코드, 문구는 서버(VendorController, VendorService, 공급사 DTO, SecurityConfiguration, cc5e74a)와 같게.
-// 권한: 활성 선택지는 본사 세 역할, 나머지는 ADMIN, HQ_MANAGER. 서버는 공백을 지우지 않고 길이, 형식 검사도 없어 목도 받은 그대로 저장
+// 공급사 목. 검사 순서, 오류 코드, 문구는 서버와 같게 둠
+// 서버가 공백을 지우지 않고 길이, 형식 검사도 없어 목도 받은 그대로 저장
 const VENDORS = `${env.apiBaseUrl}/api/vendors`
 const PAGE_SIZES = ['10', '20', '50']
 
@@ -15,7 +15,7 @@ const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR
 const notFound = () => fail(404, 'VENDOR_NOT_FOUND', '공급사를 찾을 수 없습니다.')
 const duplicate = () => fail(409, 'VENDOR_CODE_DUPLICATE', '이미 등록된 공급사 코드입니다.')
 
-// 로그인, 비밀번호 변경 전(PENDING), 역할 순(서버 보안 필터). 역할 403 문구는 서버 그대로
+// 로그인, PENDING, 역할 순으로 검사(서버 보안 필터와 같음)
 function guard(request: Request, roles: readonly Role[]) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
@@ -38,8 +38,8 @@ type VendorInput = Omit<MockVendor, 'active'>
 const FIELDS = ['vendorCode', 'name', 'contactPerson', 'phone', 'address'] as const
 const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
 
-// 등록, 수정 본문(Bean Validation): JSON 객체가 아니거나 문자열이 아닌 값이면 400 REQUEST_INVALID_FORMAT(칸 없음),
-// 아니면 칸마다 모아 400 VALIDATION_ERROR. 코드 'active-options'는 활성 선택지 주소와 겹쳐 서버가 막음
+// 등록, 수정 본문 검사. 모양이 틀리면 형식 오류, 아니면 칸마다 모아 VALIDATION_ERROR
+// 코드 'active-options'는 활성 선택지 주소와 겹쳐 서버가 막음
 async function readVendorBody(request: Request): Promise<{ input: VendorInput } | { error: Response }> {
     const body: unknown = await request.json().catch(() => undefined)
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return { error: formatError() }
@@ -63,7 +63,7 @@ async function readVendorBody(request: Request): Promise<{ input: VendorInput } 
 }
 
 export const vendorsHandlers = [
-    // 활성 공급사 선택지(VD-06): 본사 세 역할, 활성만, 페이지 없는 배열, 코드 순(서버 findAllByActiveTrueOrderByVendorCodeAsc)
+    // 활성 공급사 선택지: 활성만, 페이지 없는 배열, 코드 순
     http.get(`${VENDORS}/active-options`, ({ request }) => {
         const { error } = guard(request, HQ)
         if (error) return error
@@ -74,7 +74,7 @@ export const vendorsHandlers = [
         return ok(options)
     }),
 
-    // 목록(VD-02): 비활성 포함, 코드 오름차순 고정. page 1 이상(기본 1), size 10, 20, 50(기본 20)
+    // 목록: 비활성 포함, 코드 오름차순 고정
     http.get(VENDORS, ({ request }) => {
         const { error } = guard(request, HQ_MANAGERS)
         if (error) return error
@@ -96,7 +96,7 @@ export const vendorsHandlers = [
         })
     }),
 
-    // 상세(VD-03)
+    // 상세
     http.get(`${VENDORS}/:vendorCode`, ({ request, params }) => {
         const { error } = guard(request, HQ_MANAGERS)
         if (error) return error
@@ -104,7 +104,7 @@ export const vendorsHandlers = [
         return vendor ? ok(toDetail(vendor)) : notFound()
     }),
 
-    // 등록(VD-01): 본문 검사 → 코드 중복 409 → 저장(늘 활성으로 시작). 201
+    // 등록: 늘 활성으로 시작
     http.post(VENDORS, async ({ request }) => {
         const { error } = guard(request, HQ_MANAGERS)
         if (error) return error
@@ -116,9 +116,8 @@ export const vendorsHandlers = [
         return ok<CreatedVendor>({ vendorCode: input.vendorCode, name: input.name, active: true }, 201)
     }),
 
-    // 수정(VD-04): 경로는 수정 전 코드, 본문은 다섯 칸 전체 교체(빠진 선택 칸은 null). 본문 검사 → 없으면 404 → 코드를 바꿨는데
-    // 다른 공급사가 쓰면 409 → 저장. 서버는 구매 주문이 공급사를 id로 이어 코드를 바꾸면 기존 PO도 새 코드로 보이는데, 목 PO는
-    // 코드를 들고 있어 같이 바꿈(이름은 주문 때 값 그대로)
+    // 수정: 경로는 수정 전 코드, 본문은 전체 교체(빠진 선택 칸은 null)
+    // 서버는 PO가 공급사를 id로 이어 새 코드로 보이는데, 목 PO는 코드를 들고 있어 같이 바꿈
     http.patch(`${VENDORS}/:vendorCode`, async ({ request, params }) => {
         const { error } = guard(request, HQ_MANAGERS)
         if (error) return error
@@ -135,7 +134,7 @@ export const vendorsHandlers = [
         return ok(toDetail(vendor))
     }),
 
-    // 활성 변경(VD-05): 본문 { active }는 바꿀 값. 비면 400, 불리언이 아니면 형식 오류 → 없으면 404 → 저장(이미 그 값이어도 성공)
+    // 활성 변경: active는 뒤집기가 아니라 바꿀 값(이미 그 값이어도 성공)
     http.patch(`${VENDORS}/:vendorCode/activation`, async ({ request, params }) => {
         const { error } = guard(request, HQ_MANAGERS)
         if (error) return error
