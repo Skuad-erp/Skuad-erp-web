@@ -1,4 +1,4 @@
-// 사이드바 메뉴 한 줄 — 선택이면 nav-selected 바탕 · body-strong · 글자와 아이콘 primary
+// 사이드바 메뉴 한 줄
 import { NavLink } from 'react-router'
 import type { Icon } from '@tabler/icons-react'
 
@@ -21,7 +21,6 @@ export function NavItem({ to, label, icon: ItemIcon, end }: NavItemProps) {
         >
             {({ isActive }) => (
                 <>
-                    {/* 평소 아이콘은 글자보다 연한 text-secondary */}
                     <ItemIcon size={16} aria-hidden className={isActive ? 'text-primary' : 'text-text-secondary'} />
                     {label}
                 </>

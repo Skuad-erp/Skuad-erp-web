@@ -1,12 +1,11 @@
-// 빈 상태 · 검색 결과 없음 · 조회 실패 안내 — 표 본문 · 상세 패널 가운데(Figma CM-03 · CM-10)
-// DataTable에만 있던 것을 IV-01 상세 패널도 쓰게 되어 꺼냄(12/7)
+// 빈 상태, 검색 결과 없음, 조회 실패 안내(표 본문, 상세 패널 가운데)
 import type { ReactNode } from 'react'
 
 type StateMessageProps = {
     title: string
     description?: string
     action?: ReactNode
-    tone?: 'default' | 'danger' // 조회 실패는 빨간 제목(CM-10)
+    tone?: 'default' | 'danger' // 조회 실패는 빨간 제목
 }
 
 export function StateMessage({ title, description, action, tone = 'default' }: StateMessageProps) {

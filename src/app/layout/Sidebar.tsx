@@ -1,4 +1,4 @@
-// 사이드바 — 메뉴 배열을 권한으로 거르고, 남은 메뉴가 없는 묶음은 숨김(화면 명세 '공통 레이아웃')
+// 사이드바. 메뉴를 권한으로 거르고 빈 묶음은 숨김
 import { useAuthStore } from '@/shared/auth'
 import { NAV_GROUPS } from '@/shared/lib'
 import { NavItem } from './NavItem'

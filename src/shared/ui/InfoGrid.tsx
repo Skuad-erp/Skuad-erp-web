@@ -1,9 +1,7 @@
-// 상세 카드 안의 정보 칸 — 칸 격자(InfoGrid, InfoCell)와 격자 아래 한 줄 칸(InfoLine).
-// 발주 요청(SO-02, SO-03, SO-06)과 구매 주문(PO-03)이 같이 씀(#79)
+// 상세 카드 안 정보 칸(격자와 격자 아래 한 줄 칸)
 import type { ReactNode } from 'react'
 
-// 칸 격자 — 칸 사이 세로선, 줄 사이 가로선(Figma). 줄 끝 칸은 오른쪽 선 없음, 둘째 줄부터 위 선.
-// Tailwind는 글자 그대로의 클래스만 만들어서 칸 수마다 클래스를 적어 둠. SO-02는 4칸, SO-03 발주 요약은 2칸, SO-06 발주 요약은 3칸
+// Tailwind는 글자 그대로의 클래스만 만들어서 칸 수마다 클래스를 적어 둠
 const GRID_COLUMNS = {
     2: 'grid-cols-2 [&>*:not(:nth-child(2n))]:border-r [&>*:nth-child(n+3)]:border-t',
     3: 'grid-cols-3 [&>*:not(:nth-child(3n))]:border-r [&>*:nth-child(n+4)]:border-t',
@@ -26,7 +24,7 @@ export function InfoCell({ label, value, meta }: { label: string; value: ReactNo
     )
 }
 
-// 격자 아래 한 줄 칸(메모, 차이 사유) — 이름이 왼쪽, 값이 옆(Figma)
+// 격자 아래 한 줄 칸(메모, 차이 사유)
 export function InfoLine({ label, children }: { label: string; children: ReactNode }) {
     return (
         <dl className="flex items-baseline gap-4 px-6 py-3">

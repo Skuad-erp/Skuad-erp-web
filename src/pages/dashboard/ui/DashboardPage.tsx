@@ -1,6 +1,4 @@
-// DA-01 대시보드(본사 세 역할): 숫자 상자 두 줄(위 재고 4, 아래 주문 4) + 할 일 + 도착 지연(설계 docs/designs/da-01-dashboard.md).
-// 네 서비스를 따로 불러 한 서비스가 실패하면 그 숫자와 목록만 "—"와 [다시 시도](F-08). 카드 두 개를 나란히 둔 배치는
-// Figma DA-01을 보기 전 가정(설계 8장)
+// DA-01 대시보드. 네 서비스를 따로 불러 한 서비스가 실패하면 그 숫자와 목록에만 [다시 시도]를 보임
 import { useNavigate } from 'react-router'
 import { IconRefresh } from '@tabler/icons-react'
 import { useActiveItemCount, useInventoryDashboard, useProcurementDashboard, useSalesDashboard } from '@/shared/api'
@@ -15,7 +13,7 @@ export function DashboardPage() {
     const procurement = useProcurementDashboard()
     const sales = useSalesDashboard()
 
-    // [새로고침]: 대시보드 조회 넷만. 이름 조회(창고, 소속)는 보조라 넣지 않음(실패해도 코드가 보임, 설계 3장)
+    // 새로고침은 대시보드 조회 넷만. 이름 조회는 실패해도 코드가 보여 넣지 않음
     const refresh = () => {
         void items.refetch()
         void inventory.refetch()
@@ -36,8 +34,7 @@ export function DashboardPage() {
                 </Button>
             </div>
 
-            {/* 위 줄 재고. 누르는 상자 셋은 옮겨 간 목록에서 같은 숫자(화면 명세 DA-01): 총 SKU는 IM-01 활성(IM-01 기본 조건이라
-                주소에 상태를 넣지 않음, #116 결정 B1), 부족과 무재고는 IV-01 상태 필터. 강조색은 IV-01 상자와 같게(1건 이상이면 주황, 빨강) */}
+            {/* 재고 줄. 누르는 상자는 옮겨 간 목록에서 같은 숫자가 보이는 조건으로 감 */}
             <div role="group" aria-label="재고 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
                     label="총 SKU"
@@ -70,7 +67,7 @@ export function DashboardPage() {
                 />
             </div>
 
-            {/* 아래 줄 주문: 모두 보기 전용(목록은 기간 최대 365일, 대시보드는 기간 제한 없음이라 옮겨 가면 숫자가 다름, 화면 명세) */}
+            {/* 주문 줄은 보기 전용: 목록은 기간 제한이 있어 옮겨 가면 숫자가 달라짐 */}
             <div role="group" aria-label="주문 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile label="진행 중 PO" value={po?.confirmedCount} isError={procurement.isError} onRetry={() => void procurement.refetch()} />
                 <KpiTile
@@ -83,7 +80,7 @@ export function DashboardPage() {
                 <KpiTile label="출고 대기 SO" value={so?.approvedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
             </div>
 
-            {/* items-start: 두 카드가 각자 내용 높이(할 일은 7줄까지, 도착 지연은 표 안 스크롤) */}
+            {/* items-start: 두 카드가 각자 내용 높이 */}
             <div className="grid grid-cols-2 items-start gap-4">
                 <TodoCard />
                 <DelayedOrdersCard />

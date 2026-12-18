@@ -1,4 +1,4 @@
-// 소속 칩 — 화면 명세 '공통 레이아웃'. 본사 primary / 지점 text-secondary 바탕, 높이 18 · 좌우 8 · 알약 모양
+// 소속 칩. 본사는 primary, 지점은 회색 바탕
 type TenancyChipProps = {
     type: 'HQ' | 'BRANCH'
     label: string

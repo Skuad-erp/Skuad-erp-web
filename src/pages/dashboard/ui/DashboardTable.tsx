@@ -1,5 +1,4 @@
-// 대시보드 카드 안의 작은 표: 머리줄, 줄, 받는 중, 0건, 조회 실패(설계 docs/designs/da-01-dashboard.md 7장 D1).
-// 공통 DataTable은 페이지, 정렬, 건수 줄(list)이 필수라 쓰지 않고, 칸 높이와 여백과 글자만 DataTable과 같게 맞춤
+// 대시보드 카드 안의 작은 표. DataTable은 페이지, 정렬이 필수라 안 쓰고 모양만 맞춤
 import type { ReactNode } from 'react'
 import { Button, StateMessage } from '@/shared/ui'
 
@@ -7,18 +6,18 @@ export type DashboardColumn<T> = {
     key: string
     header: string
     render: (row: T) => ReactNode
-    width?: number // px. 안 준 열(품목) 하나가 남은 폭을 가짐(DataTable과 같은 고정 배치)
+    width?: number // px. 안 준 열 하나가 남은 폭을 가짐
     align?: 'right'
-    tone?: 'strong' | 'muted' // 강조(주문번호), 보조(날짜, 구분)
+    tone?: 'strong' | 'muted'
 }
 
 type DashboardTableProps<T> = {
-    label: string // 표 이름(화면 읽기 프로그램)
+    label: string // 화면 읽기 프로그램용 표 이름
     columns: readonly DashboardColumn<T>[]
     rows: readonly T[] | undefined // undefined면 처음 받는 중
     rowKey: (row: T) => string
-    empty: string // 정상 0건 안내(조회 실패와 다른 글자, F-08)
-    error?: { title: string; onRetry: () => void } // 데이터 없이 실패. 다시 받기가 실패해도 보던 줄이 있으면 화면이 주지 않음
+    empty: string // 정상 0건 안내
+    error?: { title: string; onRetry: () => void } // 데이터 없이 실패했을 때만
 }
 
 const CELL_X = 'px-1.5 first:pl-4 last:pr-4' // DataTable과 같은 칸 좌우 여백
@@ -43,8 +42,7 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
     if (rows?.length === 0) return <StateMessage title={empty} />
 
     return (
-        // 줄이 많으면(도착 지연은 개수 제한 없음) 이 안에서만 세로 스크롤, 머리줄은 위에 붙음(설계 7장 F1).
-        // 최대 392px = 머리줄 40 + 8줄: 할 일 카드(탭 44 + 머리줄 + 7줄)와 높이가 같아 두 카드 아래가 맞음
+        // 줄이 많으면 이 안에서만 스크롤. 최대 높이는 할 일 카드와 같게 맞춰 두 카드 아래가 맞음
         <div className="max-h-98 overflow-auto">
             <table aria-label={label} aria-busy={rows === undefined} className="w-full table-fixed border-collapse">
                 <thead className="sticky top-0 bg-divider">
@@ -79,7 +77,7 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
                                   ))}
                               </tr>
                           ))
-                        : // 받는 중: 회색 줄(Figma CM-09, DataTable과 같은 모양)
+                        : // 받는 중: 회색 줄
                           Array.from({ length: SKELETON_ROWS }, (_, i) => (
                               <tr key={i} aria-hidden>
                                   <td colSpan={columns.length} className="h-11 border-b border-divider px-4">

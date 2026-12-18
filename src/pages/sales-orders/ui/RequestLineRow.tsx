@@ -1,5 +1,4 @@
-// SO-05 요청 품목 한 줄 — 부품, 단위, 요청 수량, 자기 지점 현재고, 안전재고, 안내, 단가와 금액(#64), 줄 삭제(Figma 18:699 요청 품목 카드).
-// 줄마다 단건 재고를 불러야 해서 줄을 컴포넌트로 뺌 — 훅은 반복문 안에서 부를 수 없음
+// SO-05 요청 품목 한 줄. 줄마다 단건 재고를 불러야 해서 컴포넌트로 뺌(훅은 반복문 안에서 못 부름)
 import { Controller, useWatch, type Control } from 'react-hook-form'
 import { IconX } from '@tabler/icons-react'
 import { ItemPicker } from '@/features/item-picker'
@@ -10,22 +9,22 @@ import { toPricedLine, type RequestForm } from '../model/requestForm'
 type RequestLineRowProps = {
     index: number
     control: Control<RequestForm>
-    warehouseCode: string // 자기 지점 창고 = 로그인 소속 코드(화면 명세 SO-05 '자기 지점 재고')
-    pickedSkus: readonly string[] // 모든 줄에서 고른 SKU — 부품 검색 상자가 다른 줄 것을 '담김'으로
+    warehouseCode: string // 자기 지점 창고(로그인 소속 코드)
+    pickedSkus: readonly string[] // 부품 검색 상자가 다른 줄에서 고른 것을 '담김'으로 보임
     onRemove: () => void
 }
 
 export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRemove }: RequestLineRowProps) {
     const item = useWatch({ control, name: `lines.${index}.item` })
     const quantity = useWatch({ control, name: `lines.${index}.quantity` })
-    // 참고 숫자라 실패하면 그 줄만 "—", 제출은 막지 않음(⑦). 403 · 404면 훅이 null로 비움
+    // 참고 숫자라 실패해도 그 줄만 빈 표시, 제출은 막지 않음. 403, 404면 훅이 null로 비움
     const stock = useSingleStock(warehouseCode, item?.sku)
     const no = index + 1
 
     const current = item ? stock.data?.currentQuantity : undefined
     const safety = item ? stock.data?.safetyStock : undefined
     const known = current !== undefined && safety !== undefined
-    // 화면 명세 SO-05 — 현재고 < 안전재고면 주황 숫자, 현재고 + 요청 수량 < 안전재고면 회색 안내. 둘 다 막지 않음(FR-ST-05)
+    // 현재고가 안전재고보다 적으면 주황, 요청 수량을 더해도 적으면 회색 안내. 둘 다 막지 않음
     const low = known && current < safety
     const recover = known && current + (Number(quantity) || 0) < safety
     const amount = lineAmount(toPricedLine({ item, quantity }))
@@ -36,7 +35,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                 <Controller
                     control={control}
                     name={`lines.${index}.item`}
-                    // 부품 오류는 서버 400만(요청할 수 없는 부품 · 같은 부품) — 칸은 빨간 테두리, 문구는 화면이 토스트로
+                    // 부품 오류는 서버 400만. 칸은 빨간 테두리, 문구는 화면이 토스트로
                     render={({ field, fieldState }) => (
                         <ItemPicker
                             ref={field.ref}
@@ -45,8 +44,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                             pickedSkus={pickedSkus}
                             label={`${no}번째 줄 부품`}
                             invalid={fieldState.invalid}
-                            // 열 폭을 채움(1440에서 약 320 — Figma 440에서 단가와 금액 열을 더하며 줄임, #64 A안). 고정 320이던 때는 좁은 창에서
-                            // 열보다 넓어 옆 칸으로 넘칠 수 있었음(12/16). 긴 부품명은 끝이 말줄임, 펼친 목록에는 전체 이름
+                            // 열 폭을 채움(고정 폭이면 좁은 창에서 옆 칸으로 넘침)
                             className="w-full"
                         />
                     )}
@@ -62,7 +60,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                 <Controller
                     control={control}
                     name={`lines.${index}.quantity`}
-                    // 수량 오류는 빨간 테두리만(⑤) — 칸 아래 문구 자리가 없는 표 줄이라. 이유는 화면 읽기 프로그램만 읽음(aria-describedby)
+                    // 표 줄이라 문구 자리가 없어 빨간 테두리만. 이유는 화면 읽기 프로그램만 읽음
                     render={({ field, fieldState }) => (
                         <>
                         <input
@@ -70,8 +68,8 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                             name={field.name}
                             value={field.value}
                             onBlur={field.onBlur}
-                            // 숫자만 남김(안전재고 수정 칸과 같은 방식). maxLength는 두지 않음: 브라우저가 숫자만 남기기 전 글자 수로 잘라
-                            // 붙여 넣은 쉼표 숫자가 다른 수가 됨(PR #117). 상한(서버 Integer)은 스키마가 검사(#118)
+                            // 숫자만 남김. maxLength를 두면 숫자만 남기기 전 글자 수로 잘려 붙여 넣은 쉼표 숫자가 다른 수가 됨
+                            // 상한은 스키마가 검사
                             onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
                             inputMode="numeric"
                             placeholder="수량"
@@ -96,8 +94,7 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
             </td>
             <td className={`text-right text-body ${known ? 'text-text' : 'text-text-hint'}`}>{known ? formatNumber(safety) : '—'}</td>
             <td className="pl-7 text-caption whitespace-nowrap text-text-hint">{recover && '안전재고 회복 권장'}</td>
-            {/* 단가와 금액(#64) — SO-02 품목 표와 같은 모양(단가는 보통 글자, 금액은 굵게 ₩). 고른 순간의 단가라 예상 값이고,
-                확정은 제출할 때 서버가 함(FR-SO-02). 수량이 빈칸이나 0이면 금액만 "—" */}
+            {/* 고른 순간의 단가라 예상 값이고 확정은 제출 때 서버가 함 */}
             <td className={`text-right text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
             {/* 아주 큰 금액이 삭제 버튼과 겹치지 않게 말줄임(화면 읽기 프로그램은 전체를 읽음) */}
             <td className="truncate pr-4 text-right">

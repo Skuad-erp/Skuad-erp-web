@@ -1,7 +1,4 @@
-// SO-06 '도착 품목 확인' 카드 — 부품, 단위, 출고 수량, 도착 수량(입력), 차이, 상태(화면 명세 SO-06, Figma 18:811).
-// 출고 수량 = 요청 수량 전량(FR-SO-09, AC-20). 도착 수량 처음 값은 출고 수량이고, 바꿀 때마다 차이, 상태, 칩이 바로 바뀜
-// (차이는 부모가 useWatch로 한 번 세어 내려 줌 — 사유 칸 잠금과 같은 값을 쓰게).
-// SO-03 출고 품목 표(ShipLinesCard)와 열이 달라(입력 칸, 차이, 상태) 따로 둠. 표 아래 합계 줄은 안 만듦(SO-06 설계 결정 ⑦)
+// SO-06 '도착 품목 확인' 카드. 차이는 사유 칸 잠금과 같은 값을 쓰게 부모가 한 번 세어 내려 줌
 import { Controller, type Control } from 'react-hook-form'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
@@ -12,9 +9,9 @@ import { DifferenceText } from './SalesOrderLinesCard'
 type ArriveLinesCardProps = {
     order: SalesOrderDetail // 출고됨
     control: Control<ArriveFormValues>
-    differences: readonly (number | null)[] // 줄 차이(도착 − 출고), 셀 수 없으면 null — 상세 줄 순서
+    differences: readonly (number | null)[] // 상세 줄 순서, 셀 수 없으면 null
     differenceCount: number
-    fixed: boolean // 결과를 모른 도착의 수량으로 고정 — 읽기 전용(SO-06 설계 결정 ⑤)
+    fixed: boolean // 결과를 모른 도착의 수량으로 고정(읽기 전용)
 }
 
 export function ArriveLinesCard({ order, control, differences, differenceCount, fixed }: ArriveLinesCardProps) {
@@ -75,14 +72,13 @@ export function ArriveLinesCard({ order, control, differences, differenceCount, 
 
 type ArriveLineRowProps = {
     line: SalesOrderLine
-    index: number // 양식 줄 번호 = 상세 줄 번호(arriveForm 주석)
+    index: number // 양식 줄 번호와 상세 줄 번호가 같음
     control: Control<ArriveFormValues>
     difference: number | null
     fixed: boolean
 }
 
-// 차이가 있는 줄은 도착 수량 칸 테두리를 주황으로 강조하고 상태 칸에 "차이 발생"(명세 SO-06, Figma 18:811). 차이 없는 줄의 상태는 빈칸
-// (SO-06 설계 결정 ④). 칸에 오류가 있으면 빨간 테두리와 칸 아래 문구가 먼저(차이 강조보다 고칠 일이 먼저라서)
+// 차이가 있는 줄은 칸 테두리를 주황으로. 오류가 있으면 빨간 테두리가 먼저(고칠 일이 먼저라서)
 function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRowProps) {
     const differs = difference !== null && difference !== 0
     return (
@@ -106,7 +102,7 @@ function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRo
                                 name={field.name}
                                 value={field.value}
                                 onBlur={field.onBlur}
-                                // 숫자만 남김(SO-05 요청 수량 칸과 같은 방식). 15자리 — JS가 정확히 다루는 정수 한계
+                                // 숫자만 남김. 15자리는 JS가 정확히 다루는 정수 한계
                                 onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
                                 inputMode="numeric"
                                 maxLength={15}

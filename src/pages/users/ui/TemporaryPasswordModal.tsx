@@ -1,13 +1,12 @@
-// 임시 비밀번호를 한 번 보여 주는 모달: US-08 비밀번호 초기화(이번), US-02 자동 발급 등록(다음 커밋)이 같이 씀. 설계 2장.
-// 값은 쓰는 쪽 컴포넌트 상태에만 있고, 쿼리 캐시, 주소, 토스트, localStorage, console에 넣지 않음. 닫으면 쓰는 쪽이 값을 비움.
-// 복사 버튼은 없음(정할 것 B: Figma 확인 전까지 글자만, 눌러서 통째로 고를 수 있게 select-all)
+// 임시 비밀번호를 한 번 보여 주는 모달(비밀번호 초기화, 자동 발급 추가)
+// 값은 쓰는 쪽 상태에만 두고 캐시, 주소, 토스트, localStorage, console에 넣지 않음
 import { Button, Modal } from '@/shared/ui'
 
 type TemporaryPasswordModalProps = {
     open: boolean
     target: string // 누구의 비밀번호인지, 예: 'BR015 이지점'
     temporaryPassword: string
-    note?: string // 덧붙일 안내 한 줄, 예: 정지 중 초기화면 정지 유지(US-08)
+    note?: string // 덧붙일 안내 한 줄
     onClose: () => void
 }
 

@@ -1,5 +1,4 @@
-// 구매 주문 상세 화면(PO-03, PO-02 수정 모드)의 머리, 찾을 수 없음, 조회 실패: 공통 틀(shared/ui)에 구매 주문 목록,
-// 상태 이름과 색, 문구를 채움(발주 요청 detailParts와 같은 방식, #79)
+// 구매 주문 상세(PO-03, PO-02 수정 모드)의 머리, 찾을 수 없음, 조회 실패 화면
 import type { ReactNode } from 'react'
 import type { PurchaseOrderStatus } from '@/shared/api'
 import { DetailHeader, DetailLoadFailed, DetailNotFound } from '@/shared/ui'
@@ -29,7 +28,7 @@ export function PurchaseOrderHeader({ poNumber, status, page, backTo, children }
     )
 }
 
-// 없는 번호: 문구는 명세에 없어 발주 요청과 같은 꼴로 웹이 정함
+// 없는 번호. 문구는 명세에 없어 웹이 정함
 export function PurchaseOrderNotFound() {
     return (
         <DetailNotFound

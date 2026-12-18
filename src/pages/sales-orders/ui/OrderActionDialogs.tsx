@@ -1,7 +1,5 @@
-// 처리 모달 셋 — 승인 확인, 거절 사유, 취소 확인. 상세(SO-02) 버튼과 목록 행 메뉴(SO-01, SO-04)가 같은 모달과 문구를 씀(#62 설계).
-// 문구는 명세에 없어 웹이 정함(12/9 SO-02 설계 결정 4, 화면 명세 SO-02). 대상 줄은 주문 요약(번호, 지점, 품목 수, 총 금액)이라
-// 목록 줄 값만으로도 그림. 셋 다 늘 그려 두고 열림만 dialog로 — 처리 뒤 다시 받은 상태로 버튼(메뉴)이 사라져도 열린 모달이
-// DOM에서 빠지지 않게(빠지면 커서가 연 버튼으로 돌아가지 못함)
+// 승인, 거절, 취소 모달. 상세 버튼과 목록 행 메뉴가 같이 씀
+// 셋 다 늘 그려 두고 열림만 바꿈. 처리 뒤 버튼이 사라져도 모달이 DOM에 남아야 커서가 연 버튼으로 돌아감
 import { ConfirmModal } from '@/shared/ui'
 import type { DetailAction } from '../model/salesOrderActions'
 import { orderSummaryLine, type OrderSummary } from '../model/salesOrderDetail'
@@ -11,13 +9,13 @@ type OrderActionDialogsProps = {
     dialog: DetailAction | null // 열린 모달, 없으면 null
     order: OrderSummary
     branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
-    hasShortage: boolean // 거절 모달이 '재고 부족'을 미리 고름 — 목록은 가용 재고를 몰라 false
-    rejectKey: number // 거절 모달을 열 때마다 바꿈 — 새 양식으로 시작(지난번 입력 버림)
+    hasShortage: boolean // 목록은 가용 재고를 몰라 false
+    rejectKey: number // 열 때마다 바꿔 새 양식으로 시작
     pending: { approve: boolean; cancel: boolean }
     onConfirm: (action: 'approve' | 'cancel') => void
     onClose: () => void
-    onRejectUnknown: () => void // 거절 응답 없음, 503 — 결과 확인(CM-08) 시작
-    onRejectSucceeded: (refreshFrom: number) => void // 거절 성공 — 처리 훅이 준 다시 받기 경계로 잠금을 기록
+    onRejectUnknown: () => void // 응답 없음, 503이면 결과 확인 시작
+    onRejectSucceeded: (refreshFrom: number) => void // 처리 훅이 준 다시 받기 경계로 잠금을 기록
 }
 
 export function OrderActionDialogs({

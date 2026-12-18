@@ -1,6 +1,4 @@
-// SO-02 '요청 품목' 카드 — 열은 상태 · 소속에 따라 바뀜(화면 명세 SO-02 · Figma "SO-02 상태 · 본사 · 출고됨" · "… 도착완료").
-// 요청됨 · 승인됨: 요청 수량(+ 본사는 출고 창고 가용 재고) / 출고됨: 출고 수량 / 도착완료: 출고 · 도착 · 차이 + '차이 n품목' 칩.
-// 거절됨 · 취소됨은 요청 수량만(조회만). 품목 표는 본사 · 지점이 같음 — 가용 재고만 본사(승인 판단용)
+// SO-02 '요청 품목' 카드. 열은 상태에 따라 바뀌고, 가용 재고 열만 본사용(승인 판단)
 import type { ReactNode } from 'react'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
@@ -21,7 +19,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
         { key: 'unit', header: '단위', width: 'w-20', render: (line) => <UnitChip unit={line.unit} /> },
         {
             key: 'quantity',
-            header: shipped ? '출고 수량' : '요청 수량', // 출고 수량 = 요청 수량 전량(FR-SO-09, AC-20)
+            header: shipped ? '출고 수량' : '요청 수량', // 출고 수량은 요청 수량 전량
             width: 'w-28',
             render: (line) => <span className="text-body-strong text-text">{formatNumber(line.orderedQuantity)}</span>,
         },
@@ -31,8 +29,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                       key: 'available',
                       header: '가용 재고',
                       width: 'w-28',
-                      // 부족(가용 < 요청)은 빨강 — 승인 버튼이 막히는 이유를 줄에서도 보이게(화면 명세 '부족 품목 강조').
-                      // 서버가 아직 못 주면(null, 신다솔 ⑯) "—"
+                      // 부족은 빨강(승인이 막히는 이유를 줄에서도 보이게). null이면 빈 표시
                       render: (line: SalesOrderLine) =>
                           line.availableQuantity === null ? (
                               <span className="text-text-hint">—</span>
@@ -50,7 +47,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                       key: 'received',
                       header: '도착 수량',
                       width: 'w-28',
-                      // 출고와 다르면 주황(화면 명세 SO-02 도착완료 '도착 수량 color/warning')
+                      // 출고와 다르면 주황
                       render: (line: SalesOrderLine) => (
                           <span className={differenceOf(line) !== 0 ? 'text-body-strong text-warning' : 'text-body text-text'}>
                               {formatNumber(line.receivedQuantity ?? 0)}
@@ -132,7 +129,6 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                 </tbody>
             </table>
 
-            {/* 아래 줄 — 품목 수 · 단위별 합계(단위가 섞이면 따로 — 공통 규칙 '총 수량 표기') · 총 금액(Figma 출고됨) */}
             <div className="flex h-12 items-center justify-between px-6">
                 <p className="text-caption text-text-secondary">{linesSummary(order)}</p>
                 <p className="flex items-baseline gap-2">
@@ -144,14 +140,13 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
     )
 }
 
-// 차이 — 음수는 빨강(화면 명세 '음수 차이 color/danger'), 0은 보조색. 빼기는 '−'(U+2212, 이동 이력과 같은 표기)
-// SO-06 도착 품목 표도 같은 표기로 씀(입력에 따라 바뀌는 차이)
+// 음수는 빨강, 0은 보조색. 빼기 기호는 U+2212
 export function DifferenceText({ value }: { value: number }) {
     if (value === 0) return <span className="text-text-secondary">0</span>
     return <span className={`text-body-strong ${value < 0 ? 'text-danger' : 'text-text'}`}>{value > 0 ? '+' : '−'}{formatNumber(Math.abs(value))}</span>
 }
 
-// 카드 오른쪽 안내 — 출고됨은 Figma 문구 그대로, 나머지는 웹이 정함(12/9 SO-02 결정 ④, docs/fe-screen-spec.md SO-02)
+// 카드 오른쪽 안내
 function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
     if (showAvailable) return `가용 재고 = ${fromWarehouseLabel(order)} 현재고 · 화면을 연 때 값이에요`
     switch (order.status) {

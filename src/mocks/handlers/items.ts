@@ -1,5 +1,4 @@
-// 부품(Item) 목. 규칙, 순서, 문구는 Item main 0399572 코드와 같게(ItemController, ItemService, 요청 DTO, GlobalExceptionHandler).
-// 칸 검사 문구 중 서버에 가운뎃점이 든 SKU 형식 문구만 쉼표로 바꿔 적음. 설계 docs/designs/im-items.md 4장
+// 부품 목. 규칙, 순서, 문구는 서버와 같게 둠(SKU 형식 문구의 가운뎃점만 쉼표로 바꿈)
 import { http } from 'msw/http'
 import { ITEM_SORT_FIELDS, ITEM_UNITS, type ActiveItemCount, type ItemDetail, type ItemRow, type ItemSortField, type ItemUnit } from '@/shared/api'
 import { env } from '@/shared/config'
@@ -8,18 +7,18 @@ import { currentUser, db, seoulOffsetDateTime, type MockItem } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 const ITEMS = `${env.apiBaseUrl}/api/items`
-const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기(설계 8장 Pagination)
+const PAGE_SIZES = ['10', '20', '50'] // 목록 공통 페이지 크기
 const STATUSES = ['ACTIVE', 'INACTIVE', 'ALL']
-const SKU_PATTERN = /^[A-Z0-9-]{1,50}$/ // 정리(공백 제거, 대문자) 뒤의 값으로 검사(ItemCreateRequest)
-const RESERVED_SKUS = ['CATEGORIES', 'ACTIVE-COUNT'] // 같은 자리의 고정 주소와 겹쳐 SKU로 못 씀(ItemService, DEC-102)
-const INT_MAX = 2_147_483_647 // 서버 칸이 int라 넘으면 본문을 못 읽음(400 REQUEST_INVALID_FORMAT)
+const SKU_PATTERN = /^[A-Z0-9-]{1,50}$/ // 공백 제거, 대문자로 바꾼 뒤 검사
+const RESERVED_SKUS = ['CATEGORIES', 'ACTIVE-COUNT'] // 같은 자리의 고정 주소와 겹쳐 SKU로 못 씀
+const INT_MAX = 2_147_483_647 // 서버 칸이 int라 넘으면 형식 오류
 
 const REQUIRED = '필수 값입니다.'
 const formatError = () => fail(400, 'REQUEST_INVALID_FORMAT', '요청 형식이 올바르지 않습니다.')
 const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 const notFound = () => fail(404, 'ITEM_NOT_FOUND', '부품을 찾을 수 없습니다.')
 
-// 로그인, 비밀번호 변경 전(PENDING), 역할 순(서버 보안 필터가 요청 검사보다 먼저). 조회는 전원(roles 없음), 변경은 본사 세 역할
+// 로그인, PENDING, 역할 순으로 요청 검사보다 먼저 봄. roles가 없으면 전원
 function guard(request: Request, roles?: readonly Role[]) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
@@ -28,7 +27,7 @@ function guard(request: Request, roles?: readonly Role[]) {
     return { user }
 }
 
-// 경로의 SKU도 등록 때와 같이 공백을 지우고 대문자로 바꿔 찾음(ItemService.find)
+// 경로의 SKU도 등록 때처럼 공백을 지우고 대문자로 바꿔 찾음
 const normalizeSku = (raw: string) => raw.trim().toUpperCase()
 const findItem = (rawSku: string) => db.items.find((i) => i.sku === normalizeSku(rawSku))
 
@@ -47,11 +46,10 @@ function toRow(item: MockItem): ItemRow {
 }
 const toDetail = (item: MockItem): ItemDetail => ({ ...toRow(item), description: item.description, version: item.version })
 
-// 코드 순서 비교(서버 부품명, 분류 정렬 규칙 pg_c_utf8과 같음, 한글은 가나다)
+// 코드 순서 비교(서버 DB 정렬 규칙과 같음, 한글은 가나다)
 const byCode = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
 
-// 정렬 값. 단위는 DB enum 선언 순서(EA, SET, L, BOX), 상태는 boolean처럼 비활성(false) → 활성,
-// 시각은 같은 꼴(+09:00) 글자라 글자 순서 = 시간 순서
+// 단위는 DB enum 순서, 상태는 비활성 → 활성. 시각은 같은 꼴 글자라 글자 순서가 시간 순서
 function compare(a: MockItem, b: MockItem, field: ItemSortField) {
     if (field === 'unit') return ITEM_UNITS.indexOf(a.unit) - ITEM_UNITS.indexOf(b.unit)
     if (field === 'defaultSafetyStock') return a.safetyStock - b.safetyStock
@@ -60,7 +58,7 @@ function compare(a: MockItem, b: MockItem, field: ItemSortField) {
 }
 
 // ── 등록, 수정 본문 ──
-// 글자 칸에 글자가 아닌 값, 숫자 칸에 정수가 아니거나 int를 넘는 값이 오면 서버는 본문을 못 읽음(400 REQUEST_INVALID_FORMAT, details 없음)
+// 글자 칸에 글자가 아닌 값, 숫자 칸에 정수가 아니거나 int를 넘는 값이 오면 null(형식 오류)
 async function readBody(request: Request, textFields: readonly string[], intFields: readonly string[]) {
     const body: unknown = await request.json().catch(() => undefined)
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return null
@@ -72,8 +70,7 @@ async function readBody(request: Request, textFields: readonly string[], intFiel
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : null)
 
-// 이름, 분류, 단가, 기본 안전재고, 설명 검사(등록, 수정 공통 @Valid). 서버는 정리한 값(앞뒤 공백 제거)으로 검사.
-// 등록은 늘 필요한 칸이라 빠지면 '필수 값입니다.', 수정은 보낸 칸만 보고 공백만이면 '빈 값으로 바꿀 수 없습니다.'
+// 칸 검사(앞뒤 공백을 지운 값으로). 등록은 빠지면 필수 오류, 수정은 보낸 칸만 봄
 function fieldProblems(record: Record<string, unknown>, editing: boolean) {
     const details: Record<string, string> = {}
     const checkText = (field: 'name' | 'category', max: number) => {
@@ -90,22 +87,21 @@ function fieldProblems(record: Record<string, unknown>, editing: boolean) {
             if (!editing) details[field] = REQUIRED
         } else if (value < 0) details[field] = '0 이상이어야 합니다.'
     }
-    // 설명: 등록은 정리한 값, 수정은 받은 그대로의 길이(ItemUpdateRequest는 설명을 정리하지 않고 검사)
+    // 설명 길이: 등록은 공백을 지운 값, 수정은 받은 그대로(서버와 같음)
     const description = typeof record.description === 'string' ? (editing ? record.description : record.description.trim()) : ''
     if (description.length > 500) details.description = '500자 이하로 입력해 주세요.'
     return details
 }
 
 export const itemsHandlers = [
-    // IT-API-07 활성 부품 수(FR-IT-08) — 본사 역할만(서버 SecurityConfig). DA-01 '총 SKU'.
-    // 아래 부품 하나 조회(/api/items/:sku)보다 앞에 둠(MSW는 배열 순서대로 맞춰 봐 'active-count'를 SKU로 받음)
+    // 활성 부품 수(대시보드 '총 SKU'). :sku보다 앞에 둬야 'active-count'가 SKU로 잡히지 않음
     http.get(`${ITEMS}/active-count`, ({ request }) => {
         const { user, error } = guard(request, HQ)
         if (!user) return error
         return ok({ count: db.items.filter((i) => i.active).length } satisfies ActiveItemCount)
     }),
 
-    // IT-API-06 분류 목록 — 전원. 등록된 분류(비활성 부품 포함)를 중복 없이 코드 순서(가나다). 부품 하나 조회보다 앞에 둠(위와 같은 이유)
+    // 분류 목록: 비활성 부품 포함, 중복 없이 가나다 순. 이것도 :sku보다 앞에 둠
     http.get(`${ITEMS}/categories`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -113,8 +109,7 @@ export const itemsHandlers = [
         return ok({ items, totalCount: items.length })
     }),
 
-    // IT-API-02 부품 목록 — 전원. 검색(부품명, SKU 부분 일치, 대소문자 무시), 분류(정확히 일치), 상태(빼면 활성, ALL이면 전체),
-    // 정렬(빼면 부품명 오름차순, 값이 같으면 SKU 오름차순), 페이지(FR-IT-03). 빈 값은 기본값(서버 ItemSearchRequest)
+    // 부품 목록. 빈 파라미터는 기본값으로 봄(서버와 같음)
     http.get(ITEMS, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -128,7 +123,7 @@ export const itemsHandlers = [
         const page = Number(value('page', '1'))
         const size = value('size', '20')
 
-        // 잘못된 값은 400(서버 @Valid 문구). 화면은 정해진 값만 보내 보통은 오지 않음
+        // 잘못된 값은 400. 화면은 정해진 값만 보내 보통은 오지 않음
         const details: Record<string, string> = {}
         if (keyword.length > 100) details.keyword = '100자 이하로 입력해 주세요.'
         if (category.length > 50) details.category = '50자 이하로 입력해 주세요.'
@@ -150,7 +145,7 @@ export const itemsHandlers = [
                     (!category || i.category === category) &&
                     (status === 'ALL' || i.active === (status === 'ACTIVE')),
             )
-            // 값이 같으면 SKU 오름차순(방향과 상관없이, 서버 toPageable) — 같은 이름, 다른 규격이 있어 페이지를 넘겨도 순서가 섞이지 않게
+            // 값이 같으면 방향과 상관없이 SKU 오름차순. 페이지를 넘겨도 순서가 섞이지 않게
             .sort((a, b) => sign * compare(a, b, sortField) || compare(a, b, 'sku'))
 
         const pageSize = Number(size)
@@ -161,7 +156,7 @@ export const itemsHandlers = [
         })
     }),
 
-    // IT-API-03 부품 상세 — 전원. 비활성 부품도 조회됨
+    // 부품 상세. 비활성 부품도 조회됨
     http.get(`${ITEMS}/:sku`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -169,8 +164,7 @@ export const itemsHandlers = [
         return item ? ok(toDetail(item)) : notFound()
     }),
 
-    // IT-API-01 부품 등록 — 본사 세 역할. 서버 순서: 본문 읽기 → 칸 검사(정리한 값) → 예약어 → SKU 중복(details 없음) → 201 + 상세.
-    // 새 부품은 활성, version 0
+    // 부품 등록. 순서: 형식 → 칸 → 예약어 → SKU 중복(서버와 같음)
     http.post(ITEMS, async ({ request }) => {
         const { user, error } = guard(request, HQ)
         if (!user) return error
@@ -205,10 +199,8 @@ export const itemsHandlers = [
         return ok(toDetail(item), 201)
     }),
 
-    // IT-API-04 부품 수정 — 본사 세 역할. 보낸 칸만 바뀜(빠진 칸과 null은 그대로) + version 필수. 서버 순서: 칸 검사(@Valid) → 404 →
-    // SKU나 단위가 지금과 다르면 400 IMMUTABLE_FIELD(같은 값은 통과, details에 칸별 문구) → version 충돌 409(details.currentVersion) → 반영.
-    // 설명은 빈 문자열(공백만 포함)이면 지움. 실제로 바뀐 칸이 있을 때만 version과 수정 시각이 오름(JPA는 바뀐 엔티티만 저장).
-    // 비활성 부품도 수정됨(DEC-107, 화면은 명세대로 막음)
+    // 부품 수정: 보낸 칸만 바뀌고 version 필수. 순서: 칸 → 404 → SKU, 단위 변경 거절 → version 충돌 409
+    // 실제로 바뀐 칸이 있을 때만 version과 수정 시각이 오름(서버와 같음). 비활성 부품도 수정됨(화면은 막음)
     http.patch(`${ITEMS}/:sku`, async ({ request, params }) => {
         const { user, error } = guard(request, HQ)
         if (!user) return error
@@ -241,8 +233,8 @@ export const itemsHandlers = [
         return ok(toDetail(item))
     }),
 
-    // IT-API-05 활성 변경 — 본사 세 역할. 본문 { active }(바꿀 값). 이미 그 상태면 바꾸지 않고 200. 응답은 부품 상세 전체.
-    // 재고가 남았거나 진행 중인 주문에 있어도 허용(D-08). 동시 수정 409는 목에서 재현하지 않음(점검은 응답 바꿔치기로)
+    // 활성 변경: active는 바꿀 값, 이미 그 상태면 그대로 200. 재고나 진행 중인 주문이 있어도 허용
+    // 동시 수정 409는 목에서 재현하지 않음
     http.patch(`${ITEMS}/:sku/activation`, async ({ request, params }) => {
         const { user, error } = guard(request, HQ)
         if (!user) return error

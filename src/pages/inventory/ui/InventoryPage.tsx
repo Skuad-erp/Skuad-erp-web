@@ -1,5 +1,4 @@
-// IV-01 재고 조회 — 위쪽 숫자 4개 + 필터 줄 + 재고 표(창고 × 부품) + 오른쪽 상세 패널(?selected=). Figma IV-01
-// 창고별 안전재고 수정은 상세 패널 안, 재고 조정(IV-02)은 패널 아래 버튼으로 여는 모달(StockAdjustModal, 이 페이지가 가짐)
+// IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 오른쪽 상세 패널(?selected=). 재고 조정 모달(IV-02)도 여기서 엶
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -23,15 +22,14 @@ export function InventoryPage() {
     const warehouses = useWarehouseOptions()
     useLastPageFallback(list, stocks)
 
-    // 상세 패널의 부품 — 주소(?selected=SKU)의 부품이 지금 페이지에 있으면 그것, 없으면 첫 줄(Figma 동작 설명 5
-    // '처음엔 첫 줄 · 필터 · 페이지가 바뀌어 그 줄이 없으면 첫 줄'). 렌더 중에 정하고 주소는 고치지 않음 —
-    // effect로 주소를 맞추면 조건을 바꿀 때마다 주소가 한 번 더 바뀌고, 뒤로 가기로 돌아오면 원래 고른 부품이 다시 보임
+    // 패널 부품: 주소의 SKU가 지금 페이지에 있으면 그것, 없으면 첫 줄. 렌더 중에 정하고 주소는 고치지 않음
+    // (effect로 맞추면 조건을 바꿀 때마다 주소가 한 번 더 바뀜)
     const [searchParams, setSearchParams] = useSearchParams()
     const rows = stocks.data?.items ?? []
     const requested = searchParams.get('selected')
     const selectedSku = rows.some((r) => r.sku === requested) ? (requested ?? undefined) : rows[0]?.sku
     const detail = useStockItemDetail(selectedSku)
-    // 줄을 누름 — 다른 조건(검색 · 필터 · 페이지)은 그대로, history는 replace(뒤로 가기에 고른 줄마다 쌓이지 않게, 설계 2장)
+    // 줄을 누르면 replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
     const select = (row: StockRow) =>
         setSearchParams(
             (prev) => {
@@ -42,27 +40,21 @@ export function InventoryPage() {
             { replace: true },
         )
 
-    // [새로고침] · [다시 시도] — 재고 키 전체를 무효화: 보이는 표 · 숫자 상자 · 상세 패널은 바로 다시 요청하고,
-    // 전에 본 다른 부품 상세 · 다른 페이지는 오래된 것으로 표시 → 다음에 열 때 다시 요청(30초 staleTime 안이라도
-    // 새로고침한 목록 옆에 이전 수량이 보이지 않게, PR #21 리뷰). 서로 다른 시점의 값이 섞여 보이지 않게
+    // [새로고침], [다시 시도]: 재고 키 전체를 무효화(새로고침한 목록 옆에 다른 시점의 수량이 섞여 보이지 않게)
     const queryClient = useQueryClient()
     const refresh = () => void queryClient.invalidateQueries({ queryKey: stockKeys.all })
 
-    // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풀기(화면 명세 IV-01 '누르면 상태 필터가 그 값으로')
+    // 숫자 상자를 누르면 상태 필터를 그 값으로, 이미 걸려 있으면 풂
     const toggleStatus = (status: 'SHORTAGE' | 'OUT') => list.setFilter('status', list.params.status === status ? undefined : status)
     const kpi = summary.data
 
-    // 재고 조정(IV-02) — ADMIN, HQ_MANAGER만(FR-AD-01, AC-08 'HQ_STAFF 403'). 열 때마다 key를 올려 모달을 새로 만듦(입력 버림).
-    // 닫을 때 없애지 않음: 열린 dialog가 DOM에서 빠지면 커서가 연 버튼으로 돌아가지 않음(거절 모달과 같음)
+    // 재고 조정은 ADMIN, HQ_MANAGER만. 열 때마다 key를 올려 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
     const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null }>({ open: false, key: 0, item: null })
-    // 닫힌 뒤 커서가 갈 곳을 잃으면 제목으로(PR #99 리뷰). 조정으로 그 부품이 목록에서 빠지면(상태 필터 '부족'에서 증가 조정 등)
-    // 패널이 다른 부품으로 바뀌어 연 버튼이 없어지고, dialog는 돌아갈 곳이 없어 커서를 body에 둠. 버튼이 남아 있으면 브라우저 기본 복귀 그대로.
-    // 자식(Modal)의 effect가 먼저 돌아 dialog가 이미 닫힌 뒤라 여기서 보면 됨
+    // 닫힌 뒤 커서가 body에 떨어지면 제목으로. 조정으로 그 부품이 목록에서 빠지면 연 버튼이 없어져서
+    // (Modal의 effect가 먼저 돌아 여기서는 dialog가 이미 닫혀 있음)
     const headingRef = useRef<HTMLHeadingElement>(null)
-    // 결과를 모르는 조정(재고별). 모달 안에 두면 다시 열 때(key가 바뀜) 사라져 잠금이 풀림(PR #99 리뷰) — 그래서 모달 밖에.
-    // 전역 저장소가 아니라 이 페이지 상태: 조정 모달은 IV-01에서만 열리고, 전역 클라이언트 상태는 로그인 정보 하나(CLAUDE.md).
-    // 페이지를 떠나면 사라짐 — 그 뒤의 재제출은 서버가 알아봐야 함(handoff 7장 길선아 ⑤)
+    // 결과를 모르는 조정(재고별). 모달 안에 두면 다시 열 때 사라져 잠금이 풀려서 페이지가 가짐
     const [outcomes, setOutcomes] = useState<AdjustOutcomes>({})
     const changeOutcome = (key: string, outcome: AdjustOutcome | null) =>
         setOutcomes((prev) => {
@@ -76,7 +68,7 @@ export function InventoryPage() {
             headingRef.current?.focus()
     }, [adjusting.open, adjusting.key])
     const openAdjust = () => {
-        // 패널 부품이 활성일 때만 미리 채움(F-18 활성 부품만 후보). 부품 상세에는 활성 여부가 없어 목록 줄에서 읽음
+        // 활성 부품일 때만 미리 채움. 상세에는 활성 여부가 없어 목록 줄에서 읽음
         const row = rows.find((r) => r.sku === selectedSku)
         const item = detail.data && row?.itemActive ? { sku: detail.data.sku, name: detail.data.itemName, unit: detail.data.unit } : null
         setAdjusting((prev) => ({ open: true, key: prev.key + 1, item }))
@@ -84,8 +76,7 @@ export function InventoryPage() {
     const byRatio = list.params.sort === 'safetyRatio'
 
     return (
-        // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
-        // 표 520 + 간격 16 + 상세 패널 400 + 여백 64 = 1000이 필요한데, AppLayout 최소 너비 안이라 따로 걸지 않음
+        // 화면 높이에 맞춰 표 본문만 스크롤
         <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
@@ -117,7 +108,7 @@ export function InventoryPage() {
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
-                {/* key — 초기화(필터 줄 · CM-03)를 누르면 아직 적용 전인 입력 글자와 300ms 타이머까지 비움(useListParams resetVersion) */}
+                {/* key: 초기화하면 적용 전 입력 글자와 300ms 타이머까지 비움 */}
                 <SearchInput
                     key={list.resetVersion}
                     label="부품 검색"
@@ -127,7 +118,7 @@ export function InventoryPage() {
                     onSearch={(keyword, options) => list.setFilter('keyword', keyword, options)}
                     className="min-w-50 flex-1"
                 />
-                {/* 지점은 자기 지점 고정 — 선택 목록을 기다리지 않고 소속 코드로 보여 줌(지점 소속 코드 = 지점 창고 코드) */}
+                {/* 지점은 자기 지점 고정. 소속 코드가 곧 창고 코드라 선택 목록을 기다리지 않음 */}
                 <MultiSelect
                     label="창고"
                     icon={IconBuildingWarehouse}
@@ -145,9 +136,7 @@ export function InventoryPage() {
                     onChange={(status) => list.setFilter('status', status)}
                     className="w-40"
                 />
-                {/* 안전재고 대비순(12/8 길선아 협의 E-1) — 열이 없어 머리줄로 고를 수 없는 서버 정렬이라 토글 버튼.
-                    누르면 가장 급한 것부터(오름차순) · 1페이지, 다시 누르면 기본 정렬. 머리줄로 다른 정렬을 고르면 sort가
-                    바뀌어 저절로 꺼짐. 켜진 모양은 사이드바 '선택됨'과 같은 토큰. Figma에 없는 버튼 — 화면 명세에만 적음 */}
+                {/* 안전재고 대비순: 열이 없는 서버 정렬이라 토글 버튼. 다른 정렬을 고르면 저절로 꺼짐 */}
                 <button
                     type="button"
                     aria-pressed={byRatio}
@@ -159,7 +148,7 @@ export function InventoryPage() {
                     <IconSortAscending size={16} aria-hidden />
                     안전재고 대비순
                 </button>
-                {/* 초기화 — 검색 · 필터만 지우고 정렬은 둠(목록 공통). 안전재고 대비순이 켜져 있으면 그것도 끔(같은 주소 변경 한 번) */}
+                {/* 초기화: 검색, 필터만 지우고 정렬은 둠. 안전재고 대비순은 같이 끔 */}
                 <button
                     type="button"
                     onClick={() => list.resetFilters({ sort: byRatio })}
@@ -170,8 +159,7 @@ export function InventoryPage() {
                 </button>
             </div>
 
-            {/* 표(Figma 740px) + 상세 패널(400px). 표 상자는 행만큼(목록 표 공통), 패널은 남은 높이 전체.
-                목록이 0건 · 실패면 고를 줄이 없어 패널을 그리지 않고 표가 폭 전체(빈 패널 문구는 Figma에 없음) */}
+            {/* 목록이 0건이거나 실패면 패널 없이 표가 폭 전체 */}
             <div className="flex min-h-0 flex-1 gap-4">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <DataTable
@@ -188,7 +176,7 @@ export function InventoryPage() {
                         isRowSelected={(row) => row.sku === selectedSku}
                     />
                 </div>
-                {/* key: 다른 부품을 고르면 패널 상태(수정 중인 줄)를 처음부터 — useEffect로 지우면 한 번 더 그리는 사이 이전 부품의 수정 줄이 보임 */}
+                {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
                 {selectedSku && (
                     <InventoryDetailPanel
                         key={selectedSku}
@@ -213,11 +201,8 @@ export function InventoryPage() {
     )
 }
 
-// 7열(화면 명세 IV-01 — 상세 패널 자리 때문에 안전재고 대비 · 보관 위치는 뺌). 머리줄 이름은 Figma.
-// 너비는 부품명만 비워 남은 폭을 갖게 하고 나머지는 고정 — 검색 · 필터로 행이 바뀌어도 열이 흔들리지 않게.
-// 값은 상세 패널 옆 740px(Figma 353:3293)에서 가장 긴 시드 값이 들어가는 폭(12/7 브라우저 측정, 칸 여백 포함):
-// SKU 'GEAR-OIL-75W90-1L' 133 · 창고 '서울 영등포지점' 89 · 안전재고 '기본 1,000' 63 · 최근 조정 'MM-dd HH:mm' 76 →
-// 남은 폭은 부품명(가장 긴 '스태빌라이저 링크 (전륜)' 139). 세로 스크롤바가 생겨도 801행 모두 잘리지 않음
+// 부품명만 너비를 비워 남은 폭을 갖고 나머지는 고정(행이 바뀌어도 열이 흔들리지 않게)
+// 고정 폭은 가장 긴 시드 값이 들어가는 만큼
 const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
     {
         key: 'name',
@@ -249,7 +234,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         align: 'right',
         tone: 'muted',
         width: 76,
-        // 부품 기본값을 쓰면 "기본"(화면 명세 IV-01) — 숫자 앞에 둬서 숫자 끝이 열 오른쪽에 맞게
+        // 부품 기본값이면 숫자 앞에 "기본"(숫자 끝이 오른쪽에 맞게)
         render: (row) => (
             <>
                 {row.safetyStockSource === 'ITEM_DEFAULT' && <span className="mr-1.5 text-caption text-text-hint">기본</span>}

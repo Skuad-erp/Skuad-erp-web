@@ -1,14 +1,11 @@
-// SO-03 '출고 품목' 카드 — 부품, 단위, 출고 수량, 현재고, 출고 후(화면 명세 SO-03, Figma 18:755).
-// 출고 수량 = 요청 수량 전량, 읽기 전용(FR-SO-09, AC-20). 현재고 = 상세의 출고 창고 가용 재고(무예약 D-18, 별도 호출 없음 — 12/1 Sales 합의).
-// SO-02 품목 표(SalesOrderLinesCard)와 열이 거의 달라(돈 열 없음, 출고 후 열) 따로 둠(SO-03 설계 결정 ⑫).
-// 받는 상세는 늘 승인됨(출고 전)이라 현재고에서 빼서 남는 수를 셈 — 출고 뒤 상세는 이미 줄어든 값이라 다시 빼면 틀림(그래서 화면이
-// 승인됨일 때만 이 카드를 그림)
+// SO-03 '출고 품목' 카드. 현재고는 상세의 출고 창고 가용 재고
+// 출고 뒤 상세는 이미 줄어든 값이라 다시 빼면 틀려서, 승인됨일 때만 이 카드를 그림
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { Card, UnitChip } from '@/shared/ui'
 import { fromWarehouseLabel } from '../model/salesOrderDetail'
 
-// 음수 앞은 '−'(U+2212, SO-02 차이 열과 같은 표기)
+// 음수 앞은 U+2212 빼기 기호
 const signed = (value: number) => (value < 0 ? `−${formatNumber(-value)}` : formatNumber(value))
 
 export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
@@ -55,8 +52,8 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
     )
 }
 
-// 남는 수가 음수면(현재고 < 출고 수량) 그 줄의 현재고와 출고 후를 빨강 — 위 부족 띠와 [출고 확정] 잠금의 이유를 줄에서도 보이게. 0은 정상.
-// 현재고가 null(서버가 아직 못 줌, 신다솔 ⑯)이면 현재고와 출고 후 모두 "—"(부족을 모르니 잠그지 않고 출고 409가 알려 줌)
+// 남는 수가 음수면 현재고와 출고 후를 빨강(잠금 이유를 줄에서도 보이게)
+// 현재고가 null이면 둘 다 빈 표시(부족을 모르니 잠그지 않고 출고 409가 알려 줌)
 function ShipLineRow({ line }: { line: SalesOrderLine }) {
     const available = line.availableQuantity
     const remaining = available === null ? null : available - line.orderedQuantity

@@ -1,14 +1,14 @@
-// 공통 입력칸 — Figma 00 웹 컴포넌트 Field. 이름표 + 칸 + 아래 안내(오류면 danger)
+// 공통 입력칸(이름표, 칸, 아래 안내)
 import { useId, useState, type ComponentProps } from 'react'
 import { IconEye, IconEyeOff, type Icon } from '@tabler/icons-react'
 
 type TextFieldProps = Omit<ComponentProps<'input'>, 'className'> & {
     label: string
     hint?: string // 아래 회색 안내
-    error?: string // 있으면 테두리 · 아래 글자가 danger (hint 대신)
-    invalid?: boolean // 아래 문구 없이 테두리만 danger — 다른 곳(AU-02 조건 상자)이 이유를 알려 줄 때
-    icon?: Icon // 칸 왼쪽 아이콘(AU-02 자물쇠)
-    required?: boolean // 이름표 뒤 빨간 *(다른 양식의 필수 칸과 같은 모양, PO-05). 칸에도 required를 붙여 화면 읽기가 필수로 읽음
+    error?: string // 있으면 hint 대신 빨간 문구와 테두리
+    invalid?: boolean // 문구 없이 테두리만 빨갛게(다른 곳이 이유를 알려 줄 때)
+    icon?: Icon // 칸 왼쪽 아이콘
+    required?: boolean // 이름표 뒤 빨간 *. 칸에도 required를 붙여 화면 읽기 프로그램이 필수로 읽음
 }
 
 export function TextField({
@@ -21,7 +21,7 @@ export function TextField({
     readOnly,
     required,
     id,
-    'aria-describedby': describedBy, // 칸 밖의 설명(AU-02 조건 상자) — 아래 안내 문구 id와 함께 붙임
+    'aria-describedby': describedBy, // 칸 밖의 설명. 아래 안내 문구 id와 함께 붙임
     ...rest
 }: TextFieldProps) {
     const autoId = useId()
@@ -43,7 +43,7 @@ export function TextField({
             <div className={`flex h-10 items-center rounded-md border px-3.5 ${border} ${readOnly ? 'bg-surface-readonly' : 'bg-white'}`}>
                 {LeadingIcon && <LeadingIcon size={16} className="mr-2.5 shrink-0 text-text-secondary" aria-hidden />}
                 <input
-                    {...rest} // RHF register의 name · onChange · onBlur · ref가 여기로
+                    {...rest} // RHF register 값(name, onChange, onBlur, ref)이 여기로
                     id={inputId}
                     type={isPassword && shown ? 'text' : type}
                     readOnly={readOnly}

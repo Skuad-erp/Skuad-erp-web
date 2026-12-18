@@ -1,6 +1,4 @@
-// 재고 부족 표 — 부족 품목, 요청량, 가용량(화면 명세 SO-02). SO-02 승인과 SO-03 출고(상세의 부족 줄, 409 details.items)가
-// 같이 씀 — 같은 슬라이스라 entities로 빼지 않음(설계 1장, FSD Pages First). 열 이름만 화면 명세 용어대로 다름:
-// SO-02 '요청 수량', '가용 재고' / SO-03 '출고 수량', '현재고'(명세 SO-03, 같은 값 — 무예약 D-18, 전량 출고 AC-20)
+// 재고 부족 표. SO-02 승인과 SO-03 출고가 같이 쓰고 열 이름만 화면마다 다름
 import { formatNumber } from '@/shared/lib'
 import type { ShortageRow } from '../model/salesOrderDetail'
 

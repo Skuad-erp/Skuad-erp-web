@@ -1,11 +1,10 @@
-// 목록 오른쪽에 붙는 상세 패널 틀 — Figma IV-01 detail-panel-box(401:530). US-03 사용자 상세도 같은 틀(설계 8장)
-// 머리(고정) · 본문(이 안만 스크롤 — 창고가 많아도 머리 · 아래 버튼 줄은 그대로) · 아래 버튼 줄(고정, 오른쪽 정렬)
-// 내용 · 상태(로딩 · 오류 · 찾을 수 없음)는 쓰는 화면이 채움 — 패널마다 보여 줄 항목이 달라서
+// 목록 오른쪽 상세 패널 틀. 본문만 스크롤되고 머리와 아래 버튼 줄은 고정
+// 내용과 상태(로딩, 오류, 찾을 수 없음)는 쓰는 화면이 채움
 import type { ReactNode } from 'react'
 
 type DetailPanelProps = {
-    label: string // 패널 이름(화면 읽기 프로그램) — 예: '재고 상세'
-    header?: ReactNode // 데이터가 없으면(로딩 · 오류) 비움
+    label: string // 패널 이름(화면 읽기 프로그램용)
+    header?: ReactNode // 데이터가 없으면(로딩, 오류) 비움
     footer?: ReactNode
     children: ReactNode
 }

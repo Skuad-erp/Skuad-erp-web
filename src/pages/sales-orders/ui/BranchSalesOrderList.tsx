@@ -1,7 +1,4 @@
-// SO-04 발주 목록(지점) — 위쪽 숫자 4개 + 필터 줄(검색 · 상태 · 기간) + 발주 표 + 행 메뉴(⋮). Figma 18:309
-// 자기 지점 발주 전체(다른 직원 작성분 포함) — 서버가 로그인 소속으로 거름(FR-SO-04, 지점 조건은 보내지 않음).
-// 행 메뉴: 상세, 출고됨 도착 확인(→ SO-06), 승인됨 구분선 / 취소(지점장은 지점 전체, 직원은 본인 작성분 — 상세와 같은 확인 모달).
-// 처리와 결과 확인(CM-08)은 useOrderRowActions(#62)
+// SO-04 발주 목록(지점). 서버가 로그인 소속으로 걸러 줘서 지점 조건은 보내지 않음
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck, IconPlus } from '@tabler/icons-react'
@@ -32,14 +29,12 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     useLastPageFallback(list, orders)
     const branchName = useTenancyName(branchCode)
 
-    // [새로고침] · [다시 시도] — 목록과 숫자 상자를 함께(AC-13). 발주 키 전체라 다른 페이지 · 조건 캐시도 오래된 것으로 표시
+    // 목록과 숫자 상자를 함께 다시 받음. 발주 키 전체라 다른 페이지 캐시도 오래된 것으로 표시
     const queryClient = useQueryClient()
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
-    // 숫자 상자 — 누르면 목록을 그 상태'만'으로(검색어 · 기간도 지움: 상자 숫자는 최근 90일 전체라, 남기면 목록 건수와 달라짐 —
-    // 목록 표 공통 6). 눌린 모양은 '목록이 정확히 그 상자 조건'일 때만(다른 조건이 섞이면 풀린 모양 → 누르면 그 조건만 다시) —
-    // 눌린 상자 = 목록 건수가 상자 숫자와 같음(PR #54 리뷰). 눌린 상자를 다시 누르면 '전체 요청'과 같은 기본 조건으로(PR #53 리뷰).
-    // 정렬은 건수와 상관없어 보지 않음
+    // 숫자 상자를 누르면 그 상태만 남기고 검색어와 기간도 지움(상자는 최근 90일 전체라 남기면 건수가 달라짐)
+    // 눌린 모양은 목록이 정확히 그 조건일 때만, 다시 누르면 기본 조건으로
     const noOtherFilters = !keyword && !period.query.startDate && !period.query.endDate
     const only = (status: SalesOrderStatus) => noOtherFilters && statuses?.length === 1 && statuses[0] === status
     const toggleStatus = (status: SalesOrderStatus) =>
@@ -57,15 +52,15 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
         user,
         branchOf: () => ({ code: branchCode, label: branchLabel }), // 서버가 자기 지점 주문만 줘서 줄의 branchCode와 같음
     })
-    // 렌더마다 만듦 — 메뉴가 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
+    // 메뉴가 주문별 잠금을 읽어서 렌더마다 만듦
     const columns = makeColumns(rowActions.menuItems)
 
     return (
-        // 화면 높이에 맞춰 표 본문만 스크롤(DataTable 주석 — 바깥은 flex h-screen flex-col)
+        // 화면 높이에 맞춰 표 본문만 스크롤
         <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center gap-2.5">
                 <h1 className="text-title text-text">발주 요청</h1>
-                {/* 자기 지점 칩(화면 명세 SO-04 · Figma 445:2861) — 이름을 못 받으면 소속 코드 */}
+                {/* 이름을 못 받으면 소속 코드 */}
                 <TenancyChip type="BRANCH" label={branchLabel} />
                 <Button onClick={() => navigate('/sales-orders/new')} className="ml-auto gap-1.5">
                     <IconPlus size={16} aria-hidden />
@@ -73,7 +68,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 </Button>
             </div>
 
-            {/* 숫자 상자 — 들어올 때 한 번, 필터와 상관없이 최근 90일(D-09). 도착 대기만 1건 이상이면 남색(지점이 할 일) */}
+            {/* 숫자 상자는 필터와 상관없이 최근 90일. 도착 대기가 있으면 남색(지점이 할 일) */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
                 <KpiTile
@@ -103,9 +98,8 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 />
             </div>
 
-            {/* 필터 줄(Figma 353:3465) — 검색 · 상태 · 기간. [초기화]는 Figma에 없음(검색 결과 없음이면 CM-03 [필터 초기화]) */}
             <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
-                {/* key — 초기화 · 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움(useListParams resetVersion) */}
+                {/* key: 조건을 지우면 아직 적용 전인 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
                     label="요청번호 · 부품 검색"
@@ -115,7 +109,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
                     className="min-w-50 flex-1"
                 />
-                {/* 아무것도 안 고르면 서버 기본(거절 · 취소 제외) — 거절 · 취소는 여기서 골라 봄(별도 상태 탭 없음, 화면 명세 SO-04) */}
+                {/* 아무것도 안 고르면 서버 기본(거절, 취소 제외). 거절과 취소는 여기서 골라 봄 */}
                 <MultiSelect
                     label="상태"
                     icon={IconCircleCheck}
@@ -137,7 +131,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 isError={orders.isError}
                 onRefresh={refresh}
                 list={list}
-                // 기본 조건이 최근 90일이라 0건이어도 이전 요청은 있을 수 있음 — '정말 없음'으로 읽히지 않게(문구는 명세에 없어 정함)
+                // 기본 조건이 최근 90일이라 0건이어도 이전 요청은 있을 수 있음
                 emptyHint="최근 90일 동안 요청한 발주가 없습니다. 이전 요청은 기간을 넓혀 찾을 수 있습니다."
                 emptyAction={
                     <Button onClick={() => navigate('/sales-orders/new')} className="w-35">
@@ -151,8 +145,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     )
 }
 
-// 7열(Figma 353:3474 — 요청번호 · 요청일 · 도착 희망일 · 품목 수 · 총 수량 · 상태 · ⋮). 정렬은 요청일 · 도착 희망일만.
-// 너비는 도착 희망일만 비워 남은 폭을 갖게 함(DataTable table-fixed)
+// 너비는 도착 희망일만 비워 남은 폭을 갖게 함
 function makeColumns(
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] {
@@ -183,7 +176,7 @@ function makeColumns(
             key: 'status',
             header: '상태',
             width: 144,
-            className: 'pl-10', // 총 수량(오른쪽 맞춤) 끝과 상태 점 사이를 띄움(Figma 약 100)
+            className: 'pl-10', // 총 수량 끝과 상태 점 사이를 띄움
             render: (row) => <OrderStatusCell row={row} />,
         },
         {
