@@ -30,8 +30,8 @@ export function AccountBlock() {
                 </span>
                 <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                        {/* 칩이 ›에 닿으면 이름을 말줄임 */}
-                        <span className="min-w-0 truncate text-status text-text">{user.name}</span>
+                        {/* 폭이 모자라면 칩부터 말줄임. 사용자 이름은 줄 폭의 70%까지 */}
+                        <span className="max-w-[70%] shrink-0 truncate text-status text-text">{user.name}</span>
                         <TenancyChip type={user.tenancyType} label={tenancyLabel} />
                     </span>
                     <span className="mt-1 block text-caption text-text-secondary">{ROLE_LABEL[user.role]}</span>

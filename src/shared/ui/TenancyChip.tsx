@@ -7,8 +7,9 @@ type TenancyChipProps = {
 export function TenancyChip({ type, label }: TenancyChipProps) {
     const background = type === 'HQ' ? 'bg-primary' : 'bg-text-secondary'
     return (
-        <span className={`inline-flex h-4.5 shrink-0 items-center rounded-full px-2 text-label text-white ${background}`}>
-            {label}
+        // 폭이 모자라면 이름을 말줄임(지점 이름은 최대 50자)
+        <span className={`inline-flex h-4.5 min-w-0 max-w-full items-center rounded-full px-2 text-label text-white ${background}`}>
+            <span className="truncate">{label}</span>
         </span>
     )
 }
