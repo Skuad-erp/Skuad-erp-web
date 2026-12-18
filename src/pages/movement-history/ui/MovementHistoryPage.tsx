@@ -42,7 +42,6 @@ export function MovementHistoryPage() {
     }, [isBranch, warehouses.data, urlCodes])
 
     // 기간은 칸에 보이는 날짜를 늘 보냄. 빼면 서버 기본 기간과 하루 어긋날 수 있음
-    // TODO: 서버 확정 전 가정(서버의 기본 기간 계산 방식)
     const movements = useMovements({ page, size, sort, direction, keyword, warehouseCodes, types, startDate: period.from, endDate: period.to })
     useLastPageFallback(list, movements)
 

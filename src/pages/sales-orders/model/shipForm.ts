@@ -1,5 +1,4 @@
 // SO-03 출고 양식. 칸은 출고일 하나(창고와 수량은 서버가 주문에서 읽음)
-// TODO: 서버 확정 전 가정(필드 이름 shippedDate)
 import { z } from 'zod'
 import type { ShipSalesOrderBody } from '@/shared/api'
 import { seoulToday } from '@/shared/lib'

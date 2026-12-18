@@ -108,7 +108,7 @@ function toRow(order: MockSalesOrder, headquartersView: boolean): SalesOrderRow 
 // 사번이 없으면(시드에 없는 처리 정보) undefined
 const userOf = (employeeNumber: string | null) => (employeeNumber ? db.users.find((u) => u.employeeNumber === employeeNumber) : undefined)
 
-// 가용 재고 = 출고 창고 현재고(예약 없음). 서버는 아직 늘 null이지만 목은 숫자를 줘서 부족 표시를 확인함
+// 가용 재고 = 출고 창고 현재고(예약 없음). 서버는 지점 상세에 null을 주지만 목은 늘 채움(화면은 본사만 씀)
 const stockOf = (order: MockSalesOrder, sku: string) =>
     db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
 
@@ -234,7 +234,6 @@ export const salesOrdersHandlers = [
     }),
 
     // 발주 목록. 파라미터와 400 details 키는 서버와 같음
-    // TODO: 서버 확정 전 가정(delayed 파라미터, 지금은 목만 거름)
     http.get(SALES_ORDERS, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -314,7 +313,6 @@ export const salesOrdersHandlers = [
     }),
 
     // 지점 발주 제출(지점 역할만). 서버 검사 중 화면이 부딪힐 것만 흉내 냄
-    // TODO: 서버 확정 전 가정(오류 코드, details 키)
     http.post(SALES_ORDERS, async ({ request }) => {
         const user = currentUser(request)
         if (!user) return unauthorized()
@@ -477,7 +475,6 @@ export const salesOrdersHandlers = [
 
     // 본사 전량 출고(HQ_STAFF도 가능, 승인됨만). 재고가 한 줄이라도 모자라면 아무것도 바꾸지 않고 409
     // 출고 창고 재고를 빼며 version을 올려 출고 전에 연 재고 조정이 409로 알게 함. 지점 재고는 도착 때 더함
-    // TODO: 서버 확정 전 가정(본문 shippedDate, WAREHOUSE_INACTIVE 코드)
     http.post(`${SALES_ORDERS}/:soNumber/ship`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -530,7 +527,6 @@ export const salesOrdersHandlers = [
 
     // 지점 도착 확인(출고됨만). 0보다 큰 줄만 지점 재고에 더함. 같은 본문 재전송은 흉내 내지 않음(409)
     // 본문을 먼저 읽어 상태 검사와 반영 사이에 await가 없게 함(겹친 두 요청이 재고를 두 번 더하지 않게)
-    // TODO: 서버 확정 전 가정(본문 모양)
     http.post(`${SALES_ORDERS}/:soNumber/arrive`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -572,8 +568,7 @@ export const salesOrdersHandlers = [
             })
         }
 
-        // 차이가 있으면 사유 필수, 기타면 메모 필수. 차이가 없으면 보낸 사유와 메모는 저장하지 않음
-        // TODO: 서버 확정 전 가정(차이 없을 때 보낸 사유를 거부할지 무시할지)
+        // 차이가 있으면 사유 필수, 기타면 메모 필수. 차이가 없으면 목은 사유를 저장하지 않음(서버는 받은 그대로 저장, 화면은 null로 보냄)
         const hasDifference = order.lines.some((l) => received.has(l.lineNo) && received.get(l.lineNo) !== l.orderedQuantity)
         if (reason !== null && !isDifferenceReason(reason)) details.arrivalDifferenceReasonCode = '차이 사유를 다시 골라 주세요.'
         else if (hasDifference && reason === null) details.arrivalDifferenceReasonCode = '차이가 있어 사유를 골라 주세요.'

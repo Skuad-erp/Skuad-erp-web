@@ -1,5 +1,5 @@
 // 지점 발주(SO): 제출, 목록, 숫자, 상세, 승인, 거절, 취소, 출고, 도착. 필드 이름은 서버 DTO와 같게 둠(400 details 키를 그대로 쓰려고)
-// TODO: 처리 요청은 서버에 아직 없어 이름만 붙인 가정. 서버에 없는 칸은 선택 칸으로 둠
+// 서버 상세에 아직 없는 이름 칸은 선택 칸으로 둠
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/auth'
@@ -40,7 +40,6 @@ export type SalesOrderRow = {
 }
 
 // 위쪽 숫자: 최근 90일 기준, 검색과 필터와 상관없음. 본사는 지연, 지점은 도착 대기를 씀
-// TODO: 서버 확정 전 가정(필드 이름, 한 응답에 다 옴)
 export type SalesOrderSummary = {
     totalCount: number // 전체(거절, 취소 제외)
     requestedCount: number // 승인 대기(REQUESTED)
@@ -60,14 +59,13 @@ export type SalesOrderListParams = {
     warehouseCode?: string // 요청 지점 창고 코드, 본사만. 지점 사용자는 서버가 이 값을 무시하고 자기 지점으로 거름
     startDate?: string // 요청일 yyyy-MM-dd. 둘 다 안 보내면 서버 기본(최근 90일)
     endDate?: string
-    // 지연 숫자 상자를 눌렀을 때만. TODO: 서버에 아직 없어 무시됨(목만 거름)
+    // 지연 숫자 상자를 눌렀을 때만
     delayed?: true
 }
 
 export type SalesOrderUrgency = 'NORMAL' | 'URGENT' // 주문 한 건에 하나, 기본 NORMAL
 
 // 제출 본문. 수령, 출고 창고는 서버가 로그인 소속으로 정해 보내지 않음
-// TODO: 서버 확정 전 가정(필드 이름)
 export type CreateSalesOrderBody = {
     desiredArrivalDate: string // 도착 희망일 yyyy-MM-dd, 오늘부터 60일 뒤까지
     urgency: SalesOrderUrgency
@@ -75,7 +73,7 @@ export type CreateSalesOrderBody = {
     lines: { sku: string; quantity: number }[] // 1줄부터 100줄까지, 활성 SKU, 양의 정수, 중복 SKU 금지
 }
 
-// 제출 결과. 화면은 받은 번호로 상세로 감. TODO: 서버 확정 전 가정(필드 이름)
+// 제출 결과. 화면은 받은 번호로 상세로 감
 export type CreateSalesOrderResult = {
     soNumber: string
     status: 'REQUESTED'
@@ -86,7 +84,6 @@ export const SALES_ORDER_REJECT_REASONS = ['OUT_OF_STOCK', 'POLICY_VIOLATION', '
 export type SalesOrderRejectReason = (typeof SALES_ORDER_REJECT_REASONS)[number]
 
 // 도착 차이 사유: 배송 누락, 파손, 기타
-// TODO: 서버 확정 전 가정(재고 이동 사유 코드와 같다고 봄)
 export const SALES_ORDER_DIFFERENCE_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'OTHER'] as const
 export type SalesOrderDifferenceReason = (typeof SALES_ORDER_DIFFERENCE_REASONS)[number]
 
@@ -102,13 +99,12 @@ export type SalesOrderLine = {
     // 서버 값은 요청 - 도착(모자라면 양수). 화면은 도착 - 출고로 보여 이 값을 쓰지 않고 셈
     differenceQuantity: number | null
     // 출고 창고의 가용 재고(= 현재고). null이면 부족 계산을 하지 않음(승인, 출고 409가 막음)
-    // TODO: 서버가 아직 재고 연동 전이라 늘 null
+    // 본사 상세만 채움. 지점 상세와 재고 조회가 실패한 본사 상세는 null
     availableQuantity: number | null
     lineAmount: number // 금액(원) = 단가 x 요청 수량
 }
 
-// 발주 상세. 담당자는 사번이고 시드 주문은 없는 값이 null
-// TODO: 서버 확정 전 가정(일시는 오프셋 없는 서울 시각)
+// 발주 상세. 담당자는 사번이고 시드 주문은 없는 값이 null. 일시는 오프셋 없는 서울 시각
 export type SalesOrderDetail = {
     soNumber: string
     fromWarehouseCode: string // 출고 창고: 요청 때 지점의 담당 본사 창고(주문에 고정)
@@ -147,20 +143,17 @@ export type SalesOrderDetail = {
 }
 
 // 거절 요청 본문. 기타 사유면 메모 필수(최대 500자)
-// TODO: 서버에 거절 API가 아직 없어 필드 이름은 가정
 export type RejectSalesOrderBody = {
     reasonCode: SalesOrderRejectReason
     memo: string | null // 비우면 null
 }
 
 // 출고 본문: 출고일 하나(오늘 또는 지난 날짜). 창고와 수량은 주문에 고정이라 보내지 않음
-// TODO: 서버 확정 전 가정(필드 이름은 상세 응답과 같게)
 export type ShipSalesOrderBody = {
     shippedDate: string
 }
 
 // 도착 본문: 주문 단위로 한 번. 확인자는 서버가 토큰으로 기록
-// TODO: 서버 확정 전 가정(필드 이름은 상세 응답과 같게)
 export type ArriveSalesOrderBody = {
     receivedDate: string // 업무일 yyyy-MM-dd, 실제 출고일부터 서울 기준 오늘까지. 전부 0이면 미수령을 확인한 날
     // 차이가 있는 품목이 하나라도 있으면 사유 필수, 기타면 메모 필수(500자 이하). 차이가 없으면 둘 다 null
@@ -170,7 +163,7 @@ export type ArriveSalesOrderBody = {
     lines: { lineNo: number; receivedQuantity: number }[]
 }
 
-// 처리 응답. 화면은 쓰지 않고 상세를 다시 받아 그림. TODO: 서버 확정 전 가정(필드 이름)
+// 처리 응답. 화면은 쓰지 않고 상세를 다시 받아 그림
 export type SalesOrderActionResult = {
     soNumber: string
     status: SalesOrderStatus

@@ -15,7 +15,6 @@ import { currentUser, db, type MockMovement } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
 // 재고 이동 이력 목록. 재고 목록과 따로 끌 수 있게 파일을 나눔
-// TODO: 서버 확정 전 가정(검사 순서, 문구, 오류 코드)
 
 const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 
