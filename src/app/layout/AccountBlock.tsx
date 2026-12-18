@@ -2,7 +2,7 @@
 import { NavLink } from 'react-router'
 import { IconLogout } from '@tabler/icons-react'
 import { useLogoutAction } from '@/features/logout'
-import { useTenancies } from '@/shared/api'
+import { useMe, useTenancies } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { ROLE_LABEL } from '@/shared/lib'
 import { TenancyChip } from '@/shared/ui'
@@ -11,6 +11,7 @@ export function AccountBlock() {
     const user = useAuthStore((s) => s.user)
     const requestLogout = useLogoutAction()
     const tenancies = useTenancies({ includeInactive: true }).data
+    const position = useMe({ throwOnError: false }).data?.position
     if (!user) return null
 
     // 지점 이름은 '도시 지점명' 꼴이라 뒤 단어만 씀(서울 강남지점 → 강남지점). 못 받으면 코드
@@ -34,8 +35,8 @@ export function AccountBlock() {
                         <span className="max-w-[70%] shrink-0 truncate text-status text-text">{user.name}</span>
                         <TenancyChip type={user.tenancyType} label={tenancyLabel} />
                     </span>
-                    {/* 직급이 없으면 권한 */}
-                    <span className="mt-1 block truncate text-caption text-text-secondary">{user.position || ROLE_LABEL[user.role]}</span>
+                    {/* 직급은 내 정보 API에서. 직급이 없거나 못 받으면 권한 */}
+                    <span className="mt-1 block truncate text-caption text-text-secondary">{position || ROLE_LABEL[user.role]}</span>
                 </span>
                 <span aria-hidden className="text-status font-normal text-text-hint">›</span>
             </NavLink>

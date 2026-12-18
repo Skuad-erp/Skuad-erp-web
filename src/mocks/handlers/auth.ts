@@ -35,7 +35,6 @@ function issueTokens(user: MockUser, sid: string, sessionExpiresAt: number) {
             tenancyCode: user.tenancyCode,
             status: user.status,
             passwordChangeRequired: user.passwordChangeRequired,
-            position: user.position,
         },
     }
 }
