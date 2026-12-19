@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import type { SalesOrderRow } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { StatusDot } from '@/shared/ui'
-import { SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE } from '../model/salesOrderList'
+import { SALES_ORDER_STATUS_LABEL, SALES_ORDER_STATUS_TONE, type OrderSide } from '../model/salesOrderList'
 
 // 요청번호를 누르면 상세로 감(줄 클릭은 안 씀)
 export function SoNumberLink({ row }: { row: SalesOrderRow }) {
@@ -24,6 +24,6 @@ export function TotalQuantityCell({ row }: { row: SalesOrderRow }) {
     )
 }
 
-export function OrderStatusCell({ row }: { row: SalesOrderRow }) {
-    return <StatusDot tone={SALES_ORDER_STATUS_TONE[row.status]}>{SALES_ORDER_STATUS_LABEL[row.status]}</StatusDot>
+export function OrderStatusCell({ row, side }: { row: SalesOrderRow; side: OrderSide }) {
+    return <StatusDot tone={SALES_ORDER_STATUS_TONE[side][row.status]}>{SALES_ORDER_STATUS_LABEL[row.status]}</StatusDot>
 }

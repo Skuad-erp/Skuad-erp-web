@@ -93,7 +93,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
-            <OrderHeader soNumber={soNumber} status={order.data?.status} backTo="/sales-orders">
+            <OrderHeader soNumber={soNumber} status={order.data?.status} side={user.tenancyType} backTo="/sales-orders">
                 {/* 부족 품목이 있으면 승인은 잠금 */}
                 {actions?.reject && (
                     <Button variant="danger-outline" locked={locked} onClick={openReject} className="w-24">

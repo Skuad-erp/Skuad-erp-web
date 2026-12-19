@@ -192,7 +192,7 @@ function makeColumns(
             width: 128,
             render: (row) => `₩${formatNumber(row.totalAmount)}`,
         },
-        { key: 'status', header: '상태', width: 112, className: 'pl-6', render: (row) => <OrderStatusCell row={row} /> },
+        { key: 'status', header: '상태', width: 112, className: 'pl-6', render: (row) => <OrderStatusCell row={row} side="HQ" /> },
         {
             key: 'menu',
             header: '',

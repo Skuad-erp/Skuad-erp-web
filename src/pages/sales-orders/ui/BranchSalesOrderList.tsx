@@ -177,7 +177,7 @@ function makeColumns(
             header: '상태',
             width: 144,
             className: 'pl-10', // 총 수량 끝과 상태 점 사이를 띄움
-            render: (row) => <OrderStatusCell row={row} />,
+            render: (row) => <OrderStatusCell row={row} side="BRANCH" />,
         },
         {
             key: 'menu',
