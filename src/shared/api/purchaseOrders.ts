@@ -15,9 +15,9 @@ export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number]
 export const PURCHASE_ORDER_SORT_FIELDS = ['createdAt', 'expectedArrivalDate', 'totalAmount'] as const
 export type PurchaseOrderSortField = (typeof PURCHASE_ORDER_SORT_FIELDS)[number]
 
-// 조회 기간(등록일, 그날 포함 일수). 서버가 기본 '종료일 90일 전부터', 최대 365일 차이라 하나씩 더함
-export const PURCHASE_ORDER_DEFAULT_DAYS = 91
-export const PURCHASE_ORDER_MAX_DAYS = 366
+// 조회 기간(등록일, 시작일과 종료일 포함): 기본 최근 90일, 최대 365일
+export const PURCHASE_ORDER_DEFAULT_DAYS = 90
+export const PURCHASE_ORDER_MAX_DAYS = 365
 
 // 목록 한 줄(서버 PurchaseOrderListItemResponse)
 export type PurchaseOrderRow = {
