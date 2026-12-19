@@ -187,7 +187,13 @@ function makeColumns(
             className: 'pl-6',
             render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
         },
-        { key: 'createdAt', header: '가입일', sortField: 'createdAt', width: 96, render: (row) => row.createdAt },
+        {
+            key: 'lastLoginAt',
+            header: '마지막 로그인',
+            sortField: 'lastLoginAt',
+            width: 144,
+            render: (row) => row.lastLoginAt ?? <span className="text-text-hint">—</span>,
+        },
         {
             key: 'menu',
             header: '',
