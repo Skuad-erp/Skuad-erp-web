@@ -33,9 +33,9 @@ export type StockAdjustForm = {
     memo: string
 }
 
-export const stockAdjustDefaults = (item: AdjustItem | null): StockAdjustForm => ({
+export const stockAdjustDefaults = (item: AdjustItem | null, warehouseCode: string | null): StockAdjustForm => ({
     item,
-    warehouseCode: '',
+    warehouseCode: warehouseCode ?? '',
     adjustType: '',
     quantity: '',
     reason: '',

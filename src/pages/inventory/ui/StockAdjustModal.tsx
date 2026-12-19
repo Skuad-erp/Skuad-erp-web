@@ -41,7 +41,8 @@ import {
 
 type StockAdjustModalProps = {
     open: boolean
-    initialItem: AdjustItem | null // 패널에서 고른 부품(활성일 때만). 모달에서 바꿀 수 있음
+    initialItem: AdjustItem | null // 표에서 고른 줄의 부품(활성일 때만). 모달에서 바꿀 수 있음
+    initialWarehouseCode: string | null // 그 줄의 창고(부품을 채웠고 활성 창고일 때만). 모달에서 바꿀 수 있음
     onClose: () => void
     outcomes: AdjustOutcomes // 결과를 모르는 조정(재고별), 페이지가 들고 있음
     onOutcomeChange: (key: string, outcome: AdjustOutcome | null) => void
@@ -58,7 +59,7 @@ const UNCHECKED = '저장 결과를 확인하지 못했습니다. 결과를 확�
 const SELECT_CLASS =
     'h-10 w-full cursor-pointer appearance-none rounded-md border bg-white pr-9 pl-3.5 text-body outline-none disabled:cursor-default disabled:bg-surface-readonly'
 
-export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutcomeChange }: StockAdjustModalProps) {
+export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onClose, outcomes, onOutcomeChange }: StockAdjustModalProps) {
     const queryClient = useQueryClient()
     const adjust = useAdjustStock()
     const showToast = useToast()
@@ -66,6 +67,7 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
     const fieldId = useId()
     const itemRef = useRef<HTMLInputElement | null>(null)
     const warehouseRef = useRef<HTMLSelectElement | null>(null)
+    const typeRef = useRef<HTMLInputElement | null>(null) // 조정 유형 첫 라디오
     // 모달 위쪽 문구: 확인 중(회색) 또는 실패(빨강)
     const [notice, setNotice] = useState<string | null>(null)
     const [checking, setChecking] = useState(false) // 결과를 모를 때 단건 재고를 다시 받는 중
@@ -77,7 +79,10 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
         setValue,
         control,
         formState: { errors },
-    } = useForm<StockAdjustForm>({ defaultValues: stockAdjustDefaults(initialItem), resolver: zodResolver(stockAdjustSchema) })
+    } = useForm<StockAdjustForm>({
+        defaultValues: stockAdjustDefaults(initialItem, initialWarehouseCode),
+        resolver: zodResolver(stockAdjustSchema),
+    })
     const [item, warehouseCode, adjustType, quantity, reason, memo] = useWatch({
         control,
         name: ['item', 'warehouseCode', 'adjustType', 'quantity', 'reason', 'memo'],
@@ -203,6 +208,7 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
 
     const isStocktake = adjustType === 'STOCKTAKE'
     const isOther = reason === 'OTHER'
+    const typeField = register('adjustType')
     const reasonField = register('reason')
     const contextId = `${fieldId}-context`
     const reasonErrorId = `${fieldId}-reason-error`
@@ -215,8 +221,8 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
             title="재고 조정"
             describedBy={contextId}
             dismissible={!sending}
-            // 패널 부품을 미리 채웠으면 다음 칸(창고)으로, 아니면 부품 검색으로
-            initialFocusRef={initialItem ? warehouseRef : itemRef}
+            // 미리 채운 칸 다음의 빈 칸으로
+            initialFocusRef={initialWarehouseCode ? typeRef : initialItem ? warehouseRef : itemRef}
             footer={
                 <>
                     {/* 처리 중에는 aria-disabled: 커서가 body로 빠지지 않게 */}
@@ -299,7 +305,16 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
                                         errors.adjustType ? 'border-danger' : 'border-border-input'
                                     }`}
                                 >
-                                    <input type="radio" value={value} {...register('adjustType')} className="sr-only" />
+                                    <input
+                                        type="radio"
+                                        value={value}
+                                        {...typeField}
+                                        ref={(el) => {
+                                            typeField.ref(el)
+                                            if (value === ADJUST_TYPES[0]) typeRef.current = el
+                                        }}
+                                        className="sr-only"
+                                    />
                                     {ADJUST_TYPE_LABEL[value]}
                                 </label>
                             ))}

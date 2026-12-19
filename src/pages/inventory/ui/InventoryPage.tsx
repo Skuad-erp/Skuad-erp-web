@@ -1,4 +1,4 @@
-// IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 오른쪽 상세 패널(?selected=). 재고 조정 모달(IV-02)도 여기서 엶
+// IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 오른쪽 상세 패널(?selected=&selectedWarehouse=). 재고 조정 모달(IV-02)도 여기서 엶
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -28,6 +28,10 @@ export function InventoryPage() {
     const rows = stocks.data?.items ?? []
     const requested = searchParams.get('selected')
     const selectedSku = rows.some((r) => r.sku === requested) ? (requested ?? undefined) : rows[0]?.sku
+    // 고른 줄(창고 + 부품): 주소의 창고 줄이 있으면 그것, 없으면 그 부품의 첫 줄(창고 없는 주소, 필터로 빠진 창고)
+    const requestedWarehouse = searchParams.get('selectedWarehouse')
+    const selectedRow =
+        rows.find((r) => r.sku === selectedSku && r.warehouseCode === requestedWarehouse) ?? rows.find((r) => r.sku === selectedSku)
     const detail = useStockItemDetail(selectedSku)
     // 줄을 누르면 replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
     const select = (row: StockRow) =>
@@ -35,6 +39,7 @@ export function InventoryPage() {
             (prev) => {
                 const next = new URLSearchParams(prev)
                 next.set('selected', row.sku)
+                next.set('selectedWarehouse', row.warehouseCode)
                 return next
             },
             { replace: true },
@@ -50,7 +55,12 @@ export function InventoryPage() {
 
     // 재고 조정은 ADMIN, HQ_MANAGER만. 열 때마다 key를 올려 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
-    const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null }>({ open: false, key: 0, item: null })
+    const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null; warehouseCode: string | null }>({
+        open: false,
+        key: 0,
+        item: null,
+        warehouseCode: null,
+    })
     // 닫힌 뒤 커서가 body에 떨어지면 제목으로. 조정으로 그 부품이 목록에서 빠지면 연 버튼이 없어져서
     // (Modal의 effect가 먼저 돌아 여기서는 dialog가 이미 닫혀 있음)
     const headingRef = useRef<HTMLHeadingElement>(null)
@@ -68,10 +78,12 @@ export function InventoryPage() {
             headingRef.current?.focus()
     }, [adjusting.open, adjusting.key])
     const openAdjust = () => {
-        // 활성 부품일 때만 미리 채움. 상세에는 활성 여부가 없어 목록 줄에서 읽음
-        const row = rows.find((r) => r.sku === selectedSku)
+        // 고른 줄의 부품과 창고를 미리 채워 현재고가 바로 보이게. 활성 부품일 때만(상세에는 활성 여부가 없어 목록 줄에서 읽음)
+        // 창고는 조정 선택지(활성만)에 있을 때만. 비활성 창고 줄이면 부품만 채움
+        const row = selectedRow
         const item = detail.data && row?.itemActive ? { sku: detail.data.sku, name: detail.data.itemName, unit: detail.data.unit } : null
-        setAdjusting((prev) => ({ open: true, key: prev.key + 1, item }))
+        const warehouseCode = item && row && warehouses.data?.some((w) => w.code === row.warehouseCode) ? row.warehouseCode : null
+        setAdjusting((prev) => ({ open: true, key: prev.key + 1, item, warehouseCode }))
     }
     const byRatio = list.params.sort === 'safetyRatio'
 
@@ -172,8 +184,7 @@ export function InventoryPage() {
                         list={list}
                         noResultHint="검색어를 바꾸거나 창고 · 상태 필터를 해제해 보세요."
                         onRowClick={select}
-                        // 패널이 부품 단위라 같은 부품의 다른 창고 줄도 함께 표시
-                        isRowSelected={(row) => row.sku === selectedSku}
+                        isRowSelected={(row) => row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode}
                     />
                 </div>
                 {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
@@ -181,6 +192,7 @@ export function InventoryPage() {
                     <InventoryDetailPanel
                         key={selectedSku}
                         data={detail.data}
+                        selectedWarehouseCode={selectedRow?.warehouseCode}
                         error={detail.error}
                         onRetry={() => void detail.refetch()}
                         onAdjust={canAdjust ? openAdjust : undefined}
@@ -192,6 +204,7 @@ export function InventoryPage() {
                     key={adjusting.key}
                     open={adjusting.open}
                     initialItem={adjusting.item}
+                    initialWarehouseCode={adjusting.warehouseCode}
                     onClose={() => setAdjusting((prev) => ({ ...prev, open: false }))}
                     outcomes={outcomes}
                     onOutcomeChange={changeOutcome}

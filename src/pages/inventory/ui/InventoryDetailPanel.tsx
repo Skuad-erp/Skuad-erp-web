@@ -10,12 +10,13 @@ import { STOCK_STATUS_LABEL, STOCK_STATUS_TONE } from '../model/stockList'
 
 type InventoryDetailPanelProps = {
     data: StockItemDetail | null | undefined // null: 404(훅이 보던 내용을 비움)
+    selectedWarehouseCode?: string // 표에서 고른 줄의 창고(창고별 재고에서 같은 줄 표시)
     error: unknown
     onRetry: () => void
     onAdjust?: () => void // 권한이 있을 때만 줌(없으면 버튼 없음)
 }
 
-export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: InventoryDetailPanelProps) {
+export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRetry, onAdjust }: InventoryDetailPanelProps) {
     const navigate = useNavigate()
     const role = useAuthStore((s) => s.user?.role)
     const canEdit = role !== undefined && (HQ_MANAGERS as readonly Role[]).includes(role)
@@ -56,7 +57,7 @@ export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: Invento
                     <Button variant="secondary" onClick={() => navigate(`/inventory/history?keyword=${encodeURIComponent(data.sku)}`)}>
                         전체 이력 보기
                     </Button>
-                    {/* 이 부품을 미리 채운 조정 모달 */}
+                    {/* 고른 줄의 부품과 창고를 미리 채운 조정 모달 */}
                     {onAdjust && <Button onClick={onAdjust}>재고 조정</Button>}
                 </>
             }
@@ -98,6 +99,7 @@ export function InventoryDetailPanel({ data, error, onRetry, onAdjust }: Invento
                                 sku={data.sku}
                                 row={w}
                                 maxStock={maxStock}
+                                selected={w.warehouseCode === selectedWarehouseCode}
                                 canEdit={canEdit}
                                 helpId={helpId}
                                 editing={editingCode === w.warehouseCode}
@@ -157,6 +159,7 @@ type WarehouseStockRowProps = {
     sku: string
     row: StockWarehouseRow
     maxStock: number
+    selected: boolean
     canEdit: boolean
     helpId: string // 표 아래 도움말(입력칸 aria-describedby)
     editing: boolean
@@ -165,7 +168,7 @@ type WarehouseStockRowProps = {
 }
 
 // 창고별 재고 한 줄과 안전재고 수정. 수정 훅을 줄마다 둬서 저장 중 표시가 그 줄에만 걸림
-function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEditStart, onEditEnd }: WarehouseStockRowProps) {
+function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, editing, onEditStart, onEditEnd }: WarehouseStockRowProps) {
     const update = useUpdateSafetyStock()
     const showToast = useToast()
     const [value, setValue] = useState('')
@@ -202,7 +205,8 @@ function WarehouseStockRow({ sku, row, maxStock, canEdit, helpId, editing, onEdi
     }
 
     return (
-        <tr className="h-12 border-b border-divider">
+        // 표에서 고른 줄의 창고는 배경으로 표시(첫 칸이 말줄임이라 표 목록 같은 막대는 잘림)
+        <tr aria-current={selected || undefined} className={`h-12 border-b border-divider ${selected ? 'bg-surface-subtle' : ''}`}>
             {/* 보관 위치는 창고명 아래(읽기 전용) */}
             <td className="truncate">
                 <span className="block truncate text-body text-text">{row.warehouseName}</span>
