@@ -16,7 +16,8 @@ export const MOVEMENT_DEFAULT_PAGE_SIZE = 50
 export const MOVEMENT_DEFAULT_DAYS = 30
 export const MOVEMENT_MAX_DAYS = 365
 
-// 사유(서버 enum 그대로). 앞 셋은 주문이 만든 이동, 가운데 다섯은 조정 사유, 마지막은 시드 적재
+// 사유(서버 enum 그대로). 앞 셋은 주문이 만든 이동, 다음 다섯은 조정 사유, 초기 재고, 끝 셋은 현장 사용 사유
+// 현장 사용의 기타는 조정과 같은 OTHER
 export const MOVEMENT_REASONS = [
     'PO_RECEIPT',
     'SO_SHIPMENT',
@@ -27,10 +28,13 @@ export const MOVEMENT_REASONS = [
     'RETURNED',
     'OTHER',
     'INITIAL_STOCK',
+    'REPAIR',
+    'EXCHANGE',
+    'INSPECTION',
 ] as const
 export type MovementReason = (typeof MOVEMENT_REASONS)[number]
 
-// 출처 종류. 현장 사용 USE는 서버에 아직 없음
+// 출처 종류. USE는 현장 사용 번호
 export type MovementSourceType = 'PO' | 'SO' | 'ADJ' | 'SEED' | 'USE'
 
 export type MovementRow = {
@@ -49,10 +53,6 @@ export type MovementRow = {
     actorName: string // 실행자 이름 스냅샷. 초기 재고는 '시스템'
 }
 
-// 조회 조건으로 보낼 수 있는 유형. FIELD_USE는 서버에 아직 없어 보내면 400이라 뺌
-export const MOVEMENT_SEARCH_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST'] as const satisfies readonly MovementType[]
-export type MovementSearchType = (typeof MOVEMENT_SEARCH_TYPES)[number]
-
 // 주소 이름 = 요청 파라미터 이름
 export type MovementListParams = {
     page: number
@@ -61,7 +61,7 @@ export type MovementListParams = {
     direction: SortDirection
     keyword?: string // 부품명, SKU 통합 검색, 50자 이내
     warehouseCodes?: string[]
-    types?: MovementSearchType[]
+    types?: MovementType[]
     startDate?: string // yyyy-MM-dd. 둘 다 안 보내면 서버 기본 기간(최근 30일)
     endDate?: string
 }

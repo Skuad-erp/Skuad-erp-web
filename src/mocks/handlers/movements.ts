@@ -3,7 +3,6 @@ import {
     MOVEMENT_DEFAULT_DAYS,
     MOVEMENT_MAX_DAYS,
     MOVEMENT_PAGE_SIZES,
-    MOVEMENT_SEARCH_TYPES,
     MOVEMENT_SORT_FIELDS,
     MOVEMENT_TYPES,
     type MovementRow,
@@ -48,7 +47,7 @@ function compare(a: MovementRow, b: MovementRow, field: MovementSortField) {
         case 'warehouse':
             return a.warehouseName.localeCompare(b.warehouseName, 'ko')
         case 'type':
-            return MOVEMENT_TYPES.indexOf(a.type) - MOVEMENT_TYPES.indexOf(b.type) // 유형 순서(입고, 출고, 조정, 현장 사용)
+            return MOVEMENT_TYPES.indexOf(a.type) - MOVEMENT_TYPES.indexOf(b.type) // 서버의 유형 순서(입고, 출고, 현장 사용, 조정)
         case 'quantity':
             return a.quantity - b.quantity // 부호 포함 값 그대로
         case 'actor':
@@ -82,8 +81,9 @@ export const movementsHandlers = [
         if (!MOVEMENT_SORT_FIELDS.includes(sort)) details.sort = '정렬할 수 없는 항목입니다.'
         if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc 또는 desc여야 합니다.'
         if (keyword.length > 50) details.keyword = '50자 이하로 입력해 주세요.'
-        // 서버처럼 조회 유형은 입고, 출고, 조정만(현장 사용은 400)
-        if (!types.every((t) => (MOVEMENT_SEARCH_TYPES as readonly string[]).includes(t))) details.types = '알 수 없는 유형입니다.'
+        if (!types.every((t) => (MOVEMENT_TYPES as readonly string[]).includes(t))) {
+            details.types = 'INBOUND, OUTBOUND, ADJUST, FIELD_USE 중에서 골라 주세요.'
+        }
         if (startDate !== null && !isValidDate(startDate)) details.startDate = '날짜 형식이 올바르지 않습니다.'
         if (endDate !== null && !isValidDate(endDate)) details.endDate = '날짜 형식이 올바르지 않습니다.'
         if (Object.keys(details).length > 0) return invalid(details)

@@ -4,10 +4,9 @@ import {
     MOVEMENT_DEFAULT_PAGE_SIZE,
     MOVEMENT_MAX_DAYS,
     MOVEMENT_PAGE_SIZES,
-    MOVEMENT_SEARCH_TYPES,
     MOVEMENT_SORT_FIELDS,
+    MOVEMENT_TYPES,
     type MovementReason,
-    type MovementSearchType,
     type MovementSortField,
     type MovementType,
 } from '@/shared/api'
@@ -38,13 +37,12 @@ export const MOVEMENT_TYPE_TONE: Record<MovementType, string> = {
     FIELD_USE: 'text-danger',
 }
 
-// 유형 필터 후보는 서버가 조건으로 받는 입고, 출고, 조정만. 현장 사용을 보내면 400이라 뺌
-export const MOVEMENT_TYPE_OPTIONS: readonly SelectOption<MovementSearchType>[] = MOVEMENT_SEARCH_TYPES.map((value) => ({
+export const MOVEMENT_TYPE_OPTIONS: readonly SelectOption<MovementType>[] = MOVEMENT_TYPES.map((value) => ({
     value,
     label: MOVEMENT_TYPE_LABEL[value],
 }))
 
-// 사유 이름. 주문이 만든 이동과 시드는 명세에 글자가 없어 메뉴 이름에 맞춰 정함
+// 사유 이름. 현장 사용 사유는 백엔드 명세(FR-US-01) 이름. 주문이 만든 이동과 시드는 명세에 글자가 없어 메뉴 이름에 맞춰 정함
 export const MOVEMENT_REASON_LABEL: Record<MovementReason, string> = {
     PO_RECEIPT: '구매 입고',
     SO_SHIPMENT: '발주 출고',
@@ -55,13 +53,16 @@ export const MOVEMENT_REASON_LABEL: Record<MovementReason, string> = {
     RETURNED: '반품',
     OTHER: '기타',
     INITIAL_STOCK: '초기 재고',
+    REPAIR: '수리',
+    EXCHANGE: '교환',
+    INSPECTION: '검사',
 }
 
 // 초기 재고의 실행자 사번. 사람이 아니라 담당자 칸에 사번을 붙이지 않음
 export const SYSTEM_ACTOR = 'SYSTEM'
 
 // 주소의 유형 중 서버가 받는 값만 남김: 손으로 고친 주소나 옛 주소로 400이 나지 않게
-export function typesOf(values: readonly string[] | undefined): MovementSearchType[] | undefined {
-    const known = values?.filter((v): v is MovementSearchType => (MOVEMENT_SEARCH_TYPES as readonly string[]).includes(v))
+export function typesOf(values: readonly string[] | undefined): MovementType[] | undefined {
+    const known = values?.filter((v): v is MovementType => (MOVEMENT_TYPES as readonly string[]).includes(v))
     return known && known.length > 0 ? known : undefined
 }
