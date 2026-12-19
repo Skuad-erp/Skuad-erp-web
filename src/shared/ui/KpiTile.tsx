@@ -14,7 +14,8 @@ type KpiTileProps = {
     valueTone?: 'primary' | 'warning' | 'danger' // 숫자 강조(조건은 화면이 정함)
 }
 
-const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning', danger: 'text-danger' } as const
+// 큰 숫자라 밝은 색도 읽힘(경고는 vivid)
+const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning-vivid', danger: 'text-danger' } as const
 
 export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
     // 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0 대신 긴 대시, 불러오는 중은 짧은 대시

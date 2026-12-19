@@ -6,7 +6,7 @@
 
     --color-white: #FFFFFF;
 
-    /* 색 13개, Figma color/ 이름 그대로 */
+    /* 색 13개는 Figma color/ 이름 그대로, vivid 3개는 웹에서 더함 */
 
     /* 주색, 버튼, 선택 */
     --color-primary: #1F3A5F;
@@ -25,9 +25,13 @@
     /* 부족(안전재고 미만) */
     --color-warning: #9A5B00;
     /* 없음, 거절, 에러 */
-    --color-danger: #B42318;
+    --color-danger: #DC2626;
     /* 활성, 완료 */
     --color-success: #1A7F37;
+    /* 상태 점과 숫자 상자 큰 숫자용 밝은 색. 작은 글자에 쓰면 대비가 모자라 글자는 위 색을 씀 */
+    --color-primary-vivid: #2563EB;
+    --color-warning-vivid: #D97706;
+    --color-success-vivid: #16A34A;
     /* 표 머리, 사이드바 */
     --color-surface-subtle: #F6F7F9;
     /* 읽기 전용 입력 */
