@@ -55,7 +55,7 @@ export type PurchaseOrderListParams = {
     vendorCode?: string
     startDate?: string // 등록일 yyyy-MM-dd. 둘 다 안 보내면 서버 기본 기간
     endDate?: string
-    // 지연 숫자 상자를 눌렀을 때만. TODO: 서버에 아직 없어 무시됨(목만 거름)
+    // 지연 숫자 상자를 눌렀을 때만(확정이고 예정일이 오늘보다 앞선 주문)
     delayed?: true
 }
 

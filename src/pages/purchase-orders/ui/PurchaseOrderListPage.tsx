@@ -29,7 +29,6 @@ import {
     type SelectOption,
 } from '@/shared/ui'
 import {
-    DELAYED_SORT,
     PURCHASE_ORDER_LIST,
     PURCHASE_ORDER_PERIOD,
     PURCHASE_ORDER_STATUS_LABEL,
@@ -82,15 +81,12 @@ export function PurchaseOrderListPage() {
     const queryClient = useQueryClient()
     const refresh = () => void queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
 
-    // 숫자 상자를 누르면 목록을 그 조건만으로(상자 숫자는 최근 기간 전체라 검색어, 공급사, 기간도 지움). 다시 누르면 기본 조건으로.
-    // 지연은 확정 상태와 예정일 오름차순을 같이 넣어서 끌 때는 정렬도 기본으로
+    // 숫자 상자를 누르면 목록을 그 조건만으로(상자 숫자는 최근 기간 전체라 검색어, 공급사, 기간도 지움). 다시 누르면 기본 조건으로
     const only = (status: PurchaseOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const toggleStatus = (status: PurchaseOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const toggleDelayed = () =>
-        delayed
-            ? list.resetFilters({ sort: true })
-            : list.resetFilters({ filters: { delayed: 'true', statuses: ['CONFIRMED'] }, sort: DELAYED_SORT })
+        delayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true', statuses: ['CONFIRMED'] } })
     const kpi = summary.data
 
     const rowActions = usePurchaseOrderRowActions({

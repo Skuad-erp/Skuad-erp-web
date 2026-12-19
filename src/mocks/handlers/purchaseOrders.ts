@@ -238,7 +238,7 @@ export const purchaseOrdersHandlers = [
         } satisfies ProcurementDashboard)
     }),
 
-    // 목록. 파라미터와 400 문구는 서버와 같음. delayed는 서버에 없는 파라미터라 목만 거름
+    // 목록. 파라미터와 400 문구는 서버와 같음
     http.get(PURCHASE_ORDERS, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
