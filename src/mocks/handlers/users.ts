@@ -60,13 +60,13 @@ function toDetail(user: MockUser): UserDetail {
     } satisfies UserDetail
 }
 
-const toRow = ({ employeeNumber, name, tenancyCode, role, status, createdAt }: MockUser): UserRow => ({
+const toRow = ({ employeeNumber, name, tenancyCode, role, status, lastLoginAt }: MockUser): UserRow => ({
     employeeNumber,
     name,
     tenancyCode,
     role,
     status,
-    createdAt,
+    lastLoginAt,
 })
 
 const toStatusResult = ({ employeeNumber, status, passwordChangeRequired }: MockUser): UserStatusResult => ({
@@ -76,9 +76,11 @@ const toStatusResult = ({ employeeNumber, status, passwordChangeRequired }: Mock
 })
 
 // 이름은 한국어 순, 나머지는 저장된 값의 글자 순(권한과 상태는 enum 이름으로 저장된다고 가정)
+// 로그인 이력 없음은 가장 오래된 값으로 봄(서버와 같게 오래된 순 맨 앞, 최근 순 맨 뒤)
 function compare(a: MockUser, b: MockUser, field: UserSortField) {
     if (field === 'name') return a.name.localeCompare(b.name, 'ko')
-    return a[field] < b[field] ? -1 : a[field] > b[field] ? 1 : 0
+    const [x, y] = [a[field] ?? '', b[field] ?? '']
+    return x < y ? -1 : x > y ? 1 : 0
 }
 
 // 임시 비밀번호 12자(영문과 숫자 포함). 헷갈리는 글자(0, O, 1, l, I)는 뺌

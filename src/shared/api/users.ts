@@ -28,11 +28,12 @@ export type UserDetail = {
     passwordChangeRequired: boolean
 }
 
-// 목록 한 행. 직급, 마지막 로그인은 목록에 없어 상세로 받음
-export type UserRow = Pick<UserDetail, 'employeeNumber' | 'name' | 'tenancyCode' | 'role' | 'status' | 'createdAt'>
+// 목록 한 행. 직급, 가입일은 목록에 없어 상세로 받음
+export type UserRow = Pick<UserDetail, 'employeeNumber' | 'name' | 'tenancyCode' | 'role' | 'status' | 'lastLoginAt'>
 
 // 정렬 값(주소 값 = 서버 값). 소속은 코드 기준 정렬
-export const USER_SORT_FIELDS = ['employeeNumber', 'name', 'tenancyCode', 'role', 'status', 'createdAt'] as const
+// 마지막 로그인은 이력 없는 계정이 오래된 순에서 맨 앞, 최근 순에서 맨 뒤(서버가 정함)
+export const USER_SORT_FIELDS = ['employeeNumber', 'name', 'tenancyCode', 'role', 'status', 'lastLoginAt'] as const
 export type UserSortField = (typeof USER_SORT_FIELDS)[number]
 
 // 목록 조건. 필터의 '전체'는 칸을 뺌. 검색어는 이름 또는 사번 부분 일치
