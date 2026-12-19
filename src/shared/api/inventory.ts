@@ -71,8 +71,8 @@ export type SingleStock = {
     version: number | null // 재고 행이 없으면 null
 }
 
-// 이동 유형: 입고, 출고, 조정, 현장 사용
-export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'ADJUST', 'FIELD_USE'] as const
+// 이동 유형. 순서는 서버가 유형으로 정렬하는 순서(입고, 출고, 현장 사용, 조정)
+export const MOVEMENT_TYPES = ['INBOUND', 'OUTBOUND', 'FIELD_USE', 'ADJUST'] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
 // 최근 이동 한 건. 서버는 창고 코드와 이름도 주지만 화면 명세에 창고 열이 없어 안 씀

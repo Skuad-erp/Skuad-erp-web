@@ -125,11 +125,10 @@ export {
     MOVEMENT_PAGE_SIZES,
     MOVEMENT_REASONS,
     MOVEMENT_SORT_FIELDS,
-    MOVEMENT_SEARCH_TYPES,
     movementKeys,
     useMovements,
 } from './movements'
-export type { MovementListParams, MovementReason, MovementRow, MovementSearchType, MovementSortField, MovementSourceType } from './movements'
+export type { MovementListParams, MovementReason, MovementRow, MovementSortField, MovementSourceType } from './movements'
 export {
     cancelSalesOrderRefetches,
     SALES_ORDER_DEFAULT_DAYS,
