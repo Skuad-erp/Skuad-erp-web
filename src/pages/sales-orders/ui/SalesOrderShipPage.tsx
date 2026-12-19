@@ -216,7 +216,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
             {/* 뒤로는 온 곳으로, 기록이 없으면 상세로 */}
-            <OrderHeader soNumber={soNumber} status={drawn?.status} page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
+            <OrderHeader soNumber={soNumber} status={drawn?.status} side="HQ" page="출고 처리" backTo={`/sales-orders/${soNumber}`} />
             {recovery.notices.map(({ orderNumber: key, lock }) => (
                 <RecoveryNotice
                     key={key}

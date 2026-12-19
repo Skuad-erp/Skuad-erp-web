@@ -18,22 +18,21 @@ export const SALES_ORDER_STATUS_LABEL: Record<SalesOrderStatus, string> = {
     CANCELED: '취소됨',
 }
 
-// 할 일이 남은 요청됨만 주황
-export const SALES_ORDER_STATUS_TONE: Record<SalesOrderStatus, StatusTone> = {
-    REQUESTED: 'warning',
-    APPROVED: 'default',
-    SHIPPED: 'default',
-    RECEIVED: 'success',
-    REJECTED: 'danger',
-    CANCELED: 'muted',
+export type OrderSide = 'HQ' | 'BRANCH' // 보는 사람의 소속 유형
+
+// 색은 보는 쪽의 차례로 나눔: 주황 내가 처리할 차례, 파랑 상대 차례, 초록 완료, 빨강 확인할 거절, 회색 끝남
+export const SALES_ORDER_STATUS_TONE: Record<OrderSide, Record<SalesOrderStatus, StatusTone>> = {
+    // 본사 차례는 승인(요청됨)과 출고(승인됨). 거절은 본사가 끝낸 일
+    HQ: { REQUESTED: 'warning', APPROVED: 'warning', SHIPPED: 'default', RECEIVED: 'success', REJECTED: 'muted', CANCELED: 'muted' },
+    // 지점 차례는 도착 확인(출고됨). 거절은 사유를 보고 다시 요청할 수 있어 빨강
+    BRANCH: { REQUESTED: 'default', APPROVED: 'default', SHIPPED: 'warning', RECEIVED: 'success', REJECTED: 'danger', CANCELED: 'muted' },
 }
 
-// 상태 필터 후보는 진행 순서로
+// 상태 필터 후보는 진행 순서로. 여러 개 고르는 칸이라 색 점은 안 그림
 const STATUS_ORDER: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED', 'REJECTED', 'CANCELED']
 export const SALES_ORDER_STATUS_OPTIONS: readonly SelectOption<SalesOrderStatus>[] = STATUS_ORDER.map((value) => ({
     value,
     label: SALES_ORDER_STATUS_LABEL[value],
-    tone: SALES_ORDER_STATUS_TONE[value],
 }))
 
 // SO-04 지점 목록 조건. 주소 이름은 API 파라미터 이름과 같음, 서버가 받는 정렬은 이 둘뿐
