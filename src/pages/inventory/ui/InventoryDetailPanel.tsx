@@ -78,7 +78,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                             <th scope="col" className="w-28 pb-1 text-left font-normal">
                                 현재고
                             </th>
-                            {/* 안전재고 폭은 "기본 1,000"이 들어가는 만큼. 스크롤바가 생겨도 상태가 [수정] 열로 넘치지 않게 */}
+                            {/* 안전재고 폭은 수정 입력칸이 들어가는 만큼. 스크롤바가 생겨도 상태가 [수정] 열로 넘치지 않게 */}
                             <th scope="col" className="w-15 pb-1 text-right font-normal">
                                 안전재고
                             </th>
@@ -243,11 +243,7 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
                         className="h-7 w-12.5 rounded-sm border border-border-input px-1.5 text-right text-body text-text outline-none focus:border-primary"
                     />
                 ) : (
-                    <>
-                        {/* 부품 기본값이면 "기본" */}
-                        {row.safetyStockSource === 'ITEM_DEFAULT' && <span className="mr-1 text-caption text-text-hint">기본</span>}
-                        {formatNumber(row.safetyStock)}
-                    </>
+                    formatNumber(row.safetyStock)
                 )}
             </td>
             <td className="pl-2">

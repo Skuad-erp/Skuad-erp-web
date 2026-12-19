@@ -247,13 +247,7 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         align: 'right',
         tone: 'muted',
         width: 76,
-        // 부품 기본값이면 숫자 앞에 "기본"(숫자 끝이 오른쪽에 맞게)
-        render: (row) => (
-            <>
-                {row.safetyStockSource === 'ITEM_DEFAULT' && <span className="mr-1.5 text-caption text-text-hint">기본</span>}
-                {formatNumber(row.safetyStock)}
-            </>
-        ),
+        render: (row) => formatNumber(row.safetyStock),
     },
     {
         key: 'status',
