@@ -28,7 +28,7 @@ export type PurchaseOrderDelay = {
 
 // 구매 대시보드. 확정만 세고 기간 제한이 없음
 export type ProcurementDashboard = {
-    confirmedCount: number // '진행 중 PO'
+    confirmedCount: number // 명세의 '진행 중 PO'. 화면 이름은 '구매 입고 대기'
     dueWithin7DaysCount: number // 예정일이 오늘부터 7일 뒤까지
     delayedCount: number
     delayedOrders: PurchaseOrderDelay[] // 예정일 오래된 순, 개수 제한 없이 전부
@@ -56,8 +56,8 @@ export type SalesOrderDelay = {
 
 // 판매 대시보드. 기간 제한 없음. 지연 건수 칸은 따로 없어 delayedOrders 길이로 셈
 export type SalesDashboard = {
-    requestedCount: number // '승인 대기 SO'
-    approvedCount: number // '출고 대기 SO'
+    requestedCount: number // 명세의 '승인 대기 SO'. 화면 이름은 '발주 승인 대기'
+    approvedCount: number // 명세의 '출고 대기 SO'. 화면 이름은 '발주 출고 대기'
     requestedOrders: SalesOrderWaiting[] // 최신 7건(기준일, 처리 시각 최신, 주문번호 오름차순)
     approvedOrders: SalesOrderWaiting[]
     delayedOrders: SalesOrderDelay[] // 희망일 오래된 순, 전부

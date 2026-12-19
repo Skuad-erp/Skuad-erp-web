@@ -44,7 +44,7 @@ export function DashboardPage() {
                     onClick={() => navigate('/items')}
                 />
                 <KpiTile
-                    label="부족"
+                    label="안전재고 미만"
                     value={stock?.shortageCount}
                     isError={inventory.isError}
                     onRetry={() => void inventory.refetch()}
@@ -52,7 +52,7 @@ export function DashboardPage() {
                     valueTone={stock && stock.shortageCount > 0 ? 'warning' : undefined}
                 />
                 <KpiTile
-                    label="무재고"
+                    label="재고 없음"
                     value={stock?.outOfStockCount}
                     isError={inventory.isError}
                     onRetry={() => void inventory.refetch()}
@@ -69,15 +69,20 @@ export function DashboardPage() {
 
             {/* 주문 줄은 보기 전용: 목록은 기간 제한이 있어 옮겨 가면 숫자가 달라짐 */}
             <div role="group" aria-label="주문 지표" className="grid grid-cols-4 gap-4">
-                <KpiTile label="진행 중 PO" value={po?.confirmedCount} isError={procurement.isError} onRetry={() => void procurement.refetch()} />
                 <KpiTile
-                    label="7일 내 도착 예정 PO"
+                    label="구매 입고 대기"
+                    value={po?.confirmedCount}
+                    isError={procurement.isError}
+                    onRetry={() => void procurement.refetch()}
+                />
+                <KpiTile
+                    label="구매 7일 내 도착 예정"
                     value={po?.dueWithin7DaysCount}
                     isError={procurement.isError}
                     onRetry={() => void procurement.refetch()}
                 />
-                <KpiTile label="승인 대기 SO" value={so?.requestedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
-                <KpiTile label="출고 대기 SO" value={so?.approvedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
+                <KpiTile label="발주 승인 대기" value={so?.requestedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
+                <KpiTile label="발주 출고 대기" value={so?.approvedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
             </div>
 
             {/* items-start: 두 카드가 각자 내용 높이 */}
