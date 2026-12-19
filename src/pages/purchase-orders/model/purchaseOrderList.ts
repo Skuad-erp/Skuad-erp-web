@@ -6,7 +6,7 @@ import {
     type PurchaseOrderSortField,
     type PurchaseOrderStatus,
 } from '@/shared/api'
-import type { ListConfig, PeriodRule, SortDirection } from '@/shared/lib'
+import type { ListConfig, PeriodRule } from '@/shared/lib'
 import type { SelectOption, StatusTone } from '@/shared/ui'
 
 // 상태 이름: 명세에는 '임시저장'만 있어 나머지는 화면 설계에서 정함
@@ -55,9 +55,6 @@ export const PURCHASE_ORDER_LIST = {
     },
     PurchaseOrderSortField
 >
-
-// 지연 숫자 상자를 눌렀을 때 정렬. 서버가 delayed를 몰라 확정 전체를 줘도 지연 주문이 맨 위에 오게
-export const DELAYED_SORT: { sort: PurchaseOrderSortField; direction: SortDirection } = { sort: 'expectedArrivalDate', direction: 'asc' }
 
 // 주소의 상태 중 아는 값만 씀(손으로 고친 주소로 400이 나지 않게)
 export function statusesOf(values: readonly string[] | undefined): PurchaseOrderStatus[] | undefined {
