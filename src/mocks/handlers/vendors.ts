@@ -20,7 +20,7 @@ function guard(request: Request, roles: readonly Role[]) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
     if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
-    if (!roles.includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.') }
+    if (!roles.includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') }
     return { user }
 }
 

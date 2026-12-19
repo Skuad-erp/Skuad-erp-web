@@ -27,7 +27,7 @@ function guard(request: Request) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
     if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
-    if (!(HQ as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.') }
+    if (!(HQ as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') }
     return { user }
 }
 
@@ -436,7 +436,7 @@ export const purchaseOrdersHandlers = [
     http.post(`${PURCHASE_ORDERS}/:poNumber/cancel`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
-        if (!(HQ_MANAGERS as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.')
+        if (!(HQ_MANAGERS as readonly Role[]).includes(user.role)) return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
         const order = db.purchaseOrders.find((o) => o.poNumber === params.poNumber)
         if (!order) return notFound()
         // 서버는 입고가 진행 중이거나 결과 미확인이어도 같은 코드로 막음(문구 다름). 목 입고는 한 번에 끝나 그 상태가 없음
