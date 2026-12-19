@@ -140,7 +140,7 @@ export function WarehousesPage() {
                 <SearchInput
                     key={list.resetVersion}
                     label="창고 검색"
-                    placeholder="창고명 또는 코드 검색"
+                    placeholder="창고명 · 코드 검색"
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}

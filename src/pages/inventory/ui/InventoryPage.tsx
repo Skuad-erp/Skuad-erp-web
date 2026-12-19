@@ -124,7 +124,7 @@ export function InventoryPage() {
                 <SearchInput
                     key={list.resetVersion}
                     label="부품 검색"
-                    placeholder="부품명 또는 SKU 검색"
+                    placeholder="부품명 · SKU 검색"
                     maxLength={50}
                     value={list.params.keyword ?? ''}
                     onSearch={(keyword, options) => list.setFilter('keyword', keyword, options)}

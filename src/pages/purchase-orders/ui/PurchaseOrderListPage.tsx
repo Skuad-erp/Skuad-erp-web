@@ -146,8 +146,8 @@ export function PurchaseOrderListPage() {
                 {/* key: 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
-                    label="주문번호, 공급사 검색"
-                    placeholder="주문번호, 공급사 검색"
+                    label="주문번호 · 공급사 검색"
+                    placeholder="주문번호 · 공급사 검색"
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}

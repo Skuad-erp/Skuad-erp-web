@@ -157,7 +157,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                         title={value ? `${value.name} ${value.sku}` : undefined}
                         autoComplete="off"
                         value={query}
-                        placeholder={showChosen ? '' : value ? `${value.name} ${value.sku}` : '부품명 또는 SKU 검색'}
+                        placeholder={showChosen ? '' : value ? `${value.name} ${value.sku}` : '부품명 · SKU 검색'}
                         onChange={(e) => {
                             setQuery(e.target.value)
                             setActive(0)

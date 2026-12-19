@@ -92,7 +92,7 @@ export function UsersPage() {
                 <SearchInput
                     key={list.resetVersion}
                     label="사용자 검색"
-                    placeholder="이름 또는 사번 검색"
+                    placeholder="이름 · 사번 검색"
                     maxLength={100}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
