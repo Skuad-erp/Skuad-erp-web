@@ -31,9 +31,9 @@ export const warehouseFormOf = (warehouse: WarehouseDetail): WarehouseForm => ({
     address: warehouse.address ?? '',
 })
 
-// 신규 코드: WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리, 접두어가 유형과 맞아야 함
+// 신규 코드: WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상(전체 20자까지), 접두어가 유형과 맞아야 함
 const CODE_PREFIX: Record<WarehouseType, string> = { HQ: 'WH-HQ-', BRANCH: 'WH-BR-' }
-const CODE_PATTERN = /^WH-(HQ|BR)-\d{3}$/
+const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,14}$/
 export const codePlaceholderOf = (type: WarehouseType | '') => (type === '' ? 'WH-HQ-000 또는 WH-BR-000' : `${CODE_PREFIX[type]}000`)
 
 // 유형과 엮인 검사가 있어 superRefine으로 한꺼번에 함
@@ -53,7 +53,7 @@ export function warehouseFormSchema(editing: boolean) {
             if (!editing) {
                 if (code === '') issue('code', '창고 코드를 입력해 주세요.')
                 else if (code.length > WAREHOUSE_CODE_MAX) issue('code', `창고 코드는 ${WAREHOUSE_CODE_MAX}자 이하여야 합니다.`)
-                else if (!CODE_PATTERN.test(code)) issue('code', '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리여야 합니다.')
+                else if (!CODE_PATTERN.test(code)) issue('code', '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상, 전체 20자 이하여야 합니다.')
                 else if (values.type !== '' && !code.startsWith(CODE_PREFIX[values.type]))
                     issue('code', '창고 코드 접두어가 창고 유형과 맞지 않습니다.')
                 if (values.type === '') issue('type', '창고 유형을 선택해 주세요.')
