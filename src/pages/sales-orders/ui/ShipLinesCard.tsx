@@ -3,7 +3,6 @@
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { Card, UnitChip } from '@/shared/ui'
-import { fromWarehouseLabel } from '../model/salesOrderDetail'
 
 // 음수 앞은 U+2212 빼기 기호
 const signed = (value: number) => (value < 0 ? `−${formatNumber(-value)}` : formatNumber(value))
@@ -13,7 +12,7 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
         <Card
             title="출고 품목"
             badge={`${order.lines.length}품목`}
-            hint={`출고 수량은 요청 수량 전량이고, 현재고는 ${fromWarehouseLabel(order)} 값으로 화면을 연 때 기준이에요`}
+            hint={`출고 수량은 요청 수량 전량이고, 현재고는 ${order.fromWarehouseCode} 값으로 화면을 연 때 기준이에요`}
         >
             <table className="w-full table-fixed border-collapse">
                 <colgroup>

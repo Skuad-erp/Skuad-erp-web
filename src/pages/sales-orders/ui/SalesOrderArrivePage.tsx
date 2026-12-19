@@ -34,7 +34,7 @@ import {
 } from '../model/arriveForm'
 import { useOrderRecovery, type SalesOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
-import { DIFFERENCE_REASON_LABEL, formatDateWithWeekday, fromWarehouseLabel, orderSummaryLine, summaryOf } from '../model/salesOrderDetail'
+import { DIFFERENCE_REASON_LABEL, formatDateWithWeekday, orderSummaryLine, summaryOf } from '../model/salesOrderDetail'
 import { SALES_ORDER_STATUS_LABEL } from '../model/salesOrderList'
 import { ArriveLinesCard } from './ArriveLinesCard'
 import { OrderHeader, OrderLoadFailed, OrderNotFound } from './detailParts'
@@ -252,8 +252,7 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
                     <InfoGrid columns={3}>
                         {/* 출고됨이면 출고일이 늘 있어야 함 */}
                         <InfoCell label="본사 출고일" value={order.shippedDate ? formatDateWithWeekday(order.shippedDate) : '—'} />
-                        {/* 이름이 없으면 코드만 값으로 */}
-                        <InfoCell label="출고 창고" value={fromWarehouseLabel(order)} meta={order.fromWarehouseName ? order.fromWarehouseCode : undefined} />
+                        <InfoCell label="출고 창고" value={order.fromWarehouseCode} />
                         <InfoCell label="받는 창고 (주문에 고정)" value={branchLabel} meta={order.toWarehouseCode} />
                     </InfoGrid>
                 </Card>

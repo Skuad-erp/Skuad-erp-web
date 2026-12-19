@@ -105,9 +105,6 @@ function toRow(order: MockSalesOrder, headquartersView: boolean): SalesOrderRow 
     }
 }
 
-// 사번이 없으면(시드에 없는 처리 정보) undefined
-const userOf = (employeeNumber: string | null) => (employeeNumber ? db.users.find((u) => u.employeeNumber === employeeNumber) : undefined)
-
 // 가용 재고 = 출고 창고 현재고(예약 없음). 서버는 지점 상세에 null을 주지만 목은 늘 채움(화면은 본사만 씀)
 const stockOf = (order: MockSalesOrder, sku: string) =>
     db.stocks.find((s) => s.warehouseCode === order.fromWarehouseCode && s.sku === sku)?.currentQuantity ?? 0
@@ -119,9 +116,7 @@ const shortageItems = (order: MockSalesOrder): StockInsufficientDetails['items']
         .map((line) => ({ sku: line.sku, requestedQuantity: line.orderedQuantity, availableQuantity: stockOf(order, line.sku) }))
 
 // 저장한 칸은 그대로 펼치고 서버가 계산하는 칸(금액, 차이, 가용 재고)만 셈
-// TODO: 서버 확정 전 가정(끝의 이름 칸은 서버에 아직 없지만 목은 채움)
 function toDetail(order: MockSalesOrder): SalesOrderDetail {
-    const requester = userOf(order.requestedBy)
     return {
         ...order,
         totalAmount: totalAmountOf(order),
@@ -131,12 +126,6 @@ function toDetail(order: MockSalesOrder): SalesOrderDetail {
             availableQuantity: stockOf(order, line.sku),
             lineAmount: lineAmountOf(line),
         })),
-        fromWarehouseName: db.warehouses.find((w) => w.warehouseCode === order.fromWarehouseCode)?.name,
-        requestedByName: requester?.name,
-        requestedByPosition: requester?.position ?? null,
-        approvedByName: userOf(order.approvedBy)?.name,
-        shippedByName: userOf(order.shippedBy)?.name,
-        receivedByName: userOf(order.receivedBy)?.name,
     }
 }
 

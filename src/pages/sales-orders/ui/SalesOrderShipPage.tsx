@@ -21,7 +21,6 @@ import { useOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import {
     formatDateWithWeekday,
-    fromWarehouseLabel,
     orderSummaryLine,
     shortageRowsFromDetails,
     shortageRowsOf,
@@ -237,7 +236,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
                 target={confirming ? orderSummaryLine(summaryOf(confirming.order), branchLabel) : ''}
                 result={
                     confirming
-                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ${fromWarehouseLabel(confirming.order)} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
+                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ${confirming.order.fromWarehouseCode} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
                         : ''
                 }
                 confirmLabel="출고 확정"
@@ -263,7 +262,7 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             {shortages.length > 0 && (
                 <Notice tone="danger" title="재고가 부족한 품목이 있어 출고할 수 없습니다">
                     <p>
-                        현재고는 {fromWarehouseLabel(order)} 값이며, 출고할 때 서버가 다시 확인합니다. 주문은 승인됨 그대로입니다. 재고를 채운 뒤
+                        현재고는 {order.fromWarehouseCode} 값이며, 출고할 때 서버가 다시 확인합니다. 주문은 승인됨 그대로입니다. 재고를 채운 뒤
                         [현재고 다시 불러오기]를 눌러 주세요.
                     </p>
                     <div className="mt-3 overflow-hidden rounded-md border border-divider">
@@ -279,12 +278,7 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             <Card title="발주 요약">
                 <InfoGrid columns={2}>
                     <InfoCell label="수령 지점" value={branchLabel} meta={order.toWarehouseCode} />
-                    {/* 이름이 없으면 코드만 값으로 */}
-                    <InfoCell
-                        label="출고 창고 (주문에 고정)"
-                        value={fromWarehouseLabel(order)}
-                        meta={order.fromWarehouseName ? order.fromWarehouseCode : undefined}
-                    />
+                    <InfoCell label="출고 창고 (주문에 고정)" value={order.fromWarehouseCode} />
                 </InfoGrid>
             </Card>
             <ShipLinesCard order={order} />
