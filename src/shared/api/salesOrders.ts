@@ -257,13 +257,12 @@ export function useFetchSalesOrder() {
 }
 
 // 발주 제출. 응답만 잃었을 때 다시 보내면 주문이 두 건 생길 수 있어 재시도하지 않음(queryClient 기본값).
-// 성공이면 다시 받기를 3초까지 기다림. 'always'라 오프라인이면 미루지 않고 바로 실패
+// 성공이면 다시 받기를 3초까지 기다림
 export function useCreateSalesOrder() {
     const queryClient = useQueryClient()
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
     return useMutation({
         mutationFn: salesOrdersApi.create,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         // 실패해도 무효화: 결과를 모를 때 옛 목록이 보이면 다시 제출할 수 있어서
         onError: () => void invalidateAll(),
@@ -285,7 +284,6 @@ export type SalesOrderActionOutcome = SalesOrderActionResult & { refreshFrom: nu
 
 // 승인, 거절, 취소, 출고, 도착 공통. 출고와 도착은 재고가 바뀌어 alsoRefresh로 재고 키도 끊고 다시 받음.
 // 성공: 조회를 끊고 무효화한 뒤 3초까지 기다림(넘으면 화면이 refreshFrom으로 버튼을 잠금). 실패: 무효화만 하고 기다리지 않음.
-// 'always'라 오프라인이면 미루지 않고 바로 실패
 function useSalesOrderAction<V>(
     request: (variables: V) => Promise<SalesOrderActionResult>,
     soNumberOf: (variables: V) => string,
@@ -304,7 +302,6 @@ function useSalesOrderAction<V>(
             ])
             return { ...result, refreshFrom: Date.now() }
         },
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })

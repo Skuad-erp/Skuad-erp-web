@@ -185,13 +185,12 @@ function useRefreshWarehouses(alsoInvalidate: readonly QueryKey[] = []) {
         Promise.all([warehouseKeys.all, tenancyKeys.all, ...alsoInvalidate].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
 }
 
-// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림. 'always'라 오프라인이면 미루지 않고 바로 실패.
+// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림.
 // 실패는 결과 모름, 404, 409만 다시 받고 기다리지 않음. 400은 서버가 안 받은 것이라 다시 받지 않음
 function useWarehouseSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
     const refresh = useRefreshWarehouses(alsoInvalidate)
     return useMutation({
         mutationFn: request,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
             if (isOutcomeUnknown(error) || (error instanceof ApiError && (error.status === 404 || error.status === 409))) void refresh()
@@ -212,7 +211,6 @@ export function useSetWarehouseActive() {
     const refresh = useRefreshWarehouses()
     return useMutation({
         mutationFn: warehousesApi.setActive,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(refresh()),
         onError: () => void refresh(),
     })

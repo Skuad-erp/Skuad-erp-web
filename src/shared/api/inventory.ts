@@ -2,6 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SortDirection } from '@/shared/lib'
 import { ApiError, http, type PageData } from './http'
+import { waitForRefresh } from './refreshWait'
 
 // 재고 상태. 없음: 현재고 0, 부족: 적용 안전재고 미만, 과잉: 안전재고의 3배 초과, 정상: 그 외
 export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
@@ -222,8 +223,8 @@ export function useSingleStock(warehouseCode: string | undefined, sku: string | 
     })
 }
 
-// 창고별 안전재고 수정. 성공, 실패 모두 재고 전체를 다시 받음.
-// promise를 돌려줘 다시 받을 때까지 요청 중으로 남김(수정 모드가 닫힐 때 이미 새 값이 보이게)
+// 창고별 안전재고 수정. 성공, 실패 모두 재고 전체를 다시 받고 끝날 때까지 요청 중으로 남김.
+// 상한이 없는 이유: 먼저 풀리면 옛 값으로 다시 열려 그대로 저장하면 방금 값을 되돌림(version 없음). 잠기는 건 이 줄뿐
 export function useUpdateSafetyStock() {
     const queryClient = useQueryClient()
     return useMutation({
@@ -232,11 +233,11 @@ export function useUpdateSafetyStock() {
     })
 }
 
-// 재고 조정. 성공, 실패 모두 재고 키 전체를 다시 받고 끝날 때까지 요청 중으로 남김(409면 모달 현재고도 새 값으로)
+// 재고 조정. 성공, 실패 모두 재고 키 전체를 다시 받고 3초까지 요청 중으로 남김(409면 모달 현재고도 새 값으로)
 export function useAdjustStock() {
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: inventoryApi.adjust,
-        onSettled: () => queryClient.invalidateQueries({ queryKey: stockKeys.all }),
+        onSettled: () => waitForRefresh(queryClient.invalidateQueries({ queryKey: stockKeys.all })),
     })
 }
