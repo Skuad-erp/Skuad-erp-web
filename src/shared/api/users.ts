@@ -148,7 +148,7 @@ function useRefreshUsers() {
     return () => queryClient.invalidateQueries({ queryKey: userKeys.all })
 }
 
-// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림. 'always'라 오프라인이면 미루지 않고 바로 실패(임시 비밀번호를 잃지 않게).
+// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림.
 // 결과 모름, 404면 다시 받고, 소속 400이면 지점이 비활성됐을 수 있어 소속 목록도 다시 받음.
 // gcTime 0: 직접 입력 비밀번호와 임시 비밀번호가 MutationCache에 남지 않게
 function useUserSave<V, R>(request: (variables: V) => Promise<R>) {
@@ -156,7 +156,6 @@ function useUserSave<V, R>(request: (variables: V) => Promise<R>) {
     const refresh = useRefreshUsers()
     return useMutation({
         mutationFn: request,
-        networkMode: 'always',
         gcTime: 0,
         onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
@@ -179,7 +178,6 @@ function useUserAction<R>(request: (employeeNumber: string) => Promise<R>, optio
     const refresh = useRefreshUsers()
     return useMutation({
         mutationFn: request,
-        networkMode: 'always',
         ...options,
         onSuccess: () => waitForRefresh(refresh()),
         onError: () => void refresh(),

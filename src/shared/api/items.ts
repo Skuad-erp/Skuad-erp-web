@@ -159,13 +159,12 @@ function useRefreshItems(alsoInvalidate: readonly QueryKey[] = []) {
     return () => Promise.all([itemKeys.all, ...alsoInvalidate].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
 }
 
-// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림. 'always'라 오프라인이면 미루지 않고 바로 실패.
+// 등록, 수정 공통. 성공이면 다시 받기를 3초까지 기다림.
 // 실패는 결과 모름, 404, 409만 다시 받고 기다리지 않음
 function useItemSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
     const refresh = useRefreshItems(alsoInvalidate)
     return useMutation({
         mutationFn: request,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(refresh()),
         onError: (error) => {
             if (isOutcomeUnknown(error) || (error instanceof ApiError && (error.status === 404 || error.status === 409))) void refresh()
@@ -186,7 +185,6 @@ export function useSetItemActive() {
     const refresh = useRefreshItems([stockKeys.all])
     return useMutation({
         mutationFn: itemsApi.setActive,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(refresh()),
         onError: () => void refresh(),
     })

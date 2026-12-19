@@ -221,7 +221,6 @@ export type PurchaseOrderActionOutcome = PurchaseOrderDetail & { refreshFrom: nu
 
 // 확정, 취소, 입고 공통. 입고는 재고가 바뀌어 alsoRefresh로 재고 키도 다시 받음.
 // 성공: 끊고 무효화한 뒤 3초까지 기다림(넘으면 화면이 refreshFrom으로 버튼을 잠금). 실패: 무효화만 하고 기다리지 않음.
-// 'always'라 오프라인이면 미루지 않고 바로 실패
 function usePurchaseOrderAction<V>(
     request: (variables: V) => Promise<PurchaseOrderDetail>,
     poNumberOf: (variables: V) => string,
@@ -239,7 +238,6 @@ function usePurchaseOrderAction<V>(
             ])
             return { ...result, refreshFrom: Date.now() }
         },
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
@@ -252,7 +250,6 @@ export function useCreatePurchaseOrder() {
     const invalidateAll = () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
     return useMutation({
         mutationFn: purchaseOrdersApi.create,
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })
@@ -275,7 +272,6 @@ export function useUpdatePurchaseOrder() {
                 queryClient.setQueryData<PurchaseOrderDetail | null>(key, detail, { updatedAt: sentAt })
             return detail
         },
-        networkMode: 'always',
         onSuccess: () => waitForRefresh(invalidateAll()),
         onError: () => void invalidateAll(),
     })

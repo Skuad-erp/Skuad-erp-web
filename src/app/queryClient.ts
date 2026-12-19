@@ -21,7 +21,8 @@ export const queryClient = new QueryClient({
                 error.code !== 'AUTH_PASSWORD_CHANGE_REQUIRED',
         },
         // 처리 요청은 자동 재시도 없음. 결과를 모르면 CM-08로
-        mutations: { retry: false },
+        // 오프라인이면 연결될 때까지 미루지 않고 바로 실패. 미뤘다 나가면 결과를 보여 줄 화면 없이 처리될 수 있어서
+        mutations: { retry: false, networkMode: 'always' },
     },
 })
 // 사용자가 없어지거나 바뀌면 캐시를 비움. 안 비우면 다음 사용자에게 이전 사용자의 데이터가 먼저 보임

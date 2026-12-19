@@ -2,6 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiError, http, isOutcomeUnknown, type PageData } from './http'
 import { purchaseOrderKeys } from './purchaseOrders'
+import { waitForRefresh } from './refreshWait'
 
 // 서버 VendorOptionResponse
 export type VendorOption = {
@@ -110,7 +111,7 @@ export function useVendor(vendorCode: string | null) {
     })
 }
 
-// 등록, 수정 공통. 성공이면 목록과 선택지를 다시 받을 때까지 기다림. 실패는 결과 모름, 404만 성공과 같은 범위를 다시 받음.
+// 등록, 수정 공통. 성공이면 목록과 선택지 다시 받기를 3초까지 기다림. 실패는 결과 모름, 404만 성공과 같은 범위를 다시 받음.
 // 상세는 무효화하지 않음: 열린 모달이 수정 전 코드로 다시 불러 404가 남
 function useVendorSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalidate: readonly QueryKey[] = []) {
     const queryClient = useQueryClient()
@@ -120,7 +121,7 @@ function useVendorSave<V, R>(request: (variables: V) => Promise<R>, alsoInvalida
         )
     return useMutation({
         mutationFn: request,
-        onSuccess: refreshAffected,
+        onSuccess: () => waitForRefresh(refreshAffected()),
         onError: (error) => {
             if (isOutcomeUnknown(error) || (error instanceof ApiError && error.status === 404)) void refreshAffected()
         },
@@ -136,14 +137,14 @@ export function useUpdateVendor() {
     return useVendorSave(vendorsApi.update, [purchaseOrderKeys.all])
 }
 
-// 활성 변경: 성공이든 실패든 공급사 캐시 전체를 다시 받음. 성공만 기다림
+// 활성 변경: 성공이든 실패든 공급사 캐시 전체를 다시 받음. 성공만 3초까지 기다림
 // (연결이 끊겨 실패했으면 다시 받기가 멈춰 모달이 '처리 중…'에 머물러서)
 export function useSetVendorActive() {
     const queryClient = useQueryClient()
     const refreshAll = () => queryClient.invalidateQueries({ queryKey: vendorKeys.all })
     return useMutation({
         mutationFn: vendorsApi.setActive,
-        onSuccess: refreshAll,
+        onSuccess: () => waitForRefresh(refreshAll()),
         onError: () => void refreshAll(),
     })
 }
