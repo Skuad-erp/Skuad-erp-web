@@ -11,7 +11,6 @@ import { ACTION_LABEL, actionsFor, actionTargetOf, type DetailAction } from '../
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
-    fromWarehouseLabel,
     labelOf,
     personCell,
     REJECT_REASON_LABEL,
@@ -209,9 +208,9 @@ function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 // 요청, 승인 담당자와 일시는 여기에 둠(처리 이력 카드 없음)
 function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
     const branchName = useTenancyName(order.toWarehouseCode)
-    // 요청자 보조 글자는 직급, 승인자는 승인일을 덧붙임
-    const requester = personCell(order.requestedBy, order.requestedByName, [order.requestedByPosition])
-    const approver = personCell(order.approvedBy, order.approvedByName, [order.approvedDate])
+    // 승인자는 승인일을 덧붙임
+    const requester = personCell(order.requestedBy)
+    const approver = personCell(order.approvedBy, [order.approvedDate])
     return (
         <Card title="요청 정보">
             <InfoGrid>
@@ -234,12 +233,7 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
                     meta={order.requestedDeliveryDate ? undefined : '시드 주문은 희망일 없음'}
                 />
                 <InfoCell label="긴급도" value={URGENCY_LABEL[order.urgency]} />
-                {/* 이름이 없으면 코드만 값으로(보조 글자에 같은 코드를 또 쓰지 않음) */}
-                <InfoCell
-                    label="출고 창고 · 지점 담당 창고"
-                    value={fromWarehouseLabel(order)}
-                    meta={order.fromWarehouseName ? order.fromWarehouseCode : undefined}
-                />
+                <InfoCell label="출고 창고 · 지점 담당 창고" value={order.fromWarehouseCode} />
                 {/* 거절됨은 승인자 없음, 취소됨은 승인한 사람 그대로 */}
                 <InfoCell label="승인자" value={approver.value} meta={approver.meta} />
                 <InfoCell label="총 금액" value={<span className="text-heading">₩{formatNumber(order.totalAmount)}</span>} />
@@ -252,8 +246,8 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
 // 출고와 도착 카드(출고됨부터). 차이가 있으면 차이 사유와 메모 줄을 더함
 function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
     const pendingMeta = order.status === 'SHIPPED' ? '도착 확인하면 기록' : undefined
-    const shipper = personCell(order.shippedBy, order.shippedByName)
-    const receiver = personCell(order.receivedBy, order.receivedByName)
+    const shipper = personCell(order.shippedBy)
+    const receiver = personCell(order.receivedBy)
     const { arrivalDifferenceReasonCode, arrivalDifferenceNote } = order
     return (
         <Card title="출고 · 도착" hint={shipmentHint(order, isHq)}>
@@ -277,7 +271,7 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 function shipmentHint(order: SalesOrderDetail, isHq: boolean) {
     if (order.status === 'SHIPPED') {
         return isHq
-            ? `출고 때 ${fromWarehouseLabel(order)} 재고에서 빠졌어요 · 지점이 도착 확인하면 받은 수량만 지점 재고에 더해져요`
+            ? `출고 때 ${order.fromWarehouseCode} 재고에서 빠졌어요 · 지점이 도착 확인하면 받은 수량만 지점 재고에 더해져요`
             : '도착 확인 전에는 지점 재고가 그대로예요 · 확인하면 받은 수량만 지점 재고에 더해져요'
     }
     return isHq ? '도착 차이는 본사 재고로 돌아오지 않아요' : '받은 수량만 지점 재고에 더해졌어요'

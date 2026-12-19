@@ -104,7 +104,7 @@ export type SalesOrderLine = {
     lineAmount: number // 금액(원) = 단가 x 요청 수량
 }
 
-// 발주 상세. 담당자는 사번이고 시드 주문은 없는 값이 null. 일시는 오프셋 없는 서울 시각
+// 발주 상세. 담당자는 이름 없이 사번, 출고 창고는 이름 없이 코드만 옴. 시드 주문은 없는 값이 null. 일시는 오프셋 없는 서울 시각
 export type SalesOrderDetail = {
     soNumber: string
     fromWarehouseCode: string // 출고 창고: 요청 때 지점의 담당 본사 창고(주문에 고정)
@@ -133,13 +133,6 @@ export type SalesOrderDetail = {
     arrivalDifferenceNote: string | null
     totalAmount: number // 총 금액(원) = 품목 금액의 합
     lines: SalesOrderLine[]
-    // TODO: 아래는 서버 상세에 아직 없음(확인 대기). 없으면 화면은 코드나 사번만 보임
-    fromWarehouseName?: string // 본사 창고는 소속이 아니라 소속 목록으로 이름을 못 바꿈
-    requestedByName?: string // 담당자 이름과 직급. 직급은 요청자만 보임
-    requestedByPosition?: string | null
-    approvedByName?: string
-    shippedByName?: string
-    receivedByName?: string
 }
 
 // 거절 요청 본문. 기타 사유면 메모 필수(최대 500자)

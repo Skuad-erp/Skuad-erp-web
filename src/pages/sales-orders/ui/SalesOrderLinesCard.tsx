@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { UnitChip } from '@/shared/ui'
-import { differenceOf, fromWarehouseLabel, quantityByUnit } from '../model/salesOrderDetail'
+import { differenceOf, quantityByUnit } from '../model/salesOrderDetail'
 
 type Column = { key: string; header: string; width: string; render: (line: SalesOrderLine) => ReactNode }
 
@@ -148,7 +148,7 @@ export function DifferenceText({ value }: { value: number }) {
 
 // 카드 오른쪽 안내
 function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
-    if (showAvailable) return `가용 재고 = ${fromWarehouseLabel(order)} 현재고 · 화면을 연 때 값이에요`
+    if (showAvailable) return `가용 재고 = ${order.fromWarehouseCode} 현재고 · 화면을 연 때 값이에요`
     switch (order.status) {
         case 'REQUESTED':
         case 'APPROVED':

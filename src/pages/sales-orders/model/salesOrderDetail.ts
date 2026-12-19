@@ -32,18 +32,12 @@ export const labelOf = <T extends string>(labels: Record<T, string>, code: T) =>
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 export const formatDateWithWeekday = (date: string) => `${date} (${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]})`
 
-// 담당자 칸. 이름이 있으면 값은 이름이고 사번은 보조 글자로, 없으면 사번. 사번도 없으면(시드 주문) 빈 표시
-// TODO: 서버 확정 전 가정(이름, 직급은 확인 대기)
-export function personCell(employeeNumber: string | null, name: string | undefined, extra: readonly (string | null | undefined)[] = []) {
+// 담당자 칸. 값은 사번, 보조 글자는 덧붙일 값. 사번이 없으면(시드 주문) 빈 표시
+export function personCell(employeeNumber: string | null, extra: readonly (string | null | undefined)[] = []) {
     if (!employeeNumber) return { value: '—', meta: undefined }
-    const meta = [name ? employeeNumber : undefined, ...extra].filter(Boolean).join(' · ')
-    return { value: name ?? employeeNumber, meta: meta || undefined }
+    const meta = extra.filter(Boolean).join(' · ')
+    return { value: employeeNumber, meta: meta || undefined }
 }
-
-// 출고 창고 이름이 없으면 코드(본사 창고는 소속 목록으로 이름을 못 바꿈)
-// TODO: 서버 확정 전 가정(상세의 출고 창고 이름은 확인 대기)
-export const fromWarehouseLabel = (order: Pick<SalesOrderDetail, 'fromWarehouseCode' | 'fromWarehouseName'>) =>
-    order.fromWarehouseName ?? order.fromWarehouseCode
 
 // 단위별 합계('EA 30'). 다른 단위는 더하지 않고 단위마다 따로 적음, 처음 나온 단위 순서
 export function quantityByUnit(
