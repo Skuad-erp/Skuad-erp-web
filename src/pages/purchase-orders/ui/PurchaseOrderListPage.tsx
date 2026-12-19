@@ -228,7 +228,7 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
             key: 'expectedArrivalDate',
             header: '도착 예정일',
             sortField: 'expectedArrivalDate',
-            width: 144,
+            width: 120,
             render: (row) => <ExpectedArrivalCell row={row} />,
         },
         { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
@@ -244,9 +244,15 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
         {
             key: 'status',
             header: '상태',
-            width: 112,
+            width: 136,
             className: 'pl-6',
-            render: (row) => <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>,
+            render: (row) => (
+                <span className="inline-flex items-center gap-2">
+                    <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>
+                    {/* 지연은 서버 상태가 아니라 확정 주문의 조건이라 상태는 그대로 두고 옆에 붙임 */}
+                    {row.delayed && <span className="rounded border border-danger px-2 py-px text-label text-danger">지연</span>}
+                </span>
+            ),
         },
         {
             key: 'menu',
@@ -258,15 +264,10 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
     ]
 }
 
-// 도착 예정일: 임시저장은 비어 있을 수 있음. 지연은 서버가 정한 delayed를 그대로 씀
+// 도착 예정일: 임시저장은 비어 있을 수 있음. 지연이면 날짜만 빨갛게('지연' 표는 상태 칸). 지연은 서버가 정한 delayed를 그대로 씀
 function ExpectedArrivalCell({ row }: { row: PurchaseOrderRow }) {
     if (!row.expectedArrivalDate) return <span className="text-text-hint">—</span>
-    if (!row.delayed) return row.expectedArrivalDate
-    return (
-        <span className="text-danger">
-            {row.expectedArrivalDate} <span className="text-label">지연</span>
-        </span>
-    )
+    return row.delayed ? <span className="text-danger">{row.expectedArrivalDate}</span> : row.expectedArrivalDate
 }
 
 // 총 수량: 단위가 하나면 '30 EA', 섞이면 null
