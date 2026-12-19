@@ -19,10 +19,10 @@ export const statusFilterOf = (status: (typeof STATUS_IN_URL)[number] | undefine
 
 // 상태 후보. Select의 '전체'(undefined)는 ALL로, 활성은 주소에서 빼는 값으로 바꿔 씀
 export const ITEM_STATUS_OPTIONS: readonly SelectOption<'ACTIVE' | 'INACTIVE'>[] = [
-    { value: 'ACTIVE', label: '활성', tone: 'default' },
+    { value: 'ACTIVE', label: '활성', tone: 'success' },
     { value: 'INACTIVE', label: '비활성', tone: 'muted' },
 ]
 
 // 상태 열: 활성은 기본, 비활성은 회색
 export const itemStatusOf = (active: boolean): { label: string; tone: StatusTone } =>
-    active ? { label: '활성', tone: 'default' } : { label: '비활성', tone: 'muted' }
+    active ? { label: '활성', tone: 'success' } : { label: '비활성', tone: 'muted' }

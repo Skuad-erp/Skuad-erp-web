@@ -17,7 +17,7 @@ export const USER_LIST = {
 
 export const USER_STATUS_VIEW: Record<UserStatus, { label: string; tone: StatusTone }> = {
     PENDING: { label: '변경 대기', tone: 'warning' },
-    ACTIVE: { label: '활성', tone: 'default' },
+    ACTIVE: { label: '활성', tone: 'success' },
     SUSPENDED: { label: '정지', tone: 'danger' },
 }
 

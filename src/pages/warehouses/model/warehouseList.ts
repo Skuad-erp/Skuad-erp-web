@@ -24,9 +24,9 @@ export const WAREHOUSE_TYPE_OPTIONS: readonly SelectOption<(typeof WAREHOUSE_TYP
 
 // 상태 선택칸 후보. Select의 '전체'는 값 없음이라 화면에서 ALL로 바꿔 씀
 export const WAREHOUSE_STATUS_OPTIONS: readonly SelectOption<'ACTIVE' | 'INACTIVE'>[] = [
-    { value: 'ACTIVE', label: '활성', tone: 'default' },
+    { value: 'ACTIVE', label: '활성', tone: 'success' },
     { value: 'INACTIVE', label: '비활성', tone: 'muted' },
 ]
 
 export const warehouseStatusOf = (active: boolean): { label: string; tone: StatusTone } =>
-    active ? { label: '활성', tone: 'default' } : { label: '비활성', tone: 'muted' }
+    active ? { label: '활성', tone: 'success' } : { label: '비활성', tone: 'muted' }
