@@ -149,7 +149,7 @@ export function ItemsPage() {
                 <SearchInput
                     key={list.resetVersion}
                     label="부품 검색"
-                    placeholder="부품명 또는 SKU 검색"
+                    placeholder="부품명 · SKU 검색"
                     maxLength={100}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}

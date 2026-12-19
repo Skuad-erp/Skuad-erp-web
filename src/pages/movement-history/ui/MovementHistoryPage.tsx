@@ -64,7 +64,7 @@ export function MovementHistoryPage() {
                 <SearchInput
                     key={list.resetVersion}
                     label="부품 검색"
-                    placeholder="부품명 또는 SKU 검색"
+                    placeholder="부품명 · SKU 검색"
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
