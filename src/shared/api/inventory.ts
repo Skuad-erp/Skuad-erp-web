@@ -223,13 +223,13 @@ export function useSingleStock(warehouseCode: string | undefined, sku: string | 
     })
 }
 
-// 창고별 안전재고 수정. 성공, 실패 모두 재고 전체를 다시 받음.
-// 3초까지 요청 중으로 남김(수정 모드가 닫힐 때 이미 새 값이 보이게)
+// 창고별 안전재고 수정. 성공, 실패 모두 재고 전체를 다시 받고 끝날 때까지 요청 중으로 남김.
+// 상한이 없는 이유: 먼저 풀리면 옛 값으로 다시 열려 그대로 저장하면 방금 값을 되돌림(version 없음). 잠기는 건 이 줄뿐
 export function useUpdateSafetyStock() {
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: inventoryApi.updateSafetyStock,
-        onSettled: () => waitForRefresh(queryClient.invalidateQueries({ queryKey: stockKeys.all })),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: stockKeys.all }),
     })
 }
 

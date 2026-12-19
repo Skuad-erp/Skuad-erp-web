@@ -18,6 +18,7 @@ import {
     useSingleStock,
     useWarehouseOptions,
     warehouseKeys,
+    withinRefreshLimit,
     type AdjustType,
 } from '@/shared/api'
 import { formatNumber, formatSignedNumber } from '@/shared/lib'
@@ -99,10 +100,11 @@ export function StockAdjustModal({ open, initialItem, onClose, outcomes, onOutco
         setChecking(true)
         setNotice(null)
         const session = sessionGeneration()
-        const again = await single.refetch()
+        // 3초를 넘기면(오프라인) 받기 실패와 같게 둠. 안 그러면 연결될 때까지 모달을 닫을 수 없음
+        const again = await withinRefreshLimit(single.refetch())
         if (sessionGeneration() !== session) return
         setChecking(false)
-        if (again.isError || !again.data) {
+        if (!again || again.isError || !again.data) {
             // 다시 받기 실패: 잠금 유지. 캐시 숫자는 이미 반영된 뒤의 것일 수 있어 그 version으로 저장하면 두 번 반영됨
             return
         }
