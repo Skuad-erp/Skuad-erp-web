@@ -4,9 +4,9 @@ import type { ReactNode } from 'react'
 export type StatusTone = 'default' | 'success' | 'warning' | 'danger' | 'muted'
 
 const DOT: Record<StatusTone, string> = {
-    default: 'bg-primary',
-    success: 'bg-success',
-    warning: 'bg-warning',
+    default: 'bg-primary-vivid',
+    success: 'bg-success-vivid',
+    warning: 'bg-warning-vivid',
     danger: 'bg-danger',
     muted: 'bg-text-hint',
 }

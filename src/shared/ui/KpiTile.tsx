@@ -14,18 +14,22 @@ type KpiTileProps = {
     valueTone?: 'primary' | 'warning' | 'danger' // 숫자 강조(조건은 화면이 정함)
 }
 
-const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning', danger: 'text-danger' } as const
+// 큰 숫자라 흰 바탕에선 밝은 경고색도 읽힘. 선택된 바탕에선 대비가 모자라 원래 경고색
+const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning-vivid', danger: 'text-danger' } as const
+const SELECTED_VALUE_TONE = { ...VALUE_TONE, warning: 'text-warning' } as const
 
 export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
     // 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0 대신 긴 대시, 불러오는 중은 짧은 대시
     const failed = value === undefined && isError
+    // 실패한 상자는 선택을 테두리로만 표시. 선택 바탕에선 빨간 '다시 시도'가 흐려서
     const box = `flex w-full items-center justify-between rounded-lg border p-4 text-left ${
-        selected ? 'border-primary bg-nav-selected' : 'border-divider bg-white'
+        selected ? `border-primary ${failed ? 'bg-white' : 'bg-nav-selected'}` : 'border-divider bg-white'
     }`
+    const tone = valueTone && (selected ? SELECTED_VALUE_TONE : VALUE_TONE)[valueTone]
     const text: ReactNode = (
         <span className="flex flex-col items-start gap-2">
             <span className={`text-caption ${selected ? 'text-primary' : 'text-text-secondary'}`}>{label}</span>
-            <span className={`text-number ${failed ? 'text-text-hint' : valueTone ? VALUE_TONE[valueTone] : 'text-text'}`}>
+            <span className={`text-number ${failed ? 'text-text-hint' : (tone ?? 'text-text')}`}>
                 {value !== undefined ? formatNumber(value) : failed ? '—' : '–'}
             </span>
         </span>

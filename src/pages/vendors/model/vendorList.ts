@@ -12,4 +12,4 @@ export const VENDOR_LIST = {
 } as const satisfies ListConfig<Record<never, never>, 'vendorCode'>
 
 export const vendorStatusOf = (active: boolean): { label: string; tone: StatusTone } =>
-    active ? { label: '활성', tone: 'default' } : { label: '비활성', tone: 'muted' }
+    active ? { label: '활성', tone: 'success' } : { label: '비활성', tone: 'muted' }
