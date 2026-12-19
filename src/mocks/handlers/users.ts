@@ -11,27 +11,31 @@ import {
     type UserStatusResult,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { ADMIN_ONLY, ALL_ROLES, HQ, passwordRules, type Role } from '@/shared/lib'
+import { ADMIN_ONLY, ALL_ROLES, HQ, type Role } from '@/shared/lib'
 import { currentUser, db, seoulNow, sessions, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
-// 사용자 목. 파라미터, 칸, 오류 코드는 서버 명세대로, 검사 순서와 문구는 목 가정
+// 사용자 목. 오류 코드, 문구, 검사 순서는 서버(User/Auth)와 같게. 칸 검사는 걸린 칸을 모두 details로
 // 메모리라 새로고침하면 처음 10명으로 돌아감
 const USERS = `${env.apiBaseUrl}/api/users`
 const PAGE_SIZES = [10, 20, 50]
 const EMPLOYEE_NUMBER_PATTERN = /^(HQ|BR)\d{3,}$/ // 신규 사번: 접두어 + 숫자 3자리 이상
 
 const formatError = () => fail(400, 'REQUEST_INVALID_FORMAT', '요청 형식이 올바르지 않습니다.')
-const invalid = (details: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+const invalid = (details?: Record<string, string>) => fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
 const notFound = () => fail(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.')
 const refused = (code: string, message: string) => fail(400, code, message)
+const roleTenancyMismatch = () => refused('USER_ROLE_TENANCY_MISMATCH', '역할과 소속이 일치하지 않습니다.')
+const tenancyInvalid = () => refused('USER_TENANCY_INVALID', '사용할 수 없는 소속입니다.')
+// 관리자 보호는 역할, 소속 변경과 정지, 초기화가 같은 문구
+const adminProtected = () => refused('USER_ADMIN_PROTECTED', '관리자 본인의 역할 및 소속 변경, 정지 및 비밀번호 초기화는 불가능합니다.')
 
 // 로그인, PENDING, 역할 순으로 검사. 사용자 관리는 ADMIN만
 function guard(request: Request) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
     if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
-    if (!(ADMIN_ONLY as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.') }
+    if (!(ADMIN_ONLY as readonly Role[]).includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') }
     return { user }
 }
 
@@ -114,6 +118,31 @@ function profileProblems(record: Record<string, unknown>, partial: boolean) {
 
 const isAssignable = (value: unknown): value is (typeof ASSIGNABLE_ROLES)[number] =>
     (ASSIGNABLE_ROLES as readonly unknown[]).includes(value)
+
+// 역할과 소속 칸 검사. 등록은 늘, 수정은 보낸 칸만
+function affiliationProblems(record: Record<string, unknown>, partial: boolean) {
+    const sent = (field: string) => !partial || field in record
+    const details: Record<string, string> = {}
+    if (sent('role')) {
+        if (record.role == null) details.role = '역할을 입력해 주세요.'
+        else if (!isAssignable(record.role)) details.role = '역할이 올바르지 않습니다.'
+    }
+    if (sent('tenancyCode')) {
+        if (isBlank(record.tenancyCode)) details.tenancyCode = '소속 코드를 입력해 주세요.'
+        else if ((record.tenancyCode as string).length > 20) details.tenancyCode = '소속 코드는 20자 이하여야 합니다.'
+    }
+    return details
+}
+
+// 직접 입력 비밀번호. 서버처럼 처음 걸린 규칙 하나
+function passwordProblem(value: unknown) {
+    if (typeof value !== 'string' || value.trim() === '') return '비밀번호를 입력해 주세요.'
+    if (value.length > 64) return '비밀번호는 64자 이하여야 합니다.'
+    if (value.length < 8) return '비밀번호는 8자 이상이어야 합니다.'
+    if (new TextEncoder().encode(value).length > 72) return '비밀번호는 UTF-8 기준 72바이트 이하여야 합니다.'
+    if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) return '비밀번호는 영문과 숫자를 각각 1자 이상 포함해야 합니다.'
+    return null
+}
 const optionalText = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
 export const usersHandlers = [
@@ -142,14 +171,14 @@ export const usersHandlers = [
         const sort = q.get('sort') ?? 'employeeNumber'
         const direction = q.get('direction') ?? 'asc'
         const details: Record<string, string> = {}
-        if (page < 1) details.page = '1 이상이어야 합니다.'
-        if (!PAGE_SIZES.includes(size)) details.size = '10, 20, 50 중 하나여야 합니다.'
+        if (page < 1) details.page = '페이지 번호는 1 이상이어야 합니다.'
+        if (!PAGE_SIZES.includes(size)) details.size = '페이지 크기는 10, 20, 50 중 하나여야 합니다.'
         if (keyword.length > 100) details.keyword = '검색어는 100자 이하여야 합니다.'
-        if (role !== null && !(ALL_ROLES as readonly string[]).includes(role)) details.role = '알 수 없는 권한입니다.'
+        if (role !== null && !(ALL_ROLES as readonly string[]).includes(role)) details.role = '역할이 올바르지 않습니다.'
         if (tenancyCode !== null && tenancyCode.length > 20) details.tenancyCode = '소속 코드는 20자 이하여야 합니다.'
-        if (status !== null && !(USER_STATUSES as readonly string[]).includes(status)) details.status = '알 수 없는 상태입니다.'
-        if (!(USER_SORT_FIELDS as readonly string[]).includes(sort)) details.sort = '알 수 없는 정렬 기준입니다.'
-        if (direction !== 'asc' && direction !== 'desc') details.direction = 'asc, desc 중 하나여야 합니다.'
+        if (status !== null && !(USER_STATUSES as readonly string[]).includes(status)) details.status = '상태가 올바르지 않습니다.'
+        if (!(USER_SORT_FIELDS as readonly string[]).includes(sort)) details.sort = '정렬 항목이 올바르지 않습니다.'
+        if (direction !== 'asc' && direction !== 'desc') details.direction = '정렬 순서는 asc(오름차순) 또는 desc(내림차순)여야 합니다.'
         if (Object.keys(details).length > 0) return invalid(details)
 
         const lower = keyword.toLowerCase()
@@ -176,37 +205,36 @@ export const usersHandlers = [
         return target ? ok(toDetail(target)) : notFound()
     }),
 
-    // 사용자 등록(PENDING으로 시작). 형식 → 칸 → 권한과 소속 조합 → 활성 지점 → 사번 중복 순(목 가정)
+    // 사용자 등록(PENDING으로 시작). 형식 → 칸 → 역할과 소속 조합 → 사번 중복 → 활성 지점 순
     http.post(USERS, async ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
         const record = await readObject(request, ['employeeNumber', 'name', 'position', 'role', 'tenancyCode', 'passwordIssueType', 'password'])
         if (!record) return formatError()
-        const details = profileProblems(record, false)
+        const details = { ...profileProblems(record, false), ...affiliationProblems(record, false) }
         const employeeNumber = typeof record.employeeNumber === 'string' ? record.employeeNumber.trim() : ''
         const tenancyCode = typeof record.tenancyCode === 'string' ? record.tenancyCode.trim() : ''
-        if (!tenancyCode) details.tenancyCode = '소속을 선택해 주세요.'
-        else if (tenancyCode.length > 20) details.tenancyCode = '소속 코드는 20자 이하여야 합니다.'
         if (!employeeNumber) details.employeeNumber = '사번을 입력해 주세요.'
         else if (employeeNumber.length > 32) details.employeeNumber = '사번은 32자 이하여야 합니다.'
         else if (!EMPLOYEE_NUMBER_PATTERN.test(employeeNumber)) details.employeeNumber = '사번은 HQ 또는 BR 뒤에 숫자 3자리 이상이어야 합니다.'
-        else if (tenancyCode && !employeeNumber.startsWith(tenancyCode === 'HQ' ? 'HQ' : 'BR'))
-            details.employeeNumber = '사번 접두어가 소속과 맞지 않습니다.'
-        if (!isAssignable(record.role)) details.role = '권한을 선택해 주세요.'
-        const issueType = record.passwordIssueType
-        if (issueType !== 'AUTO' && issueType !== 'MANUAL') details.passwordIssueType = '비밀번호 발급 방식을 선택해 주세요.'
-        if (issueType === 'AUTO' && record.password != null) details.password = '자동 발급이면 비밀번호를 보낼 수 없습니다.'
-        if (issueType === 'MANUAL') {
-            const rules = passwordRules(typeof record.password === 'string' ? record.password : '')
-            if (typeof record.password !== 'string' || record.password === '') details.password = '비밀번호를 입력해 주세요.'
-            else if (!rules.length || !rules.letter || !rules.digit) details.password = '비밀번호 규칙에 맞지 않습니다.'
+        // 사번 접두어는 소속이 아니라 역할과 비교
+        else if (typeof record.role === 'string') {
+            const hqNumber = employeeNumber.startsWith('HQ')
+            if ((hqNumber && record.role.startsWith('BRANCH_')) || (!hqNumber && record.role.startsWith('HQ_')))
+                details.employeeNumber = '사번 접두어가 역할과 일치하지 않습니다.'
         }
+        const issueType = record.passwordIssueType
+        if (issueType == null) details.passwordIssueType = '비밀번호 발급 방식을 입력해 주세요.'
+        else if (issueType !== 'AUTO' && issueType !== 'MANUAL') details.passwordIssueType = '비밀번호 발급 방식은 AUTO 또는 MANUAL이어야 합니다.'
+        if (issueType === 'AUTO' && record.password != null) details.password = '자동 발급에서는 비밀번호를 입력하지 않습니다.'
+        const passwordError = issueType === 'MANUAL' ? passwordProblem(record.password) : null
+        if (passwordError) details.password = passwordError
         if (Object.keys(details).length > 0 || !isAssignable(record.role)) return invalid(details)
 
         const role = record.role
-        if (isHqRole(role) !== (tenancyCode === 'HQ')) return refused('USER_ROLE_TENANCY_MISMATCH', '권한과 소속이 맞지 않습니다.')
-        if (tenancyCode !== 'HQ' && !isActiveBranch(tenancyCode)) return refused('USER_TENANCY_INVALID', '활성 지점이 아닌 소속입니다.')
+        if (isHqRole(role) !== (tenancyCode === 'HQ')) return roleTenancyMismatch()
         if (findUser(employeeNumber)) return refused('USER_EMPLOYEE_NUMBER_DUPLICATED', '이미 사용 중인 사번입니다.')
+        if (tenancyCode !== 'HQ' && !isActiveBranch(tenancyCode)) return tenancyInvalid()
 
         const issued = issueType === 'AUTO' ? temporaryPassword() : null
         db.users.push({
@@ -226,34 +254,27 @@ export const usersHandlers = [
         return ok({ employeeNumber, status: 'PENDING', passwordChangeRequired: true, temporaryPassword: issued } satisfies CreatedUser, 201)
     }),
 
-    // 사용자 수정: 보낸 칸만 바뀜. 소속을 다른 지점으로 바꿀 때만 활성 지점인지 봄
-    // 권한이나 소속이 실제로 바뀌면 그 사용자의 세션을 모두 지움(다음 요청 401)
+    // 사용자 수정: 보낸 칸만 바뀜. 형식 → 칸 → 없는 사용자 → 관리자 보호 → 역할과 소속 조합 → 활성 지점 순
+    // 소속을 다른 지점으로 바꿀 때만 활성 지점인지 봄. 역할이나 소속이 실제로 바뀌면 그 사용자의 세션을 모두 지움(다음 요청 401)
     http.patch(`${USERS}/:employeeNumber`, async ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error
         const record = await readObject(request, ['name', 'position', 'role', 'tenancyCode'])
         if (!record) return formatError()
         if (['employeeNumber', 'password', 'status', 'passwordChangeRequired'].some((field) => field in record)) return formatError()
+        // 고칠 칸이 하나도 없으면 칸 이름 없이 400
+        if (!['name', 'position', 'role', 'tenancyCode'].some((field) => field in record)) return invalid()
+        const details = { ...profileProblems(record, true), ...affiliationProblems(record, true) }
+        if (Object.keys(details).length > 0) return invalid(details)
         const target = findUser(String(params.employeeNumber))
         if (!target) return notFound()
-        const editable = ['name', 'position', 'role', 'tenancyCode'].filter((field) => field in record)
-        if (editable.length === 0) return fail(400, 'VALIDATION_ERROR', '수정할 항목이 없습니다.')
-        if (target.role === 'ADMIN' && ('role' in record || 'tenancyCode' in record))
-            return refused('USER_ADMIN_PROTECTED', '관리자 계정의 권한과 소속은 변경할 수 없습니다.')
-
-        const details = profileProblems(record, true)
-        if ('role' in record && !isAssignable(record.role)) details.role = '권한을 선택해 주세요.'
-        if ('tenancyCode' in record) {
-            if (isBlank(record.tenancyCode)) details.tenancyCode = '소속을 선택해 주세요.'
-            else if ((record.tenancyCode as string).trim().length > 20) details.tenancyCode = '소속 코드는 20자 이하여야 합니다.'
-        }
-        if (Object.keys(details).length > 0) return invalid(details)
 
         const role = isAssignable(record.role) ? record.role : target.role
         const tenancyCode = typeof record.tenancyCode === 'string' ? record.tenancyCode.trim() : target.tenancyCode
-        if (isHqRole(role) !== (tenancyCode === 'HQ')) return refused('USER_ROLE_TENANCY_MISMATCH', '권한과 소속이 맞지 않습니다.')
-        if (tenancyCode !== target.tenancyCode && tenancyCode !== 'HQ' && !isActiveBranch(tenancyCode))
-            return refused('USER_TENANCY_INVALID', '활성 지점이 아닌 소속입니다.')
+        // 관리자는 역할을 보내거나 소속을 바꾸면 거절(같은 소속을 보내는 것은 됨)
+        if (target.role === 'ADMIN' && ('role' in record || tenancyCode !== target.tenancyCode)) return adminProtected()
+        if (isHqRole(role) !== (tenancyCode === 'HQ')) return roleTenancyMismatch()
+        if (tenancyCode !== target.tenancyCode && tenancyCode !== 'HQ' && !isActiveBranch(tenancyCode)) return tenancyInvalid()
 
         const moved = role !== target.role || tenancyCode !== target.tenancyCode
         if ('name' in record) target.name = (record.name as string).trim()
@@ -271,7 +292,7 @@ export const usersHandlers = [
         if (!user) return error
         const target = findUser(String(params.employeeNumber))
         if (!target) return notFound()
-        if (target.role === 'ADMIN') return refused('USER_ADMIN_PROTECTED', '마지막 관리자는 정지할 수 없습니다.')
+        if (target.role === 'ADMIN') return adminProtected()
         target.status = 'SUSPENDED'
         sessions.removeAllOf(target.employeeNumber)
         return ok(toStatusResult(target))
@@ -293,7 +314,7 @@ export const usersHandlers = [
         if (!user) return error
         const target = findUser(String(params.employeeNumber))
         if (!target) return notFound()
-        if (target.role === 'ADMIN') return refused('USER_ADMIN_PROTECTED', '관리자 계정의 비밀번호는 초기화할 수 없습니다.')
+        if (target.role === 'ADMIN') return adminProtected()
         const issued = temporaryPassword()
         target.password = issued
         target.passwordChangeRequired = true
