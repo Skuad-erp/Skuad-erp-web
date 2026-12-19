@@ -30,7 +30,7 @@ function guard(request: Request, roles?: readonly Role[]) {
     const user = currentUser(request)
     if (!user) return { error: unauthorized() }
     if (user.status === 'PENDING') return { error: fail(403, 'AUTH_PASSWORD_CHANGE_REQUIRED', '비밀번호를 변경한 후 이용해 주세요.') }
-    if (roles && !roles.includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '이 기능을 사용할 권한이 없습니다.') }
+    if (roles && !roles.includes(user.role)) return { error: fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.') }
     return { user }
 }
 
@@ -166,7 +166,7 @@ export const warehousesHandlers = [
         const type = (WAREHOUSE_TYPES as readonly unknown[]).includes(record.type) ? (record.type as WarehouseType) : null
         const details = { ...textProblems(record, false), ...supplyProblems(record, type, false) }
         if (!type) details.type = '창고 유형을 선택해 주세요.'
-        const code = typeof record.code === 'string' ? record.code.trim() : ''
+        const code = typeof record.code === 'string' ? record.code.trim().toUpperCase() : '' // 서버처럼 대문자로
         if (!code) details.code = '창고 코드를 입력해 주세요.'
         else if (code.length > 20) details.code = '창고 코드는 20자 이하여야 합니다.'
         else if (!CODE_PATTERN.test(code)) details.code = '창고 코드는 WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상, 전체 20자 이하여야 합니다.'

@@ -78,7 +78,7 @@ export function InventoryPage() {
             headingRef.current?.focus()
     }, [adjusting.open, adjusting.key])
     const openAdjust = () => {
-        // 고른 줄의 부품과 창고를 미리 채워 현재고가 바로 보이게. 활성 부품일 때만(상세에는 활성 여부가 없어 목록 줄에서 읽음)
+        // 고른 줄의 부품과 창고를 미리 채워 현재고가 바로 보이게. 비활성 부품은 조정할 수 없어 채우지 않음
         // 창고는 조정 선택지(활성만)에 있을 때만. 비활성 창고 줄이면 부품만 채움
         const row = selectedRow
         const item = detail.data && row?.itemActive ? { sku: detail.data.sku, name: detail.data.itemName, unit: detail.data.unit } : null

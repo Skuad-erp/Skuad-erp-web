@@ -35,6 +35,8 @@ export const warehouseFormOf = (warehouse: WarehouseDetail): WarehouseForm => ({
 const CODE_PREFIX: Record<WarehouseType, string> = { HQ: 'WH-HQ-', BRANCH: 'WH-BR-' }
 const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,14}$/
 export const codePlaceholderOf = (type: WarehouseType | '') => (type === '' ? 'WH-HQ-000 또는 WH-BR-000' : `${CODE_PREFIX[type]}000`)
+// 서버처럼 대문자로 바꿔 검사하고 보냄(wh-br-090도 받게)
+const normalizeCode = (value: string) => value.trim().toUpperCase()
 
 // 유형과 엮인 검사가 있어 superRefine으로 한꺼번에 함
 // 수정은 코드 검사를 안 함: 저장된 옛 코드가 새 규칙에 안 맞아도 막지 않게
@@ -49,7 +51,7 @@ export function warehouseFormSchema(editing: boolean) {
         })
         .superRefine((values, ctx) => {
             const issue = (path: keyof WarehouseForm, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
-            const code = values.code.trim()
+            const code = normalizeCode(values.code)
             if (!editing) {
                 if (code === '') issue('code', '창고 코드를 입력해 주세요.')
                 else if (code.length > WAREHOUSE_CODE_MAX) issue('code', `창고 코드는 ${WAREHOUSE_CODE_MAX}자 이하여야 합니다.`)
@@ -72,7 +74,7 @@ const optional = (value: string) => (value.trim() === '' ? null : value.trim())
 export function toCreateBody(values: WarehouseForm): CreateWarehouseBody {
     const type = values.type as WarehouseType // 스키마가 '' 를 막음
     return {
-        code: values.code.trim(),
+        code: normalizeCode(values.code),
         name: values.name.trim(),
         type,
         ...(type === 'BRANCH' ? { supplyWarehouseCode: values.supplyWarehouseCode } : {}),
