@@ -102,7 +102,7 @@ function LoadFailed({ retrying, onRetry }: { retrying: boolean; onRetry: () => v
     return (
         <div className="mt-6 flex flex-col items-center rounded-lg border border-divider py-16 text-center">
             <p className="text-heading text-danger">내 정보를 불러오지 못했습니다</p>
-            <p className="mt-2 text-body text-text-secondary">조회에 실패했습니다. 다시 시도해 주세요.</p>
+            <p className="mt-2 text-body text-text-secondary">잠시 후 다시 시도해 주세요.</p>
             <Button variant="secondary" pending={retrying} onClick={onRetry} className="mt-6">
                 다시 시도
             </Button>

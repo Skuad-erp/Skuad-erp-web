@@ -165,7 +165,7 @@ function DetailBody({ order, isHq, shortages }: { order: SalesOrderDetail; isHq:
             <StatusNotice order={order} isHq={isHq} />
             {shortages.length > 0 && (
                 <Notice tone="warning" title="재고가 부족한 품목이 있어 승인할 수 없습니다">
-                    <p>가용 재고는 화면을 연 때 값이며, 승인할 때 서버가 다시 확인합니다. 거절한다면 사유는 &apos;재고 부족&apos;을 골라 주세요.</p>
+                    <p>거절한다면 사유는 &apos;재고 부족&apos;을 골라 주세요.</p>
                     <div className="mt-3 overflow-hidden rounded-md border border-divider">
                         <ShortageTable rows={shortages} />
                     </div>
@@ -190,15 +190,15 @@ function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
                     사유: <span className="text-body-strong text-text">{labelOf(REJECT_REASON_LABEL, rejectionReasonCode)}</span>
                     {rejectionNote && <span> — {rejectionNote}</span>}
                 </p>
-                {!isHq && <p className="mt-1">필요하면 [발주 요청 등록]으로 다시 요청해 주세요. 새 번호로 접수되고 이 요청은 거절됨으로 남습니다.</p>}
+                {!isHq && <p className="mt-1">필요하면 [발주 요청 등록]으로 다시 요청해 주세요.</p>}
             </Notice>
         )
     }
     if (order.status === 'CANCELED') {
         return (
             <Notice tone="muted" title="지점에서 취소한 요청입니다">
-                <p>승인 뒤 출고 전에 취소되어 재고는 바뀌지 않았습니다.</p>
-                {!isHq && <p className="mt-1">필요하면 [발주 요청 등록]으로 다시 요청해 주세요. 새 번호로 접수되고 이 요청은 취소됨으로 남습니다.</p>}
+                <p>재고는 바뀌지 않았습니다.</p>
+                {!isHq && <p className="mt-1">필요하면 [발주 요청 등록]으로 다시 요청해 주세요.</p>}
             </Notice>
         )
     }
@@ -271,8 +271,8 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 function shipmentHint(order: SalesOrderDetail, isHq: boolean) {
     if (order.status === 'SHIPPED') {
         return isHq
-            ? `출고 때 ${order.fromWarehouseCode} 재고에서 빠졌어요 · 지점이 도착 확인하면 받은 수량만 지점 재고에 더해져요`
-            : '도착 확인 전에는 지점 재고가 그대로예요 · 확인하면 받은 수량만 지점 재고에 더해져요'
+            ? `출고 시 ${order.fromWarehouseCode} 재고에서 차감`
+            : '도착 확인 시 받은 수량만 지점 재고에 반영'
     }
-    return isHq ? '도착 차이는 본사 재고로 돌아오지 않아요' : '받은 수량만 지점 재고에 더해졌어요'
+    return isHq ? '도착 차이는 본사 재고로 돌아오지 않음' : '받은 수량만 지점 재고에 반영'
 }

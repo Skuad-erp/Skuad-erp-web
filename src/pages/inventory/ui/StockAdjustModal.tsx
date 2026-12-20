@@ -328,7 +328,7 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
                         inputMode="numeric"
                         maxLength={9} // 앞뒤 공백, 앞의 0을 조금 받아 줌. 범위는 검사가 봄
                         autoComplete="off"
-                        hint={isStocktake ? '센 수량을 그대로 넣습니다. 저장하면 현재고가 이 수량이 됩니다.' : undefined}
+                        hint={isStocktake ? '실제로 센 수량 입력, 저장 시 현재고로 반영' : undefined}
                         error={errors.quantity?.message}
                         {...register('quantity')}
                     />
@@ -516,7 +516,7 @@ type CurrentStockProps = {
 
 // 현재고. 다시 받기가 실패해도 보던 숫자를 둠. 403, 404면 훅이 숫자를 비워 서버 문구
 function CurrentStock({ single, picked, unit }: CurrentStockProps) {
-    if (!picked) return <span className="text-caption text-text-hint">부품과 창고를 고르면 보입니다</span>
+    if (!picked) return <span className="text-caption text-text-hint">부품, 창고 선택 후 표시</span>
     if (single.data)
         return (
             <span className="text-body-strong text-text">

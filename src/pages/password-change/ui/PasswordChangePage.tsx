@@ -138,7 +138,7 @@ export function PasswordChangePage({ mode }: { mode: Mode }) {
         <div className="flex min-h-screen flex-col items-center justify-center py-8">
             <h1 className="text-title text-text">비밀번호 변경</h1>
             {/* 성공하면 서버가 모든 세션을 지움. 같은 브라우저의 다른 탭은 새 Refresh 쿠키로 그대로 */}
-            <p className="mt-2 text-body text-text-secondary">바꾸면 다른 기기에서는 다시 로그인해야 해요.</p>
+            <p className="mt-2 text-body text-text-secondary">변경하면 다른 기기에서는 다시 로그인해야 합니다.</p>
             {card}
         </div>
     )
@@ -154,7 +154,7 @@ function ForcedLayout({ children }: { children: ReactNode }) {
             <p className="text-logo text-primary">SKUad</p>
             <h1 className="mt-3 text-title text-text">비밀번호 변경</h1>
             <p className="mt-2 text-body text-text-secondary">
-                <strong className="text-body-strong text-text">비밀번호 변경이 필요합니다.</strong> 새 비밀번호로 바꾼 뒤에 다른 화면을 쓸 수 있어요.
+                <strong className="text-body-strong text-text">비밀번호 변경이 필요합니다.</strong> 변경 후 다른 화면을 이용할 수 있습니다.
             </p>
             {children}
         </main>

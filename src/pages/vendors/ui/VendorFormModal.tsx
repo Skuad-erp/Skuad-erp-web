@@ -167,7 +167,7 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
                 label="공급사 이름"
                 required
                 error={errors.name?.message}
-                hint={editing ? '이름을 바꿔도 이미 만든 구매 주문에는 그때 이름이 남습니다.' : undefined}
+                hint={editing ? '기존 구매 주문에는 이전 이름 유지' : undefined}
                 {...register('name')}
             />
             <TextField label="담당자" {...register('contactPerson')} />
@@ -180,12 +180,12 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
 // 상세를 못 받음. 404는 그사이 코드가 바뀐 것이라 다시 시도해도 같아서 버튼 없이 안내
 function DetailFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
     if (error instanceof ApiError && error.status === 404)
-        return <StateMessage tone="danger" title={error.message} description="다른 사람이 공급사 코드를 바꿨을 수 있습니다. 목록에서 다시 찾아 주세요." />
+        return <StateMessage tone="danger" title={error.message} description="목록을 새로 고친 뒤 다시 확인해 주세요." />
     return (
         <StateMessage
             tone="danger"
             title="공급사 정보를 불러오지 못했습니다"
-            description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry}>
                     다시 시도

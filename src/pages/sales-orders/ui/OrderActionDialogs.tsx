@@ -37,7 +37,7 @@ export function OrderActionDialogs({
                 open={dialog === 'approve'}
                 title="발주 요청 승인"
                 target={target}
-                result="승인하면 출고 대기로 바뀝니다. 재고는 출고할 때 빠집니다."
+                result="승인하면 출고 대기로 바뀝니다."
                 confirmLabel="승인"
                 pending={pending.approve}
                 onConfirm={() => onConfirm('approve')}
@@ -57,7 +57,7 @@ export function OrderActionDialogs({
                 open={dialog === 'cancel'}
                 title="발주 요청 취소"
                 target={target}
-                result="취소하면 되돌릴 수 없습니다. 출고 전이라 재고는 바뀌지 않습니다."
+                result="취소하면 되돌릴 수 없습니다."
                 confirmLabel="발주 취소"
                 tone="danger"
                 pending={pending.cancel}

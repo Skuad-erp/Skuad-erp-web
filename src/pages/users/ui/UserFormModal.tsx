@@ -255,7 +255,7 @@ function UserFields({ formId, saved, defaults, firstRef, onSubmit }: UserFieldsP
                     required
                     maxLength={EMPLOYEE_NUMBER_MAX}
                     placeholder={employeeNumberPlaceholderOf(tenancyCode)}
-                    hint="본사는 HQ, 지점은 BR 뒤에 숫자 3자리 이상. 저장한 뒤에는 바꿀 수 없습니다."
+                    hint="본사는 HQ, 지점은 BR 뒤에 숫자 3자리 이상. 저장 후 변경 불가"
                     error={errors.employeeNumber?.message}
                     {...employeeNumber}
                     ref={(el) => {
@@ -327,7 +327,7 @@ function UserFields({ formId, saved, defaults, firstRef, onSubmit }: UserFieldsP
                             <PasswordRules id={rulesId} password={password} submitted={isSubmitted} />
                         </>
                     ) : (
-                        <p className="-mt-2 text-caption text-text-secondary">추가하면 임시 비밀번호를 한 번 보여 줍니다.</p>
+                        <p className="-mt-2 text-caption text-text-secondary">추가 후 임시 비밀번호 1회 표시</p>
                     )}
                 </>
             )}
@@ -349,7 +349,7 @@ function AdminTenancyRole({ tenancyCode }: { tenancyCode: string }) {
                 <TextField label="소속" readOnly value={tenancyName} />
                 <TextField label="권한" readOnly value={ROLE_LABEL.ADMIN} />
             </div>
-            <p className="text-caption text-text-secondary">관리자 계정의 소속과 권한은 바꿀 수 없습니다.</p>
+            <p className="text-caption text-text-secondary">관리자 계정은 소속, 권한 변경 불가</p>
         </div>
     )
 }
@@ -469,7 +469,7 @@ function DetailFailed({ error, onRetry }: { error: unknown; onRetry: () => void 
         <StateMessage
             tone="danger"
             title="사용자 정보를 불러오지 못했습니다"
-            description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry}>
                     다시 시도

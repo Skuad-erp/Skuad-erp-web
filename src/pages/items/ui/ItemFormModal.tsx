@@ -204,7 +204,7 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                     label="SKU (소문자는 대문자로 저장)"
                     required
                     maxLength={ITEM_SKU_MAX}
-                    hint="영문, 숫자, 하이픈으로 입력합니다. 저장한 뒤에는 SKU와 단위를 바꿀 수 없습니다."
+                    hint="영문, 숫자, 하이픈 입력. 저장 후 SKU, 단위 변경 불가"
                     error={errors.sku?.message}
                     // 대문자로 보이게만 함. 값을 바꾸면 커서 위치를 따로 챙겨야 해서 검사와 본문에서 바꿈
                     style={{ textTransform: 'uppercase' }}
@@ -441,7 +441,7 @@ function DetailFailed({ error, onRetry }: { error: unknown; onRetry: () => void 
         <StateMessage
             tone="danger"
             title="부품 정보를 불러오지 못했습니다"
-            description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry}>
                     다시 시도
