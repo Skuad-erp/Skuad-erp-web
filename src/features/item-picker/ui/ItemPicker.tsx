@@ -15,6 +15,8 @@ const DOWN_ENOUGH = 220
 const PANEL_CHROME = 52
 
 type Placement = { up: boolean; listMax: number }
+// 같은 자리면 이전 값을 그대로 둠(열린 동안 스크롤마다 다시 그리지 않게)
+const settle = (next: Placement) => (prev: Placement) => (prev.up === next.up && prev.listMax === next.listMax ? prev : next)
 
 // 칸이 보이는 영역: 가장 가까운 스크롤 상자(본문 main, 모달 본문)와 창이 겹치는 곳
 function visibleArea(el: HTMLElement) {
@@ -63,9 +65,9 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     const inputRef = useRef<HTMLInputElement>(null)
     const rootRef = useRef<HTMLDivElement>(null)
     const [placement, setPlacement] = useState<Placement>({ up: false, listMax: LIST_MAX })
-    // 펼치는 순간 남은 높이를 잼(열린 동안 본문을 굴리면 상자는 칸을 따라 같이 움직임)
+    // 펼치는 순간 남은 높이를 잼. 열린 동안 본문을 굴리거나 창 크기가 바뀌면 아래 effect가 다시 잼
     const fit = () => {
-        if (rootRef.current) setPlacement(placeOf(rootRef.current))
+        if (rootRef.current) setPlacement(settle(placeOf(rootRef.current)))
     }
     // 바깥 ref에도 같은 입력칸을 줌
     useImperativeHandle(ref, () => inputRef.current as HTMLInputElement, [])
@@ -113,6 +115,23 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
         if (line.top < box.top) list.scrollTop -= box.top - line.top
         else if (line.bottom > box.bottom) list.scrollTop += line.bottom - box.bottom
     }, [open, activeIndex, listId, search.data])
+
+    // 열린 동안 다시 잼(12/21 PR #163 리뷰). 위로 펼친 뒤 본문을 굴리면 상자 위쪽이 본문 밖으로 잘렸음
+    // 스크롤은 거품이 안 올라와 잡기 단계로 받음. 목록 자체의 스크롤은 칸이 안 움직여서 뺌
+    useEffect(() => {
+        if (!open) return
+        const refit = (e: Event) => {
+            const root = rootRef.current
+            if (!root || (e.target instanceof Node && root.contains(e.target))) return
+            setPlacement(settle(placeOf(root)))
+        }
+        window.addEventListener('scroll', refit, true)
+        window.addEventListener('resize', refit)
+        return () => {
+            window.removeEventListener('scroll', refit, true)
+            window.removeEventListener('resize', refit)
+        }
+    }, [open])
 
     // 고르지 않고 닫으면 친 글자를 버려 원래 부품이 다시 보임
     const close = () => {
