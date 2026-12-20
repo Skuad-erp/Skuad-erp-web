@@ -1,6 +1,6 @@
 // PO-03 구매 주문 상세(본사 세 역할). 확정과 취소는 확인 모달, 입고는 ReceiveModal, 수정은 PO-02 수정 모드로 이동
-import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { useState, type ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router'
 import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, usePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
@@ -24,7 +24,7 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
     const user = useAuthStore((s) => s.user)
     const order = usePurchaseOrder(poNumber)
     const navigate = useNavigate()
-    // 이 주문만. 잠금은 이 상세를 받은 시각으로 판단(목록에서 처리했어도 새로 받기 전까지는 잠금)
+    // 이 주문만. 잠금은 이 상세를 받은 시각으로 판단(수정 화면에서 확정했어도 새로 받기 전까지는 잠금)
     const recovery = usePurchaseOrderRecovery(
         {
             dataUpdatedAt: order.dataUpdatedAt,
@@ -39,25 +39,11 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
     const [receiveKey, setReceiveKey] = useState(0)
     const { run, pending } = useRunPurchaseOrderAction(recovery, () => setDialog(null))
 
-    // 목록 행 메뉴 '입고 처리'로 왔는지. 처음 한 번 읽고 기록의 state는 바로 지움(새로고침, 뒤로 가기로 와도 모달이 또 열리지 않게)
-    const location = useLocation()
-    const [receiveRequested, setReceiveRequested] = useState(() => isReceiveRequest(location.state))
-    useEffect(() => {
-        if (isReceiveRequest(location.state)) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
-    }, [location, navigate])
-
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
 
     const openReceive = () => {
         setReceiveKey((key) => key + 1)
         setDialog('receive')
-    }
-
-    // 상세를 받은 첫 그리기에서 한 번만 판단: 입고할 수 있고 잠금이 없으면 모달을 엶, 아니면 버림.
-    // effect가 아니라 그리는 중에 상태를 고침(effect면 닫힌 채 한 번 그린 뒤 다시 그려서)
-    if (receiveRequested && order.data) {
-        setReceiveRequested(false)
-        if (actionsFor(order.data.status, user).receive && recovery.lockOf(poNumber) === null) openReceive()
     }
 
     // 데이터, 오류, 로딩 순: 다시 불러오기가 실패해도 보던 상세를 지우지 않음.
@@ -138,9 +124,6 @@ function PurchaseOrderDetailView({ poNumber }: { poNumber: string }) {
     )
 }
 
-// 목록 행 메뉴가 넘긴 '입고 모달 열기' 요청인지(history state는 아무 값이나 올 수 있어 모양을 확인)
-const isReceiveRequest = (state: unknown) => (state as { receive?: unknown } | null)?.receive === true
-
 function DetailBody({ order }: { order: PurchaseOrderDetail }) {
     return (
         <>
@@ -188,7 +171,7 @@ function OrderInfoCard({ order }: { order: PurchaseOrderDetail }) {
                     meta={order.confirmedAt ? formatDateTime(order.confirmedAt) : (order.confirmedDate ?? undefined)}
                 />
                 <InfoCell label="입고" value={order.receivedBy ?? '—'} meta={order.receivedAt ? formatDateTime(order.receivedAt) : undefined} />
-                <InfoCell label="총금액" value={<span className="text-heading">₩{formatNumber(order.totalAmount)}</span>} />
+                <InfoCell label="총금액 (원)" value={<span className="text-heading">{formatNumber(order.totalAmount)}</span>} />
             </InfoGrid>
             {/* 메모는 여러 줄일 수 있어 줄바꿈을 그대로 보임 */}
             <InfoLine label="메모">
@@ -250,7 +233,7 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                             <td className="text-left text-body text-text">
                                 {received ? formatNumber(line.receivedQuantity) : <span className="text-text-hint">—</span>}
                             </td>
-                            <td className="pr-6 text-left text-body-strong text-text">₩{formatNumber(line.lineAmount)}</td>
+                            <td className="pr-6 text-left text-body-strong text-text">{formatNumber(line.lineAmount)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -260,8 +243,8 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
             <div className="flex h-12 items-center justify-between px-6">
                 <p className="text-caption text-text-secondary">총 {order.lines.length}품목</p>
                 <p className="flex items-baseline gap-2">
-                    <span className="text-caption text-text-secondary">총금액</span>
-                    <span className="text-heading text-text">₩{formatNumber(order.totalAmount)}</span>
+                    <span className="text-caption text-text-secondary">총금액 (원)</span>
+                    <span className="text-heading text-text">{formatNumber(order.totalAmount)}</span>
                 </p>
             </div>
         </Card>
