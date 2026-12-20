@@ -11,10 +11,9 @@ const DOT: Record<StatusTone, string> = {
     muted: 'bg-text-hint',
 }
 
-// strong: 필터 칸에서 고른 값처럼 굵게 보일 때
-export function StatusDot({ tone, strong = false, children }: { tone: StatusTone; strong?: boolean; children: ReactNode }) {
+export function StatusDot({ tone, children }: { tone: StatusTone; children: ReactNode }) {
     return (
-        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-text ${strong ? 'text-body-strong' : 'text-body'}`}>
+        <span className="inline-flex items-center gap-1.5 text-body whitespace-nowrap text-text">
             <span aria-hidden className={`size-2 shrink-0 rounded-full ${DOT[tone]}`} />
             {children}
         </span>

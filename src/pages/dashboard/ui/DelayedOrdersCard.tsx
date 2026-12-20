@@ -48,7 +48,6 @@ export function DelayedOrdersCard() {
         {
             key: 'delay',
             header: '지연',
-            align: 'right',
             width: 72,
             render: (row) => <span className="text-danger">{row.delayDays}일</span>,
         },

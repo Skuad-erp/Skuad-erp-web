@@ -96,17 +96,15 @@ export function Select<V extends string>({ label, icon: LeadingIcon, value, opti
             >
                 {LeadingIcon && <LeadingIcon size={16} aria-hidden className="shrink-0 text-text-secondary" />}
                 <span className="flex min-w-0 flex-1 gap-2 text-body whitespace-nowrap text-text">
-                    {/* 제목은 흐리게, 고른 값은 굵게('전체'는 보통). 어떤 필터가 걸렸는지 한눈에 보이게 */}
-                    <span className="text-text-secondary">{label}</span>
+                    {/* 제목은 굵게, 값은 보통. '전체'일 때도 제목과 값이 구분되게 */}
+                    <span className="text-body-strong text-text-secondary">{label}</span>
                     {' '}
                     {/* 화면 읽기 이름을 띄어 읽게 하는 공백(flex 안이라 화면엔 안 보임) */}
                     {/* 고른 값에 색이 있으면 닫힌 칸에도 점 */}
                     {rows[selectedIndex].tone ? (
-                        <StatusDot tone={rows[selectedIndex].tone} strong={selectedIndex > 0}>
-                            {rows[selectedIndex].label}
-                        </StatusDot>
+                        <StatusDot tone={rows[selectedIndex].tone}>{rows[selectedIndex].label}</StatusDot>
                     ) : (
-                        <span className={`truncate ${selectedIndex > 0 ? 'text-body-strong' : ''}`}>{rows[selectedIndex].label}</span>
+                        <span className="truncate">{rows[selectedIndex].label}</span>
                     )}
                 </span>
                 <IconChevronDown size={14} aria-hidden className="shrink-0 text-text-secondary" />

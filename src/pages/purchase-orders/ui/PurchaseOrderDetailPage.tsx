@@ -217,19 +217,19 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                         <th scope="col" className="pl-6 text-left font-normal">
                             부품
                         </th>
-                        <th scope="col" className="text-center font-normal">
+                        <th scope="col" className="text-left font-normal">
                             단위
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             단가 (원)
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             주문 수량
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             입고 수량
                         </th>
-                        <th scope="col" className="pr-6 text-right font-normal">
+                        <th scope="col" className="pr-6 text-left font-normal">
                             금액 (원)
                         </th>
                     </tr>
@@ -241,16 +241,16 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                                 <p className="truncate text-body-strong text-text">{line.itemName}</p>
                                 <p className="truncate text-caption text-text-secondary">{line.sku}</p>
                             </td>
-                            <td className="text-center">
+                            <td className="text-left">
                                 <UnitChip unit={line.unit} />
                             </td>
                             {/* 단가는 주문할 때 저장한 값 */}
-                            <td className="text-right text-body text-text">{formatNumber(line.unitPrice)}</td>
-                            <td className="text-right text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
-                            <td className="text-right text-body text-text">
+                            <td className="text-left text-body text-text">{formatNumber(line.unitPrice)}</td>
+                            <td className="text-left text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
+                            <td className="text-left text-body text-text">
                                 {received ? formatNumber(line.receivedQuantity) : <span className="text-text-hint">—</span>}
                             </td>
-                            <td className="pr-6 text-right text-body-strong text-text">₩{formatNumber(line.lineAmount)}</td>
+                            <td className="pr-6 text-left text-body-strong text-text">₩{formatNumber(line.lineAmount)}</td>
                         </tr>
                     ))}
                 </tbody>

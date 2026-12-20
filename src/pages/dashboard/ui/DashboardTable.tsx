@@ -7,7 +7,6 @@ export type DashboardColumn<T> = {
     header: string
     render: (row: T) => ReactNode
     width?: number // px. 안 준 열 하나가 남은 폭을 가짐
-    align?: 'right'
     tone?: 'strong' | 'muted'
 }
 
@@ -30,7 +29,7 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
             <StateMessage
                 tone="danger"
                 title={error.title}
-                description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+                description="잠시 후 다시 시도해 주세요."
                 action={
                     <Button variant="secondary" onClick={error.onRetry} className="w-30">
                         다시 시도
@@ -52,9 +51,7 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
                                 key={col.key}
                                 scope="col"
                                 style={{ width: col.width }}
-                                className={`h-10 ${CELL_X} truncate text-caption-strong text-text-secondary ${
-                                    col.align === 'right' ? 'text-right' : 'text-left'
-                                }`}
+                                className={`h-10 ${CELL_X} truncate text-left text-caption-strong text-text-secondary`}
                             >
                                 {col.header}
                             </th>
@@ -70,7 +67,7 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
                                           key={col.key}
                                           className={`h-11 truncate border-b border-divider ${CELL_X} ${
                                               col.tone ? TONE[col.tone] : 'text-body text-text'
-                                          } ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                                          } text-left`}
                                       >
                                           {col.render(row)}
                                       </td>
