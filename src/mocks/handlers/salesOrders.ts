@@ -84,7 +84,7 @@ const isDelayed = (order: MockSalesOrder, today: string) =>
 const lineAmountOf = (line: MockSalesOrder['lines'][number]) => line.unitPrice * line.orderedQuantity
 const totalAmountOf = (order: MockSalesOrder) => order.lines.reduce((sum, line) => sum + lineAmountOf(line), 0)
 
-// 요청자 이름과 역할은 서버처럼 본사 조회만. 서버 시드 주문은 둘 다 null이지만 목은 시드에도 채움
+// 요청자 이름과 역할은 서버처럼 본사 조회만. 이름은 서버처럼 저장해 둔 값(시드는 null), 역할은 목이 시드에도 채움
 function toRow(order: MockSalesOrder, headquartersView: boolean): SalesOrderRow {
     const requester = db.users.find((u) => u.employeeNumber === order.requestedBy)
     const units = new Set(order.lines.map((l) => l.unit))
@@ -100,7 +100,7 @@ function toRow(order: MockSalesOrder, headquartersView: boolean): SalesOrderRow 
         branchCode: order.toWarehouseCode,
         totalAmount: totalAmountOf(order),
         requesterEmployeeNumber: order.requestedBy, // 상세 requestedBy와 같은 값
-        requesterName: headquartersView ? (requester?.name ?? null) : null,
+        requesterName: headquartersView ? order.requesterName : null,
         requesterRole: headquartersView ? (requester?.role ?? null) : null,
     }
 }

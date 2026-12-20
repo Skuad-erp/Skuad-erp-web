@@ -32,7 +32,7 @@ export type SalesOrderRow = {
     status: SalesOrderStatus
     branchCode: string // 요청 지점 창고 코드(= 지점 소속 코드)
     totalAmount: number // 총 금액(원): 요청 때 단가 x 수량의 합
-    // 작성자 사번: 지점 직원의 취소 권한(본인 작성 건) 판단에만 씀
+    // 작성자 사번: 지점 직원의 취소 권한(본인 작성 건) 판단, 이름이 없을 때 요청자 칸
     requesterEmployeeNumber: string
     // 본사 조회에만 옴. 시드 주문은 둘 다 null, 자동 발주는 역할이 null
     requesterName: string | null
