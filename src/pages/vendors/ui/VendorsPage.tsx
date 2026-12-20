@@ -1,12 +1,12 @@
-// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], [비활성]으로 바로 엶
-import { useState, type ReactNode } from 'react'
+// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], 상태 칸 버튼으로 바로 바꿈
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconPlus } from '@tabler/icons-react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import { ApiError, useSetVendorActive, useVendors, vendorKeys, type VendorRow } from '@/shared/api'
 import { useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, ConfirmModal, DataTable, StatusDot, TextAction, useToast, type Column } from '@/shared/ui'
-import { VENDOR_LIST, vendorStatusOf } from '../model/vendorList'
+import { ActiveStatus, Button, ConfirmModal, DataTable, TextAction, useToast, type Column } from '@/shared/ui'
+import { VENDOR_LIST } from '../model/vendorList'
 import { VendorFormModal, type VendorFormTarget } from './VendorFormModal'
 
 // 활성 변경 결과를 모를 때. 바꿀 값을 보내는 요청이라 다시 보내도 같아서 CM-08 잠금 없이 안내만
@@ -49,23 +49,11 @@ export function VendorsPage() {
         )
     }
 
-    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 공급사도 수정할 수 있음
-    const rowActions = (row: VendorRow): ReactNode => (
-        <>
-            <TextAction label={`${row.vendorCode} 수정`} onClick={() => openForm({ mode: 'edit', vendorCode: row.vendorCode })}>
-                수정
-            </TextAction>
-            {row.active ? (
-                <TextAction label={`${row.vendorCode} 비활성`} tone="danger" onClick={() => setDeactivating(row)}>
-                    비활성
-                </TextAction>
-            ) : (
-                <TextAction label={`${row.vendorCode} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
-                    재활성
-                </TextAction>
-            )}
-        </>
-    )
+    // 상태 칸 버튼(12/20): 활성을 누르면 확인 모달, 비활성을 누르면 바로 재활성
+    const manage: RowManage = {
+        edit: (row) => openForm({ mode: 'edit', vendorCode: row.vendorCode }),
+        toggle: (row) => (row.active ? setDeactivating(row) : changeActive(reactivate, row, true)),
+    }
 
     const refresh = () => void queryClient.invalidateQueries({ queryKey: vendorKeys.lists })
     const goCreate = () => openForm({ mode: 'create' })
@@ -83,7 +71,7 @@ export function VendorsPage() {
 
             <DataTable
                 label="공급사 목록"
-                columns={makeColumns(rowActions)}
+                columns={makeColumns(manage)}
                 rowKey={(row) => row.vendorCode}
                 data={vendors.data}
                 isError={vendors.isError}
@@ -113,7 +101,9 @@ export function VendorsPage() {
 }
 
 // 정렬 단추 없음(서버 코드 오름차순 고정). 이름만 너비를 비워 남은 폭을 갖게 함
-function makeColumns(rowActions: (row: VendorRow) => ReactNode): readonly Column<VendorRow, 'vendorCode'>[] {
+type RowManage = { edit: (row: VendorRow) => void; toggle: (row: VendorRow) => void }
+
+function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'>[] {
     return [
         { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 160, render: (row) => row.vendorCode },
         { key: 'name', header: '공급사 이름', render: (row) => row.name },
@@ -121,17 +111,19 @@ function makeColumns(rowActions: (row: VendorRow) => ReactNode): readonly Column
             key: 'status',
             header: '상태',
             width: 112,
-            render: (row) => {
-                const status = vendorStatusOf(row.active)
-                return <StatusDot tone={status.tone}>{status.label}</StatusDot>
-            },
+            render: (row) => <ActiveStatus active={row.active} name={row.vendorCode} onToggle={() => manage.toggle(row)} />,
         },
+        // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 공급사도 수정할 수 있음
         {
-            key: 'actions',
+            key: 'edit',
             header: '',
             align: 'right',
-            width: 104,
-            render: (row) => <span className="inline-flex gap-3">{rowActions(row)}</span>,
+            width: 64,
+            render: (row) => (
+                <TextAction label={`${row.vendorCode} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         },
     ]
 }

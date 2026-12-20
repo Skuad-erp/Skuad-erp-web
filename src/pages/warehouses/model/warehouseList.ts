@@ -1,7 +1,7 @@
 // WH-01 목록 조건. 상태는 기본이 활성이라 주소에 status가 없으면 활성, 주소 값은 INACTIVE와 ALL뿐
 import { WAREHOUSE_SORT_FIELDS, WAREHOUSE_TYPES, type WarehouseSortField, type WarehouseStatusFilter } from '@/shared/api'
 import type { ListConfig } from '@/shared/lib'
-import type { SelectOption, StatusTone } from '@/shared/ui'
+import type { SelectOption } from '@/shared/ui'
 import { WAREHOUSE_TYPE_LABEL } from './warehouseForm'
 
 const STATUS_IN_URL = ['INACTIVE', 'ALL'] as const
@@ -27,6 +27,3 @@ export const WAREHOUSE_STATUS_OPTIONS: readonly SelectOption<'ACTIVE' | 'INACTIV
     { value: 'ACTIVE', label: '활성', tone: 'success' },
     { value: 'INACTIVE', label: '비활성', tone: 'muted' },
 ]
-
-export const warehouseStatusOf = (active: boolean): { label: string; tone: StatusTone } =>
-    active ? { label: '활성', tone: 'success' } : { label: '비활성', tone: 'muted' }

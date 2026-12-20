@@ -1,5 +1,5 @@
 // WH-01 창고 목록(변경은 ADMIN과 HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], [비활성]으로 바로 엶
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import { failureOf, refusalMessage, sessionGeneration } from '@/features/order-recovery'
@@ -15,6 +15,7 @@ import {
 import { useAuthStore } from '@/shared/auth'
 import { HQ_MANAGERS, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import {
+    ActiveStatus,
     Button,
     ConfirmModal,
     DataTable,
@@ -22,13 +23,12 @@ import {
     ResetButton,
     SearchInput,
     Select,
-    StatusDot,
     TextAction,
     useToast,
     type Column,
 } from '@/shared/ui'
 import { WAREHOUSE_TYPE_LABEL } from '../model/warehouseForm'
-import { WAREHOUSE_LIST, WAREHOUSE_STATUS_OPTIONS, WAREHOUSE_TYPE_OPTIONS, statusFilterOf, warehouseStatusOf } from '../model/warehouseList'
+import { WAREHOUSE_LIST, WAREHOUSE_STATUS_OPTIONS, WAREHOUSE_TYPE_OPTIONS, statusFilterOf } from '../model/warehouseList'
 import { WarehouseFormModal, type WarehouseFormTarget } from './WarehouseFormModal'
 
 // 활성 변경 결과를 모를 때. 바꿀 값을 보내는 요청이라 다시 보내도 같아서 CM-08 잠금 없이 안내만
@@ -84,23 +84,11 @@ export function WarehousesPage() {
         )
     }
 
-    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 창고도 수정할 수 있음
-    const rowActions = (row: WarehouseRow): ReactNode => (
-        <>
-            <TextAction label={`${row.code} 수정`} onClick={() => openForm({ mode: 'edit', code: row.code })}>
-                수정
-            </TextAction>
-            {row.active ? (
-                <TextAction label={`${row.code} 비활성`} tone="danger" onClick={() => setDeactivating(row)}>
-                    비활성
-                </TextAction>
-            ) : (
-                <TextAction label={`${row.code} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
-                    재활성
-                </TextAction>
-            )}
-        </>
-    )
+    // 상태 칸 버튼(12/20): 활성을 누르면 확인 모달, 비활성을 누르면 바로 재활성
+    const manage: RowManage = {
+        edit: (row) => openForm({ mode: 'edit', code: row.code }),
+        toggle: (row) => (row.active ? setDeactivating(row) : changeActive(reactivate, row, true)),
+    }
 
     // 목록과 숫자 상자(둘 다 목록 키)를 함께 다시 받음
     const refresh = () => void queryClient.invalidateQueries({ queryKey: warehouseKeys.lists })
@@ -185,7 +173,7 @@ export function WarehousesPage() {
 
             <DataTable
                 label="창고 목록"
-                columns={makeColumns(canManage ? rowActions : null)}
+                columns={makeColumns(canManage ? manage : null)}
                 rowKey={(row) => row.code}
                 data={warehouses.data}
                 isError={warehouses.isError}
@@ -217,8 +205,10 @@ export function WarehousesPage() {
     )
 }
 
-// 변경 권한이 없으면 글자 버튼 열이 없음. 주소만 너비를 비워 남은 폭을 갖게 함
-function makeColumns(rowActions: ((row: WarehouseRow) => ReactNode) | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
+type RowManage = { edit: (row: WarehouseRow) => void; toggle: (row: WarehouseRow) => void }
+
+// 변경 권한이 없으면 상태는 글자만, [수정] 열 없음. 주소만 너비를 비워 남은 폭을 갖게 함
+function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
     const columns: Column<WarehouseRow, WarehouseSortField>[] = [
         { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', width: 144, render: (row) => row.code },
         { key: 'name', header: '창고명', sortField: 'name', width: 192, render: (row) => row.name },
@@ -248,19 +238,21 @@ function makeColumns(rowActions: ((row: WarehouseRow) => ReactNode) | null): rea
             header: '상태',
             sortField: 'active',
             width: 112,
-            render: (row) => {
-                const status = warehouseStatusOf(row.active)
-                return <StatusDot tone={status.tone}>{status.label}</StatusDot>
-            },
+            render: (row) => <ActiveStatus active={row.active} name={row.code} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
     ]
-    if (rowActions)
+    // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 창고도 수정할 수 있음
+    if (manage)
         columns.push({
-            key: 'actions',
+            key: 'edit',
             header: '',
             align: 'right',
-            width: 104,
-            render: (row) => <span className="inline-flex gap-3">{rowActions(row)}</span>,
+            width: 64,
+            render: (row) => (
+                <TextAction label={`${row.code} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         })
     return columns
 }
