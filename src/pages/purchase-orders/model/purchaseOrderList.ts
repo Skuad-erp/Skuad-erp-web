@@ -3,7 +3,6 @@ import {
     PURCHASE_ORDER_DEFAULT_DAYS,
     PURCHASE_ORDER_MAX_DAYS,
     PURCHASE_ORDER_STATUSES,
-    type PurchaseOrderRow,
     type PurchaseOrderSortField,
     type PurchaseOrderStatus,
 } from '@/shared/api'
@@ -27,13 +26,12 @@ export const PURCHASE_ORDER_STATUS_TONE: Record<PurchaseOrderStatus, StatusTone>
 }
 
 // 지연: 서버 상태가 아니라 확정 주문 중 도착 예정일이 지난 것(서버가 정한 delayed).
-// 목록의 상태 칸과 상태 필터에서만 상태처럼 씀(12/20 웹 결정). 상세는 서버 상태 그대로
+// 상태 필터에서만 상태처럼 씀(12/20). 목록 상태 칸은 '확정' 옆 지연 배지, 상세는 서버 상태 그대로
 export const DELAYED = 'DELAYED'
 export type ListStatus = PurchaseOrderStatus | typeof DELAYED
 
 export const LIST_STATUS_LABEL: Record<ListStatus, string> = { ...PURCHASE_ORDER_STATUS_LABEL, DELAYED: '지연' }
 export const LIST_STATUS_TONE: Record<ListStatus, StatusTone> = { ...PURCHASE_ORDER_STATUS_TONE, DELAYED: 'danger' }
-export const listStatusOf = (row: Pick<PurchaseOrderRow, 'status' | 'delayed'>): ListStatus => (row.delayed ? DELAYED : row.status)
 
 // 상태 필터 후보: 서버 상태 목록 순서(진행 순서, 끝으로 취소). 지연은 확정 바로 뒤
 export const PURCHASE_ORDER_STATUS_OPTIONS: readonly SelectOption<ListStatus>[] = PURCHASE_ORDER_STATUSES.flatMap((status): ListStatus[] =>

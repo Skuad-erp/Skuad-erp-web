@@ -32,12 +32,11 @@ import {
 } from '@/shared/ui'
 import {
     DELAYED,
-    LIST_STATUS_LABEL,
-    LIST_STATUS_TONE,
-    listStatusOf,
     PURCHASE_ORDER_LIST,
     PURCHASE_ORDER_PERIOD,
+    PURCHASE_ORDER_STATUS_LABEL,
     PURCHASE_ORDER_STATUS_OPTIONS,
+    PURCHASE_ORDER_STATUS_TONE,
     statusesOf,
 } from '../model/purchaseOrderList'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
@@ -73,7 +72,8 @@ export function PurchaseOrderListPage() {
         sort,
         direction,
         keyword,
-        statuses,
+        // 지연은 확정 중 예정일이 지난 것이라 statuses=CONFIRMED&delayed=true로 보냄(지연 숫자 상자와 같은 조건, 12/20)
+        statuses: delayed ? ['CONFIRMED'] : statuses,
         vendorCode,
         ...period.query,
         delayed: delayed || undefined,
@@ -255,8 +255,14 @@ function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Colu
         {
             key: 'status',
             header: '상태',
-            width: 112,
-            render: (row) => <StatusDot tone={LIST_STATUS_TONE[listStatusOf(row)]}>{LIST_STATUS_LABEL[listStatusOf(row)]}</StatusDot>,
+            width: 136,
+            render: (row) => (
+                <span className="inline-flex items-center gap-2">
+                    <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>
+                    {/* 지연은 서버 상태가 아니라 확정 주문의 조건이라 상태는 그대로 두고 옆에 붙임 */}
+                    {row.delayed && <span className="rounded border border-danger px-2 py-px text-label text-danger">지연</span>}
+                </span>
+            ),
         },
         // 수정은 임시저장만이라 그 줄에만. 상세를 거치지 않고 바로 수정 화면으로.
         {
