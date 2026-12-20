@@ -22,13 +22,14 @@ export function DelayedOrdersCard() {
     const oneFailed = !loading && purchaseFailed !== salesFailed
 
     // 카드 폭이 좁아 고정 열을 줄여 품목에 폭을 남김(넘치면 품목만 말줄임)
+    // 구분(PO, SO) 열은 없음: 주문번호가 PO-, SO-로 시작해 같은 정보
     const columns: DashboardColumn<DelayedRow>[] = [
-        { key: 'type', header: '구분', tone: 'muted', width: 48, render: (row) => row.orderType },
         {
             key: 'number',
             header: '주문번호',
             tone: 'strong',
-            width: 120,
+            // 첫 열이라 왼쪽 여백이 커서 번호(약 102px)와 여백 22px이 들어가는 폭
+            width: 128,
             render: (row) => (
                 <Link to={row.to} className="hover:underline">
                     {row.orderNumber}
@@ -48,7 +49,8 @@ export function DelayedOrdersCard() {
         {
             key: 'delay',
             header: '지연',
-            width: 72,
+            // 세 자리 일수(206일 약 37px)와 끝 열 여백 22px
+            width: 64,
             render: (row) => <span className="text-danger">{row.delayDays}일</span>,
         },
     ]
