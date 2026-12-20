@@ -3,8 +3,17 @@
 // searchable이면 펼친 상자 위에 검색칸(12/20). 지점처럼 후보가 많아 스크롤로 찾기 힘든 칸
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Icon } from '@tabler/icons-react'
-import { IconCheck, IconChevronDown, IconSearch } from '@tabler/icons-react'
-import { DROPDOWN_PANEL, DROPDOWN_ROW, DROPDOWN_ROW_ACTIVE, useCloseOnOutsidePointer } from './dropdown'
+import { IconCheck, IconChevronDown } from '@tabler/icons-react'
+import { DropdownSearch } from './DropdownSearch'
+import {
+    DROPDOWN_PANEL,
+    DROPDOWN_ROW,
+    DROPDOWN_ROW_ACTIVE,
+    DROPDOWN_SEARCH_BAR,
+    matchesQuery,
+    noMatchText,
+    useCloseOnOutsidePointer,
+} from './dropdown'
 import { StatusDot, type StatusTone } from './StatusDot'
 
 export type SelectOption<V extends string = string> = { value: V; label: string; tone?: StatusTone }
@@ -45,9 +54,7 @@ export function Select<V extends string>({
     const selected = allRows[Math.max(0, allRows.findIndex((row) => row.value === value))]
     // 검색어가 있으면 이름이나 코드에 그 글자가 든 후보만. '전체'는 검색어를 지우면 다시 보임
     const q = query.trim().toLowerCase()
-    const rows = q
-        ? allRows.filter((row) => row.value !== undefined && (row.label.toLowerCase().includes(q) || row.value.toLowerCase().includes(q)))
-        : allRows
+    const rows = q ? options.filter((o) => matchesQuery(o, q)) : allRows
     const selectedIndex = rows.indexOf(selected)
     // 펼친 사이 후보가 줄면 가리키던 줄이 없어져 Enter에서 예외가 남. 읽을 때 범위 안으로 맞춤
     const active = Math.min(pointed, rows.length - 1)
@@ -176,38 +183,29 @@ export function Select<V extends string>({
                 // 화살표로 가리킨 줄이 위 검색칸에 가리지 않게 scroll-pt
                 <div className={`${DROPDOWN_PANEL} scroll-pt-12`}>
                     {/* 스크롤해도 위에 남게 고정. 커서는 검색칸에 두고 위아래 화살표로 줄을 가리킴 */}
-                    <div className="sticky -top-1 z-1 border-b border-divider bg-white px-2 py-1.5">
-                        <div
-                            className="flex h-8 items-center gap-2 rounded-md border border-border-input px-2.5 focus-within:border-primary"
-                        >
-                            <IconSearch size={16} aria-hidden className="shrink-0 text-border-input" />
-                            <input
-                                ref={searchRef}
-                                type="text"
-                                role="combobox"
-                                aria-label={`${label} 검색`}
-                                aria-autocomplete="list"
-                                aria-expanded
-                                aria-controls={listId}
-                                aria-activedescendant={active >= 0 ? rowId(active) : undefined}
-                                autoComplete="off"
-                                value={query}
-                                placeholder={`${label} 검색`}
-                                onChange={(e) => {
-                                    setQuery(e.target.value)
-                                    setActive(0)
-                                }}
-                                onKeyDown={onListKeyDown}
-                                // w-0: 검색칸 기본 너비가 상자를 넓히지 않게(상자 너비는 후보 글자 폭)
-                                className="w-0 min-w-0 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text-hint"
-                            />
-                        </div>
+                    <div className={`${DROPDOWN_SEARCH_BAR} px-2 py-1.5`}>
+                        <DropdownSearch
+                            ref={searchRef}
+                            role="combobox"
+                            aria-label={`${label} 검색`}
+                            aria-autocomplete="list"
+                            aria-expanded
+                            aria-controls={listId}
+                            aria-activedescendant={active >= 0 ? rowId(active) : undefined}
+                            value={query}
+                            placeholder={`${label} 검색`}
+                            onChange={(e) => {
+                                setQuery(e.target.value)
+                                setActive(0)
+                            }}
+                            onKeyDown={onListKeyDown}
+                        />
                     </div>
                     {/* 줄을 눌러도 커서가 검색칸에 남게 */}
                     <ul id={listId} role="listbox" aria-label={label} onMouseDown={(e) => e.preventDefault()}>
                         {items}
                     </ul>
-                    {rows.length === 0 && <p className="px-3 py-2 text-body text-text-secondary">일치하는 {label}이 없습니다</p>}
+                    {rows.length === 0 && <p className="px-3 py-2 text-body text-text-secondary">{noMatchText(label)}</p>}
                 </div>
             )}
         </div>

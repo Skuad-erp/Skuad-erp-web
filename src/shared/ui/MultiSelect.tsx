@@ -1,9 +1,11 @@
 // 필터 줄 선택칸(여러 개 고르기). 누를 때마다 바로 적용, 아무것도 안 고르면 '전체'
 // selectAll이면 맨 위 '전체' 체크(12/20): 전체는 모두 체크된 모양이라 한두 개만 빼기 쉬움. 값은 그대로 빈 배열(파라미터 생략)
-import { useCallback, useId, useRef, useState } from 'react'
+// searchable이면 맨 위 검색칸(12/20, Select와 같음). 거른 뒤에도 체크는 전체 후보 기준
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Icon } from '@tabler/icons-react'
 import { IconChevronDown } from '@tabler/icons-react'
-import { DROPDOWN_PANEL, DROPDOWN_ROW, useCloseOnOutsidePointer } from './dropdown'
+import { DropdownSearch } from './DropdownSearch'
+import { DROPDOWN_PANEL, DROPDOWN_ROW, DROPDOWN_SEARCH_BAR, matchesQuery, noMatchText, useCloseOnOutsidePointer } from './dropdown'
 import type { SelectOption } from './Select'
 
 type MultiSelectProps = {
@@ -15,6 +17,7 @@ type MultiSelectProps = {
     emptyLabel?: string // 아무것도 안 고른 칸의 글자. 서버 기본이 전체가 아니면 그 뜻으로
     disabled?: boolean // 고정(지점 사용자는 자기 지점). 후보가 아직 없을 때도 잠금
     selectAll?: boolean // 맨 위 '전체' 체크. 모두 고르면 전체(빈 배열)로 바꿔 보냄
+    searchable?: boolean // 맨 위 검색칸(이름이나 코드 일부로 거름)
     className?: string // 너비
 }
 
@@ -27,20 +30,31 @@ export function MultiSelect({
     emptyLabel = '전체',
     disabled = false,
     selectAll = false,
+    searchable = false,
     className = '',
 }: MultiSelectProps) {
     const [open, setOpen] = useState(false)
     // '전체'를 풀어 모두 빈 칸인 때. 값은 여전히 전체라 목록은 그대로고, 닫으면 다시 전체 모양
     const [clearing, setClearing] = useState(false)
+    const [query, setQuery] = useState('')
     const rootRef = useRef<HTMLDivElement>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
+    const searchRef = useRef<HTMLInputElement>(null)
     const panelId = useId()
     const locked = disabled || options.length === 0
 
     const close = useCallback(() => setOpen(false), [])
     useCloseOnOutsidePointer(rootRef, open, close)
+    // 펼치면 커서를 검색칸으로
+    useEffect(() => {
+        if (open && searchable) searchRef.current?.focus()
+    }, [open, searchable])
 
     const all = options.map((o) => o.value)
+    const q = query.trim().toLowerCase()
+    const shown = q ? options.filter((o) => matchesQuery(o, q)) : options
+    // 거르는 동안 '전체' 줄은 숨김(전체 체크가 보이는 몇 개만인지 모두인지 헷갈려서)
+    const showAll = selectAll && !q
     const cleared = selectAll && clearing && open
     const allChecked = selectAll && values.length === 0 && !cleared // 전체: 모두 체크된 모양
 
@@ -58,6 +72,9 @@ export function MultiSelect({
         setClearing(allChecked)
         if (!allChecked) onChange([])
     }
+
+    // Tab으로 옮긴 칸이 위 고정 줄(검색칸, '전체')에 가리지 않게 그 높이만큼 scroll-pt
+    const scrollPad = searchable ? (showAll ? 'scroll-pt-21' : 'scroll-pt-12') : showAll ? 'scroll-pt-10' : ''
 
     return (
         <div
@@ -83,6 +100,7 @@ export function MultiSelect({
                 onClick={() => {
                     setOpen((v) => !v)
                     setClearing(false)
+                    setQuery('')
                 }}
                 className={`flex h-10 w-full cursor-pointer items-center gap-2 rounded-md border border-border-input pr-3 pl-3.5 text-left focus-visible:border-primary focus-visible:outline-none disabled:cursor-default ${
                     locked ? 'bg-surface-readonly' : 'bg-white'
@@ -104,24 +122,40 @@ export function MultiSelect({
                     id={panelId}
                     role="group"
                     aria-label={label}
-                    className={DROPDOWN_PANEL}
+                    className={`${DROPDOWN_PANEL} ${scrollPad}`}
                 >
-                    {selectAll && (
-                        // 일부만 골랐으면 '-' 모양(indeterminate). 누르면 모두 고름. 후보가 많아 스크롤해도 위에 남게 고정
-                        <label className={`${DROPDOWN_ROW} sticky -top-1 z-1 border-b border-divider bg-white hover:bg-surface-subtle`}>
-                            <input
-                                type="checkbox"
-                                checked={allChecked}
-                                ref={(el) => {
-                                    if (el) el.indeterminate = !allChecked && values.length > 0
-                                }}
-                                onChange={toggleAll}
-                                className="size-4 shrink-0 cursor-pointer accent-primary"
-                            />
-                            전체
-                        </label>
+                    {(searchable || showAll) && (
+                        // 검색칸과 '전체'는 후보가 많아 스크롤해도 위에 남게 고정
+                        <div className={DROPDOWN_SEARCH_BAR}>
+                            {searchable && (
+                                <div className="px-2 py-1.5">
+                                    <DropdownSearch
+                                        ref={searchRef}
+                                        aria-label={`${label} 검색`}
+                                        value={query}
+                                        placeholder={`${label} 검색`}
+                                        onChange={(e) => setQuery(e.target.value)}
+                                    />
+                                </div>
+                            )}
+                            {showAll && (
+                                // 일부만 골랐으면 '-' 모양(indeterminate). 누르면 모두 고름
+                                <label className={`${DROPDOWN_ROW} hover:bg-surface-subtle`}>
+                                    <input
+                                        type="checkbox"
+                                        checked={allChecked}
+                                        ref={(el) => {
+                                            if (el) el.indeterminate = !allChecked && values.length > 0
+                                        }}
+                                        onChange={toggleAll}
+                                        className="size-4 shrink-0 cursor-pointer accent-primary"
+                                    />
+                                    전체
+                                </label>
+                            )}
+                        </div>
                     )}
-                    {options.map((o) => (
+                    {shown.map((o) => (
                         <label key={o.value} className={`${DROPDOWN_ROW} hover:bg-surface-subtle`}>
                             <input
                                 type="checkbox"
@@ -132,6 +166,7 @@ export function MultiSelect({
                             {o.label}
                         </label>
                     ))}
+                    {shown.length === 0 && <p className="px-3 py-2 text-body text-text-secondary">{noMatchText(label)}</p>}
                 </div>
             )}
         </div>
