@@ -1,5 +1,5 @@
 // IM-01 부품 목록. 모든 역할이 보고 변경은 본사 역할만. 상세 화면이 없어 줄을 눌러도 열리는 것이 없음
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCategory, IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
@@ -21,14 +21,13 @@ import {
     DataTable,
     KpiTile,
     ResetButton,
-    RowMenu,
     SearchInput,
     Select,
     StatusDot,
+    TextAction,
     UnitChip,
     useToast,
     type Column,
-    type RowMenuItem,
     type SelectOption,
 } from '@/shared/ui'
 import { ITEM_LIST, ITEM_STATUS_OPTIONS, itemStatusOf, statusFilterOf } from '../model/itemList'
@@ -97,14 +96,22 @@ export function ItemsPage() {
         )
     }
 
-    // 비활성 부품은 재활성만(수정은 재활성한 뒤에)
-    const menuItems = (row: ItemRow): RowMenuItem[] =>
-        row.active
-            ? [
-                  { label: '수정', onSelect: () => openForm({ mode: 'edit', sku: row.sku }) },
-                  { label: '비활성', danger: true, dividerBefore: true, onSelect: () => setDeactivating(row) },
-              ]
-            : [{ label: '재활성', onSelect: () => changeActive(reactivate, row, true) }]
+    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 부품은 재활성만(수정은 재활성한 뒤에)
+    const rowActions = (row: ItemRow): ReactNode =>
+        row.active ? (
+            <>
+                <TextAction label={`${row.sku} 수정`} onClick={() => openForm({ mode: 'edit', sku: row.sku })}>
+                    수정
+                </TextAction>
+                <TextAction label={`${row.sku} 비활성`} tone="danger" onClick={() => setDeactivating(row)}>
+                    비활성
+                </TextAction>
+            </>
+        ) : (
+            <TextAction label={`${row.sku} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
+                재활성
+            </TextAction>
+        )
 
     // [새로고침], [다시 시도]: 목록과 숫자 상자(둘 다 목록 키), 분류 후보를 함께
     const refresh = () => {
@@ -129,10 +136,12 @@ export function ItemsPage() {
                 )}
             </div>
 
+            {/* 1개 이상이면 숫자를 상태 점과 같은 색으로(활성 초록, 비활성 회색). 기본 상태 필터가 활성인 것이 보이게 */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile
                     label="활성 부품"
                     value={activeCount.data}
+                    valueTone={activeCount.data ? 'success' : undefined}
                     isError={activeCount.isError}
                     onRetry={refresh}
                     onClick={() => list.resetFilters()}
@@ -141,6 +150,7 @@ export function ItemsPage() {
                 <KpiTile
                     label="비활성 부품"
                     value={inactiveCount.data}
+                    valueTone={inactiveCount.data ? 'muted' : undefined}
                     isError={inactiveCount.isError}
                     onRetry={refresh}
                     onClick={toggleInactive}
@@ -180,7 +190,7 @@ export function ItemsPage() {
 
             <DataTable
                 label="부품 목록"
-                columns={makeColumns(canManage ? menuItems : null)}
+                columns={makeColumns(canManage ? rowActions : null)}
                 rowKey={(row) => row.sku}
                 data={items.data}
                 isError={items.isError}
@@ -215,9 +225,9 @@ export function ItemsPage() {
 // 서버 일시(서울)에서 날짜만. 시간대는 바꾸지 않음
 const dateOf = (value: string) => value.slice(0, 10)
 
-// 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 메뉴 열이 없음
+// 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 글자 버튼 열이 없음
 // 너비는 부품명만 비워 남은 폭을 갖게 함
-function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): readonly Column<ItemRow, ItemSortField>[] {
+function makeColumns(rowActions: ((row: ItemRow) => ReactNode) | null): readonly Column<ItemRow, ItemSortField>[] {
     const columns: Column<ItemRow, ItemSortField>[] = [
         { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', width: 168, render: (row) => row.sku },
         {
@@ -255,13 +265,13 @@ function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): reado
         { key: 'createdAt', header: '등록일', sortField: 'createdAt', width: 104, render: (row) => dateOf(row.createdAt) },
         { key: 'updatedAt', header: '수정일', sortField: 'updatedAt', width: 104, render: (row) => dateOf(row.updatedAt) },
     ]
-    if (menuItems)
+    if (rowActions)
         columns.push({
-            key: 'menu',
+            key: 'actions',
             header: '',
             align: 'right',
-            width: 56,
-            render: (row) => <RowMenu label={`${row.sku} 메뉴`} items={menuItems(row)} />,
+            width: 104,
+            render: (row) => <span className="inline-flex gap-3">{rowActions(row)}</span>,
         })
     return columns
 }

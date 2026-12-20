@@ -1,5 +1,5 @@
-// WH-01 창고 목록(변경은 ADMIN과 HQ_MANAGER). 상세 화면이 없어 행 메뉴 첫 항목이 '수정'
-import { useState } from 'react'
+// WH-01 창고 목록(변경은 ADMIN과 HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], [비활성]으로 바로 엶
+import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import { failureOf, refusalMessage, sessionGeneration } from '@/features/order-recovery'
@@ -20,13 +20,12 @@ import {
     DataTable,
     KpiTile,
     ResetButton,
-    RowMenu,
     SearchInput,
     Select,
     StatusDot,
+    TextAction,
     useToast,
     type Column,
-    type RowMenuItem,
 } from '@/shared/ui'
 import { WAREHOUSE_TYPE_LABEL } from '../model/warehouseForm'
 import { WAREHOUSE_LIST, WAREHOUSE_STATUS_OPTIONS, WAREHOUSE_TYPE_OPTIONS, statusFilterOf, warehouseStatusOf } from '../model/warehouseList'
@@ -85,12 +84,23 @@ export function WarehousesPage() {
         )
     }
 
-    const menuItems = (row: WarehouseRow): RowMenuItem[] => [
-        { label: '수정', onSelect: () => openForm({ mode: 'edit', code: row.code }) },
-        row.active
-            ? { label: '비활성', danger: true, dividerBefore: true, onSelect: () => setDeactivating(row) }
-            : { label: '재활성', dividerBefore: true, onSelect: () => changeActive(reactivate, row, true) },
-    ]
+    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 창고도 수정할 수 있음
+    const rowActions = (row: WarehouseRow): ReactNode => (
+        <>
+            <TextAction label={`${row.code} 수정`} onClick={() => openForm({ mode: 'edit', code: row.code })}>
+                수정
+            </TextAction>
+            {row.active ? (
+                <TextAction label={`${row.code} 비활성`} tone="danger" onClick={() => setDeactivating(row)}>
+                    비활성
+                </TextAction>
+            ) : (
+                <TextAction label={`${row.code} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
+                    재활성
+                </TextAction>
+            )}
+        </>
+    )
 
     // 목록과 숫자 상자(둘 다 목록 키)를 함께 다시 받음
     const refresh = () => void queryClient.invalidateQueries({ queryKey: warehouseKeys.lists })
@@ -112,10 +122,12 @@ export function WarehousesPage() {
                 )}
             </div>
 
+            {/* 본사, 지점 창고는 활성 기준이라 1개 이상이면 활성 점과 같은 초록, 비활성은 회색 */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile
                     label="본사 창고"
                     value={hqCount.data}
+                    valueTone={hqCount.data ? 'success' : undefined}
                     isError={hqCount.isError}
                     onRetry={refresh}
                     onClick={() => toggleTile({ type: 'HQ' })}
@@ -124,6 +136,7 @@ export function WarehousesPage() {
                 <KpiTile
                     label="지점 창고"
                     value={branchCount.data}
+                    valueTone={branchCount.data ? 'success' : undefined}
                     isError={branchCount.isError}
                     onRetry={refresh}
                     onClick={() => toggleTile({ type: 'BRANCH' })}
@@ -132,6 +145,7 @@ export function WarehousesPage() {
                 <KpiTile
                     label="비활성"
                     value={inactiveCount.data}
+                    valueTone={inactiveCount.data ? 'muted' : undefined}
                     isError={inactiveCount.isError}
                     onRetry={refresh}
                     onClick={() => toggleTile({ status: 'INACTIVE' })}
@@ -171,7 +185,7 @@ export function WarehousesPage() {
 
             <DataTable
                 label="창고 목록"
-                columns={makeColumns(canManage ? menuItems : null)}
+                columns={makeColumns(canManage ? rowActions : null)}
                 rowKey={(row) => row.code}
                 data={warehouses.data}
                 isError={warehouses.isError}
@@ -203,8 +217,8 @@ export function WarehousesPage() {
     )
 }
 
-// 변경 권한이 없으면 ⋮ 열이 없음. 주소만 너비를 비워 남은 폭을 갖게 함
-function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
+// 변경 권한이 없으면 글자 버튼 열이 없음. 주소만 너비를 비워 남은 폭을 갖게 함
+function makeColumns(rowActions: ((row: WarehouseRow) => ReactNode) | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
     const columns: Column<WarehouseRow, WarehouseSortField>[] = [
         { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', width: 144, render: (row) => row.code },
         { key: 'name', header: '창고명', sortField: 'name', width: 192, render: (row) => row.name },
@@ -240,13 +254,13 @@ function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): 
             },
         },
     ]
-    if (menuItems)
+    if (rowActions)
         columns.push({
-            key: 'menu',
+            key: 'actions',
             header: '',
             align: 'right',
-            width: 56,
-            render: (row) => <RowMenu label={`${row.code} 메뉴`} items={menuItems(row)} />,
+            width: 104,
+            render: (row) => <span className="inline-flex gap-3">{rowActions(row)}</span>,
         })
     return columns
 }
