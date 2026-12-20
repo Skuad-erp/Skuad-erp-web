@@ -61,10 +61,12 @@ export function ItemsPage() {
     useLastPageFallback(list, items)
 
     // 숫자 상자는 검색, 필터와 상관없는 전체 기준. 누르면 다른 조건을 지우고 그 상태만(숫자와 목록 건수가 맞게)
+    // 고른 상자를 다시 누르면 전체로(다른 목록 상자와 같음, 12/21). 처음 열면 골라져 있는 활성 상자도 같음
     const activeCount = useItemCount('ACTIVE')
     const inactiveCount = useItemCount('INACTIVE')
     const isOnly = (tileStatus: 'INACTIVE' | undefined) => !keyword && !category && status === tileStatus
-    const toggleInactive = () => (isOnly('INACTIVE') ? list.resetFilters() : list.resetFilters({ filters: { status: 'INACTIVE' } }))
+    const toggleTile = (tileStatus: 'INACTIVE' | undefined) =>
+        list.resetFilters({ filters: { status: isOnly(tileStatus) ? 'ALL' : tileStatus } })
 
     // 추가, 수정 모달: 열 때마다 key를 바꿔 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const [form, setForm] = useState<{ key: number; open: boolean; target: ItemFormTarget } | null>(null)
@@ -133,7 +135,7 @@ export function ItemsPage() {
                     valueTone={activeCount.data ? 'success' : undefined}
                     isError={activeCount.isError}
                     onRetry={refresh}
-                    onClick={() => list.resetFilters()}
+                    onClick={() => toggleTile(undefined)}
                     selected={isOnly(undefined)}
                 />
                 <KpiTile
@@ -142,7 +144,7 @@ export function ItemsPage() {
                     valueTone={inactiveCount.data ? 'muted' : undefined}
                     isError={inactiveCount.isError}
                     onRetry={refresh}
-                    onClick={toggleInactive}
+                    onClick={() => toggleTile('INACTIVE')}
                     selected={isOnly('INACTIVE')}
                 />
             </div>
