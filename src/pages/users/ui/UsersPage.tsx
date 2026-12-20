@@ -1,12 +1,13 @@
 // US-01 사용자 목록(ADMIN). 줄을 누르면 ?selected=사번으로 오른쪽 상세 패널(US-03)
-// 행 메뉴는 수정부터(상세는 줄 클릭이라 메뉴에서 뺌, 12/20)
+// 행 메뉴(⋮) 대신 상태 칸 버튼으로 정지, 정지 해제, 줄 끝 [수정](12/21, 부품, 창고, 공급사 목록과 같게)
+// 비밀번호 초기화는 상세 패널에서(줄에 버튼을 하나 더 두면 패널을 연 표 폭을 넘음)
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { IconBuilding, IconCircleCheck, IconPlus, IconShield } from '@tabler/icons-react'
 import { useTenancies, useUsers, userKeys, type UserRow, type UserSortField } from '@/shared/api'
 import { ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, ResetButton, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
+import { Button, DataTable, ResetButton, SearchInput, Select, StatusButton, TextAction, type Column } from '@/shared/ui'
 import { USER_LIST, USER_ROLE_OPTIONS, USER_STATUS_OPTIONS, USER_STATUS_VIEW } from '../model/userList'
 import { UserActionDialogs, type UserAction, type UserActionKind } from './UserActionDialogs'
 import { UserDetailPanel } from './UserDetailPanel'
@@ -60,17 +61,10 @@ export function UsersPage() {
     const openForm = (target: UserFormTarget) => setForm((prev) => ({ key: (prev?.key ?? 0) + 1, open: true, target }))
     const closeForm = () => setForm((prev) => prev && { ...prev, open: false })
 
-    // 행 메뉴. 정지 계정은 정지 대신 정지 해제, ADMIN 줄(본인)은 수정만(서버가 정지, 초기화를 막음)
-    const menuItems = (row: UserRow): RowMenuItem[] => {
-        const edit: RowMenuItem = { label: '수정', onSelect: () => openForm({ mode: 'edit', employeeNumber: row.employeeNumber }) }
-        if (row.role === 'ADMIN') return [edit]
-        return [
-            edit,
-            { label: '비밀번호 초기화', onSelect: () => ask('reset', row) },
-            row.status === 'SUSPENDED'
-                ? { label: '정지 해제', onSelect: () => ask('resume', row) }
-                : { label: '정지', danger: true, dividerBefore: true, onSelect: () => ask('suspend', row) },
-        ]
+    // 줄 안 버튼. 정지 계정은 정지 해제, 나머지(활성, 변경 대기)는 정지. 둘 다 확인 모달
+    const manage: RowManage = {
+        edit: (row) => openForm({ mode: 'edit', employeeNumber: row.employeeNumber }),
+        toggleSuspend: (row) => ask(row.status === 'SUSPENDED' ? 'resume' : 'suspend', row),
     }
 
     // [새로고침], [다시 시도]: 사용자 목록 키 전체
@@ -130,7 +124,7 @@ export function UsersPage() {
                 <div className="flex min-w-0 flex-1 flex-col">
                     <DataTable
                         label="사용자 목록"
-                        columns={makeColumns(tenancyName, menuItems)}
+                        columns={makeColumns(tenancyName, manage)}
                         rowKey={(row) => row.employeeNumber}
                         data={users.data}
                         isError={users.isError}
@@ -159,13 +153,12 @@ export function UsersPage() {
     )
 }
 
+type RowManage = { edit: (row: UserRow) => void; toggleSuspend: (row: UserRow) => void }
+
 // 소속 열은 이름을 보여 주지만 정렬은 코드 기준(서버가 소속 이름을 보관하지 않음)
 // 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림). 모든 열에 너비를 줘 남는 폭은 열마다 나눠 가짐
-// (소속만 비우면 소속 열 혼자 넓어짐, 12/20). 합 728은 1440에서 상세 패널을 연 표 폭(738)보다 작게
-function makeColumns(
-    tenancyName: (code: string) => string,
-    menuItems: (row: UserRow) => RowMenuItem[],
-): readonly Column<UserRow, UserSortField>[] {
+// (소속만 비우면 소속 열 혼자 넓어짐, 12/20). 합 736은 1440에서 상세 패널을 연 표 폭(738)보다 작게
+function makeColumns(tenancyName: (code: string) => string, manage: RowManage): readonly Column<UserRow, UserSortField>[] {
     return [
         { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 96, render: (row) => row.employeeNumber },
         { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 96, render: (row) => row.name },
@@ -176,21 +169,41 @@ function makeColumns(
             header: '상태',
             sortField: 'status',
             width: 104,
-            render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
+            // ADMIN 줄(본인)은 글자만: 서버가 본인 정지를 막음. 버튼 폭 88은 칸 안(104에서 여백 12를 뺀 92)
+            render: (row) => {
+                const view = USER_STATUS_VIEW[row.status]
+                if (row.role === 'ADMIN') return <StatusButton tone={view.tone} label={view.label} wide keepPlace />
+                const resume = row.status === 'SUSPENDED'
+                return (
+                    <StatusButton
+                        tone={view.tone}
+                        label={view.label}
+                        onClick={() => manage.toggleSuspend(row)}
+                        wide
+                        aria-label={`${row.employeeNumber} ${view.label}, 누르면 ${resume ? '정지 해제' : '정지'}`}
+                        title={resume ? '정지 해제하기' : '정지하기'}
+                    />
+                )
+            },
         },
         {
             key: 'lastLoginAt',
             header: '마지막 로그인',
             sortField: 'lastLoginAt',
-            width: 144,
+            // 가장 긴 값 '2026-12-21 09:30'과 칸 여백. 줄 끝 [수정] 열을 넣으며 144에서 줄임(12/21)
+            width: 136,
             render: (row) => row.lastLoginAt ?? <span className="text-text-hint">—</span>,
         },
+        // 줄 끝 [수정]. 창고 목록과 같은 폭
         {
-            key: 'menu',
+            key: 'edit',
             header: '',
-            align: 'right',
-            width: 56,
-            render: (row) => <RowMenu label={`${row.employeeNumber} 메뉴`} items={menuItems(row)} />,
+            width: 72,
+            render: (row) => (
+                <TextAction label={`${row.employeeNumber} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         },
     ]
 }
