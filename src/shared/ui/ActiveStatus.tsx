@@ -8,9 +8,9 @@ type ActiveStatusProps = {
     onToggle?: () => void // 없으면 글자만(권한 없음)
 }
 
-// 단위 칩처럼 테두리를 늘 둬 누를 수 있는 칸인 게 보이게
+// 테두리를 늘 둬 누를 수 있는 칸인 게 보이게. 색은 [초기화] 같은 흰 버튼과 같은 border-input
 const BUTTON =
-    'inline-flex h-7 cursor-pointer items-center rounded-full border border-divider bg-white px-2.5 hover:border-border-input hover:bg-surface-subtle'
+    'inline-flex h-7 cursor-pointer items-center rounded-full border border-border-input bg-white px-2.5 hover:border-text-secondary hover:bg-surface-subtle'
 
 export function ActiveStatus({ active, name, onToggle }: ActiveStatusProps) {
     const status = <StatusDot tone={active ? 'success' : 'muted'}>{active ? '활성' : '비활성'}</StatusDot>
