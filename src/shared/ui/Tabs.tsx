@@ -1,5 +1,5 @@
 // 탭(WAI-ARIA 탭 패턴). 화살표로 옮기면 바로 그 탭을 고름(내용이 이미 받은 데이터라)
-// TODO: 모양은 Figma 확인 전 가정
+// 카드 제목 줄 자리에 놓는 모양. 옆 카드 제목과 높이, 글자를 맞춤
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 export type TabOption<T extends string> = { value: T; label: string }
@@ -9,10 +9,11 @@ type TabsProps<T extends string> = {
     tabs: readonly TabOption<T>[]
     value: T
     onChange: (value: T) => void
+    aside?: ReactNode // 탭 줄 오른쪽 끝 안내(탭 목록 밖)
     children: ReactNode // 고른 탭의 내용. tabpanel로 감싸 고른 탭과 이음
 }
 
-export function Tabs<T extends string>({ label, tabs, value, onChange, children }: TabsProps<T>) {
+export function Tabs<T extends string>({ label, tabs, value, onChange, aside, children }: TabsProps<T>) {
     const baseId = useId()
     const listRef = useRef<HTMLDivElement>(null)
     const tabId = (tab: T) => `${baseId}-tab-${tab}`
@@ -35,28 +36,31 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, children 
 
     return (
         <>
-            <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex gap-6 border-b border-divider px-6">
-                {tabs.map((tab) => {
-                    const selected = tab.value === value
-                    return (
-                        <button
-                            key={tab.value}
-                            type="button"
-                            role="tab"
-                            id={tabId(tab.value)}
-                            aria-selected={selected}
-                            // 내용은 고른 탭 것만 그려서 aria-controls도 고른 탭만
-                            aria-controls={selected ? panelId : undefined}
-                            tabIndex={selected ? 0 : -1}
-                            onClick={() => onChange(tab.value)}
-                            className={`-mb-px h-11 cursor-pointer border-b-2 ${
-                                selected ? 'border-primary text-body-strong text-primary' : 'border-transparent text-body text-text-secondary'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    )
-                })}
+            <div className="flex items-center gap-4 border-b border-divider px-6">
+                <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex gap-6">
+                    {tabs.map((tab) => {
+                        const selected = tab.value === value
+                        return (
+                            <button
+                                key={tab.value}
+                                type="button"
+                                role="tab"
+                                id={tabId(tab.value)}
+                                aria-selected={selected}
+                                // 내용은 고른 탭 것만 그려서 aria-controls도 고른 탭만
+                                aria-controls={selected ? panelId : undefined}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => onChange(tab.value)}
+                                className={`-mb-px h-13 cursor-pointer border-b-2 text-body-strong ${
+                                    selected ? 'border-primary text-text' : 'border-transparent text-text-hint'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        )
+                    })}
+                </div>
+                {aside && <div className="ml-auto">{aside}</div>}
             </div>
             {/* 내용에 포커스 갈 곳이 없을 수 있어 패널 자체가 Tab으로 한 번 서게 함 */}
             <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)} tabIndex={0}>

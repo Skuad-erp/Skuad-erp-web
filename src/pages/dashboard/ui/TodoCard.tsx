@@ -1,8 +1,9 @@
 // DA-01 할 일 카드: 승인 대기, 출고 대기 탭마다 최신 7건. 숫자 상자와 같은 키라 요청은 한 번만 감
+// 제목 줄 자리를 탭이 차지해서 Card(제목 줄이 있는 카드)를 안 씀
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useSalesDashboard, type SalesOrderWaiting } from '@/shared/api'
-import { Card, Tabs } from '@/shared/ui'
+import { Tabs } from '@/shared/ui'
 import { TODO_TAB_TEXT, TODO_TABS, useBranchName, type TodoTab } from '../model/dashboard'
 import { DashboardTable, type DashboardColumn } from './DashboardTable'
 
@@ -37,8 +38,14 @@ export function TodoCard() {
     ]
 
     return (
-        <Card title="할 일" hint="최신 7건">
-            <Tabs label="할 일" tabs={TODO_TABS} value={tab} onChange={setTab}>
+        <section aria-label="할 일" className="rounded-lg border border-divider bg-white">
+            <Tabs
+                label="할 일"
+                tabs={TODO_TABS}
+                value={tab}
+                onChange={setTab}
+                aside={<p className="text-caption text-text-secondary">최신 7건</p>}
+            >
                 <DashboardTable
                     label={`${tab === 'REQUESTED' ? '승인 대기' : '출고 대기'} 발주 요청`}
                     columns={columns}
@@ -48,6 +55,6 @@ export function TodoCard() {
                     error={failed ? { title: '할 일을 불러오지 못했습니다', onRetry: () => void sales.refetch() } : undefined}
                 />
             </Tabs>
-        </Card>
+        </section>
     )
 }

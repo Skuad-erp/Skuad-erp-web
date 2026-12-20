@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { IconRefresh } from '@tabler/icons-react'
 import { useActiveItemCount, useInventoryDashboard, useProcurementDashboard, useSalesDashboard } from '@/shared/api'
 import { Button, KpiTile } from '@/shared/ui'
+import { confirmedPurchaseOrdersUrl, recentAdjustmentsUrl, salesOrdersUrl } from '../model/dashboard'
 import { DelayedOrdersCard } from './DelayedOrdersCard'
 import { TodoCard } from './TodoCard'
 
@@ -34,7 +35,7 @@ export function DashboardPage() {
                 </Button>
             </div>
 
-            {/* 재고 줄. 누르는 상자는 옮겨 간 목록에서 같은 숫자가 보이는 조건으로 감 */}
+            {/* 누르는 상자는 옮겨 간 목록에서 같은 숫자가 보이는 조건으로 감 */}
             <div role="group" aria-label="재고 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
                     label="총 SKU"
@@ -64,25 +65,39 @@ export function DashboardPage() {
                     value={stock?.recentAdjustmentCount}
                     isError={inventory.isError}
                     onRetry={() => void inventory.refetch()}
+                    onClick={() => navigate(recentAdjustmentsUrl())}
                 />
             </div>
 
-            {/* 주문 줄은 보기 전용: 목록은 기간 제한이 있어 옮겨 가면 숫자가 달라짐 */}
             <div role="group" aria-label="주문 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
                     label="구매 입고 대기"
                     value={po?.confirmedCount}
                     isError={procurement.isError}
                     onRetry={() => void procurement.refetch()}
+                    onClick={() => navigate(confirmedPurchaseOrdersUrl())}
                 />
+                {/* 보기 전용: 구매 주문 목록에 도착 예정일 필터가 없어 이 숫자만 골라 보일 수 없음 */}
                 <KpiTile
                     label="구매 7일 내 도착 예정"
                     value={po?.dueWithin7DaysCount}
                     isError={procurement.isError}
                     onRetry={() => void procurement.refetch()}
                 />
-                <KpiTile label="발주 승인 대기" value={so?.requestedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
-                <KpiTile label="발주 출고 대기" value={so?.approvedCount} isError={sales.isError} onRetry={() => void sales.refetch()} />
+                <KpiTile
+                    label="발주 승인 대기"
+                    value={so?.requestedCount}
+                    isError={sales.isError}
+                    onRetry={() => void sales.refetch()}
+                    onClick={() => navigate(salesOrdersUrl('REQUESTED'))}
+                />
+                <KpiTile
+                    label="발주 출고 대기"
+                    value={so?.approvedCount}
+                    isError={sales.isError}
+                    onRetry={() => void sales.refetch()}
+                    onClick={() => navigate(salesOrdersUrl('APPROVED'))}
+                />
             </div>
 
             {/* items-start: 두 카드가 각자 내용 높이 */}
