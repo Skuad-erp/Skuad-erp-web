@@ -1,8 +1,24 @@
 // DA-01 대시보드 표시 계산
-import { useTenancies, useWarehouseOptions, type PurchaseOrderDelay, type SalesOrderDelay } from '@/shared/api'
+import {
+    PURCHASE_ORDER_MAX_DAYS,
+    SALES_ORDER_MAX_DAYS,
+    useTenancies,
+    useWarehouseOptions,
+    type PurchaseOrderDelay,
+    type SalesOrderDelay,
+} from '@/shared/api'
+import { addDays, seoulToday } from '@/shared/lib'
 import type { TabOption } from '@/shared/ui'
 
 export type TodoTab = 'REQUESTED' | 'APPROVED'
+
+// 숫자 상자가 여는 목록 주소. 대시보드 주문 숫자는 기간 제한이 없어 목록도 가장 긴 기간(365일)으로 엶
+// 기본 90일로 열면 오래 대기 중인 주문(시드 5월 주문 등)이 빠져 숫자가 달라짐
+const fromDaysAgo = (days: number) => addDays(seoulToday(), -(days - 1))
+export const salesOrdersUrl = (status: TodoTab) => `/sales-orders?statuses=${status}&startDate=${fromDaysAgo(SALES_ORDER_MAX_DAYS)}`
+export const confirmedPurchaseOrdersUrl = () => `/purchase-orders?statuses=CONFIRMED&startDate=${fromDaysAgo(PURCHASE_ORDER_MAX_DAYS)}`
+// 최근 7일(오늘 포함) 조정 이력. 실사 일치(변동 0)는 이력이 없어(FR-AD-03) 목록이 숫자보다 적을 수 있음
+export const recentAdjustmentsUrl = () => `/inventory/history?types=ADJUST&startDate=${fromDaysAgo(7)}`
 
 // 할 일 탭. 처음엔 승인 대기
 export const TODO_TABS = [
