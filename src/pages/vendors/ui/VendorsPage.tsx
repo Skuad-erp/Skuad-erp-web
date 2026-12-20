@@ -110,15 +110,14 @@ function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'
         {
             key: 'status',
             header: '상태',
-            width: 112,
+            width: 88,
             render: (row) => <ActiveStatus active={row.active} name={row.vendorCode} onToggle={() => manage.toggle(row)} />,
         },
         // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 공급사도 수정할 수 있음
         {
             key: 'edit',
             header: '',
-            align: 'right',
-            width: 80,
+            width: 72,
             render: (row) => (
                 <TextAction label={`${row.vendorCode} 수정`} onClick={() => manage.edit(row)}>
                     수정

@@ -217,7 +217,7 @@ const dateOf = (value: string) => value.slice(0, 10)
 type RowManage = { edit: (row: ItemRow) => void; toggle: (row: ItemRow) => void }
 
 // 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 상태는 글자만, [수정] 열 없음
-// 너비는 부품명만 비워 남은 폭을 갖게 함
+// 너비는 부품명만 비워 남은 폭을 갖게 함. 상태는 [수정] 바로 앞(창고, 공급사와 같은 자리, 12/20)
 function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSortField>[] {
     const columns: Column<ItemRow, ItemSortField>[] = [
         { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', width: 168, render: (row) => row.sku },
@@ -243,23 +243,22 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             width: 128,
             render: (row) => formatNumber(row.defaultSafetyStock),
         },
+        { key: 'createdAt', header: '등록일', sortField: 'createdAt', width: 104, render: (row) => dateOf(row.createdAt) },
+        { key: 'updatedAt', header: '수정일', sortField: 'updatedAt', width: 104, render: (row) => dateOf(row.updatedAt) },
         {
             key: 'status',
             header: '상태',
             sortField: 'active',
-            width: 104,
+            width: 88,
             render: (row) => <ActiveStatus active={row.active} name={row.sku} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
-        { key: 'createdAt', header: '등록일', sortField: 'createdAt', width: 104, render: (row) => dateOf(row.createdAt) },
-        { key: 'updatedAt', header: '수정일', sortField: 'updatedAt', width: 104, render: (row) => dateOf(row.updatedAt) },
     ]
     // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 부품은 재활성한 뒤에 수정
     if (manage)
         columns.push({
             key: 'edit',
             header: '',
-            align: 'right',
-            width: 80,
+            width: 72,
             render: (row) =>
                 row.active && (
                     <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>

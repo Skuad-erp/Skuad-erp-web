@@ -237,7 +237,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
             key: 'status',
             header: '상태',
             sortField: 'active',
-            width: 112,
+            width: 88,
             render: (row) => <ActiveStatus active={row.active} name={row.code} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
     ]
@@ -246,8 +246,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
         columns.push({
             key: 'edit',
             header: '',
-            align: 'right',
-            width: 80,
+            width: 72,
             render: (row) => (
                 <TextAction label={`${row.code} 수정`} onClick={() => manage.edit(row)}>
                     수정
