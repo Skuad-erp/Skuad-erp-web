@@ -1,11 +1,12 @@
 // 필터 줄 검색칸. 입력을 멈추고 300ms 뒤 자동 검색, Enter는 바로. 비우면 검색 해제
-// 폭은 모든 목록에서 같게 고정(남은 폭을 채우면 필터가 적은 화면에서 너무 길어짐)
+// 폭은 모든 목록에서 같게 288(남은 폭을 채우면 필터가 적은 화면에서 너무 길어짐)
+// 필터 줄이 넘칠 때만 160까지 줄어듦(자리표시 글자가 들어가는 폭). 재고 이력이 1440 한 줄에 들어가게(12/21)
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 import { IconSearch } from '@tabler/icons-react'
 
 const DEBOUNCE_MS = 300
 const BOX =
-    'flex h-10 w-72 shrink-0 items-center gap-2 rounded-md border border-border-input bg-white pr-3.5 pl-3 focus-within:border-primary'
+    'flex h-10 w-72 min-w-40 items-center gap-2 rounded-md border border-border-input bg-white pr-3.5 pl-3 focus-within:border-primary'
 
 type SearchInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'className'> & {
     label: string // 화면에 안 보이는 이름(자리표시 글자는 입력하면 사라져서)

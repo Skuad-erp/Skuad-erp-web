@@ -79,7 +79,8 @@ export function PeriodFilter({ label, rule, period, onChange, presets }: PeriodF
 const DATE_WIDTH = 'w-34 shrink-0'
 
 // 빠른 기간 묶음과 버튼. 버튼 폭은 고정(눌리면 굵어져도 옆 버튼이 밀리지 않게), 포커스 테두리는 묶음에 잘리지 않게 안쪽으로
+// 폭 48은 굵은 '6개월'(33)과 양옆 여백. 재고 이력 필터가 1440 한 줄에 들어가게 56에서 줄임(12/21)
 const PRESET_GROUP = 'ml-1.5 flex h-10 shrink-0 overflow-hidden rounded-md border border-border-input'
-const PRESET_BUTTON = 'w-14 cursor-pointer text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
+const PRESET_BUTTON = 'w-12 cursor-pointer text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
 
 const minDate = (a: string, b: string) => (a < b ? a : b)
