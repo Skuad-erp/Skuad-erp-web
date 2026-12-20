@@ -91,7 +91,7 @@ export function VendorsPage() {
                 open={deactivating !== null}
                 title="공급사 비활성"
                 target={deactivating ? `${deactivating.vendorCode} ${deactivating.name}` : ''}
-                result="비활성으로 바꾸면 새 구매 주문에서 고를 수 없습니다."
+                result="비활성으로 바꾸면 새 구매 주문에서 고를 수 없고, 이 공급사로 임시저장한 주문은 저장, 확정할 수 없습니다."
                 confirmLabel="비활성"
                 pending={deactivate.isPending}
                 onConfirm={() => deactivating && changeActive(deactivate, deactivating, false, () => setDeactivating(null))}

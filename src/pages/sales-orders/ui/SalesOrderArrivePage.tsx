@@ -345,6 +345,7 @@ function ArriveInfoCard({ register, control, errors, shippedDate, branchLabel, u
                             <DateInput
                                 id={`${id}-date`}
                                 label="도착일"
+                                required
                                 value={field.value}
                                 onChange={field.onChange}
                                 onBlur={field.onBlur}

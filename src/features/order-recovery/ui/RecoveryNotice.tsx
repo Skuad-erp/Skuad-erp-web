@@ -28,7 +28,7 @@ export function RecoveryNotice({ lock, actionLabel: label, subject, orderNumber,
             <Notice tone="warning" title={`${prefix}처리 결과를 확인하고 있습니다`}>
                 <p>
                     {lock.cause === 'applied'
-                        ? `이미 처리된 요청이라 ${subject} 상태를 다시 불러오고 있습니다.`
+                        ? `같은 처리가 다른 내용으로 이미 반영돼 ${subject} 상태를 다시 불러오고 있습니다.`
                         : `${label} 응답을 받지 못해 ${subject} 상태를 다시 불러오고 있습니다.`}{' '}
                     {lockText}
                 </p>
@@ -39,7 +39,7 @@ export function RecoveryNotice({ lock, actionLabel: label, subject, orderNumber,
             <Notice tone="warning" title={`${prefix}처리 결과를 확인하지 못했습니다`}>
                 <p>
                     {lock.cause === 'applied'
-                        ? `이미 처리된 요청입니다. [다시 확인]을 눌러도 ${subject} 상태가 그대로면 관리자에게 문의해 주세요.`
+                        ? `같은 처리가 다른 내용으로 이미 반영됐습니다. 다시 보내지 말고, [다시 확인]을 눌러도 ${subject} 상태가 그대로면 관리자에게 문의해 주세요.`
                         : `${label} 요청이 반영됐는지 아직 모릅니다. 연결 상태를 확인한 뒤 [다시 확인]을 눌러 주세요.`}{' '}
                     {lockText}
                 </p>

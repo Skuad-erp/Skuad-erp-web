@@ -191,6 +191,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                                 <DateInput
                                     id="desiredArrivalDate"
                                     label="도착 희망일"
+                                    required
                                     value={field.value}
                                     onChange={field.onChange}
                                     onBlur={field.onBlur}

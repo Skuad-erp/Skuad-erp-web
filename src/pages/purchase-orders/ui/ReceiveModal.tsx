@@ -138,6 +138,7 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
                             <DateInput
                                 id={`${fieldId}-date`}
                                 label="입고일"
+                                required
                                 value={field.value}
                                 onChange={field.onChange}
                                 onBlur={field.onBlur}

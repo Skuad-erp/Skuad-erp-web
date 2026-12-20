@@ -13,6 +13,7 @@ type DateInputProps = {
     id?: string // 보이는 label의 htmlFor
     ref?: Ref<HTMLButtonElement> // 폼의 setFocus, 오류 칸 포커스
     readOnly?: boolean // 결과를 모르는 요청의 값으로 고정
+    required?: boolean // 버튼에는 aria-required가 없어 읽는 이름에 '필수'를 넣음(칸 옆 *는 aria-hidden)
     invalid?: boolean
     describedBy?: string
     className?: string // 너비. 없으면 부모 폭
@@ -28,6 +29,7 @@ export function DateInput({
     id,
     ref,
     readOnly = false,
+    required = false,
     invalid = false,
     describedBy,
     className = '',
@@ -48,7 +50,7 @@ export function DateInput({
                 ref={ref}
                 id={id}
                 type="button"
-                aria-label={`${label}, ${value || '날짜 없음'}`}
+                aria-label={`${label}${required ? ', 필수' : ''}, ${value || '날짜 없음'}`}
                 aria-describedby={describedBy}
                 aria-invalid={invalid || undefined}
                 aria-disabled={readOnly || undefined}

@@ -311,6 +311,7 @@ function ShipDateCard({ control, error, fixed }: ShipDateCardProps) {
                         <DateInput
                             id={id}
                             label="출고일"
+                            required
                             value={field.value}
                             onChange={field.onChange}
                             onBlur={field.onBlur}
