@@ -1,5 +1,5 @@
 // US-01 사용자 목록(ADMIN). 줄을 누르면 ?selected=사번으로 오른쪽 상세 패널(US-03)
-// 행 메뉴에는 정보 수정이 없고 패널 아래에만 있음
+// 행 메뉴는 수정부터(상세는 줄 클릭이라 메뉴에서 뺌, 12/20)
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
@@ -60,16 +60,16 @@ export function UsersPage() {
     const openForm = (target: UserFormTarget) => setForm((prev) => ({ key: (prev?.key ?? 0) + 1, open: true, target }))
     const closeForm = () => setForm((prev) => prev && { ...prev, open: false })
 
-    // 행 메뉴. 정지 계정은 정지 대신 정지 해제, ADMIN 줄(본인)은 상세만
+    // 행 메뉴. 정지 계정은 정지 대신 정지 해제, ADMIN 줄(본인)은 수정만(서버가 정지, 초기화를 막음)
     const menuItems = (row: UserRow): RowMenuItem[] => {
-        const detail: RowMenuItem = { label: '상세', onSelect: () => select(row) }
-        if (row.role === 'ADMIN') return [detail]
+        const edit: RowMenuItem = { label: '수정', onSelect: () => openForm({ mode: 'edit', employeeNumber: row.employeeNumber }) }
+        if (row.role === 'ADMIN') return [edit]
         return [
-            detail,
-            { label: '비밀번호 초기화', dividerBefore: true, onSelect: () => ask('reset', row) },
+            edit,
+            { label: '비밀번호 초기화', onSelect: () => ask('reset', row) },
             row.status === 'SUSPENDED'
                 ? { label: '정지 해제', onSelect: () => ask('resume', row) }
-                : { label: '정지', danger: true, onSelect: () => ask('suspend', row) },
+                : { label: '정지', danger: true, dividerBefore: true, onSelect: () => ask('suspend', row) },
         ]
     }
 
@@ -160,7 +160,8 @@ export function UsersPage() {
 }
 
 // 소속 열은 이름을 보여 주지만 정렬은 코드 기준(서버가 소속 이름을 보관하지 않음)
-// 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림). 너비는 소속만 비워 남은 폭을 갖게 함
+// 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림). 모든 열에 너비를 줘 남는 폭은 열마다 나눠 가짐
+// (소속만 비우면 소속 열 혼자 넓어짐, 12/20). 합 728은 1440에서 상세 패널을 연 표 폭(738)보다 작게
 function makeColumns(
     tenancyName: (code: string) => string,
     menuItems: (row: UserRow) => RowMenuItem[],
@@ -168,13 +169,13 @@ function makeColumns(
     return [
         { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 96, render: (row) => row.employeeNumber },
         { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 96, render: (row) => row.name },
-        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', render: (row) => tenancyName(row.tenancyCode) },
-        { key: 'role', header: '권한', sortField: 'role', width: 112, render: (row) => ROLE_LABEL[row.role] },
+        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', width: 128, render: (row) => tenancyName(row.tenancyCode) },
+        { key: 'role', header: '권한', sortField: 'role', width: 104, render: (row) => ROLE_LABEL[row.role] },
         {
             key: 'status',
             header: '상태',
             sortField: 'status',
-            width: 112,
+            width: 104,
             render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
         },
         {
