@@ -1,5 +1,4 @@
 // DA-01 도착 지연 카드: 구매와 판매의 지연 줄을 합친 표. 한쪽만 실패하면 받은 쪽 줄과 실패 안내
-import { Link } from 'react-router'
 import { useProcurementDashboard, useSalesDashboard } from '@/shared/api'
 import { Card } from '@/shared/ui'
 import { mergeDelayedOrders, useBranchName, useWarehouseName, type DelayedRow } from '../model/dashboard'
@@ -30,11 +29,7 @@ export function DelayedOrdersCard() {
             tone: 'strong',
             // 첫 열이라 왼쪽 여백이 커서 번호(약 102px)와 여백 22px이 들어가는 폭
             width: 128,
-            render: (row) => (
-                <Link to={row.to} className="hover:underline">
-                    {row.orderNumber}
-                </Link>
-            ),
+            render: (row) => row.orderNumber,
         },
         // PO는 납품 창고, SO는 요청 지점. 이름은 서로 다른 목록에서 찾음
         {
@@ -76,6 +71,7 @@ export function DelayedOrdersCard() {
                     columns={columns}
                     rows={rows}
                     rowKey={(row) => `${row.orderType}-${row.orderNumber}`}
+                    rowTo={(row) => row.to}
                     empty="도착이 늦은 주문이 없습니다"
                     error={
                         bothFailed

@@ -1,5 +1,7 @@
 // 대시보드 카드 안의 작은 표. DataTable은 페이지, 정렬이 필수라 안 쓰고 모양만 맞춤
+// rowTo를 주면 줄 어디를 눌러도 그 주소로 감(12/20). 키보드와 새 탭 열기는 첫 칸 링크로
 import type { ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { Button, StateMessage } from '@/shared/ui'
 
 export type DashboardColumn<T> = {
@@ -17,13 +19,15 @@ type DashboardTableProps<T> = {
     rowKey: (row: T) => string
     empty: string // 정상 0건 안내
     error?: { title: string; onRetry: () => void } // 데이터 없이 실패했을 때만
+    rowTo?: (row: T) => string // 줄을 누르면 갈 주소
 }
 
 const CELL_X = 'px-1.5 first:pl-4 last:pr-4' // DataTable과 같은 칸 좌우 여백
 const TONE = { strong: 'text-body-strong text-text', muted: 'text-body text-text-secondary' } as const
 const SKELETON_ROWS = 3
 
-export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }: DashboardTableProps<T>) {
+export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error, rowTo }: DashboardTableProps<T>) {
+    const navigate = useNavigate()
     if (error) {
         return (
             <StateMessage
@@ -61,15 +65,26 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error }
                 <tbody>
                     {rows
                         ? rows.map((row) => (
-                              <tr key={rowKey(row)}>
-                                  {columns.map((col) => (
+                              <tr
+                                  key={rowKey(row)}
+                                  // 링크를 직접 누르면 링크가 옮겨 줌(두 번 이동하지 않게 여기선 건너뜀)
+                                  onClick={rowTo ? (e) => !(e.target as Element).closest('a') && navigate(rowTo(row)) : undefined}
+                                  className={rowTo ? 'cursor-pointer hover:bg-surface-subtle' : undefined}
+                              >
+                                  {columns.map((col, i) => (
                                       <td
                                           key={col.key}
                                           className={`h-11 truncate border-b border-divider ${CELL_X} ${
                                               col.tone ? TONE[col.tone] : 'text-body text-text'
                                           } text-left`}
                                       >
-                                          {col.render(row)}
+                                          {rowTo && i === 0 ? (
+                                              <Link to={rowTo(row)} className="block truncate">
+                                                  {col.render(row)}
+                                              </Link>
+                                          ) : (
+                                              col.render(row)
+                                          )}
                                       </td>
                                   ))}
                               </tr>
