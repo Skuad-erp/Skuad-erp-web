@@ -130,7 +130,7 @@ export type SalesOrderDetail = {
     shippedBy: string | null // 출고 담당 사번, 시드 주문은 없음
     shippedByName: string | null
     shippedDate: string | null // 실제 출고일(업무일 yyyy-MM-dd), 출고됨부터
-    shippedAt: string | null // 출고 처리 시각, 화면에는 아직 안 씀
+    shippedAt: string | null // 출고 처리 시각. 상세의 처리 시간(KPI 1) 계산에 씀
     receivedBy: string | null // 도착 확인자 사번, 시드 주문은 없음
     receivedByName: string | null
     receivedDate: string | null // 실제 도착일(업무일), 도착완료만

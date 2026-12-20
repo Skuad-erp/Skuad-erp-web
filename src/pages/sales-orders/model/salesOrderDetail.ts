@@ -32,6 +32,30 @@ export const labelOf = <T extends string>(labels: Record<T, string>, code: T) =>
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 export const formatDateWithWeekday = (date: string) => `${date} (${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]})`
 
+// KPI 1 발주 처리 시간: 요청 저장 시각부터 출고 처리 시각까지, 목표 4시간 이내(백엔드 요구사항 7.4 프로젝트 KPI)
+export const SHIP_TARGET_HOURS = 4
+export type ShipLeadTime = { minutes: number; withinTarget: boolean }
+
+// 둘 중 하나라도 없으면(시드 주문) null. 계산에서 빼야 해서 시각을 지어내지 않음
+export function shipLeadTimeOf(requestedAt: string | null, shippedAt: string | null): ShipLeadTime | null {
+    if (!requestedAt || !shippedAt) return null
+    // 둘 다 오프셋 없는 서울 시각이라 같은 기준(UTC)으로 읽어 빼면 됨. 서울은 서머타임이 없음
+    const ms = Date.parse(`${shippedAt.slice(0, 19)}Z`) - Date.parse(`${requestedAt.slice(0, 19)}Z`)
+    if (Number.isNaN(ms)) return null
+    const seconds = Math.max(0, Math.floor(ms / 1000))
+    return { minutes: Math.floor(seconds / 60), withinTarget: seconds <= SHIP_TARGET_HOURS * 3600 }
+}
+
+// '2시간 15분', '1일 3시간', '1분 미만'. 0인 단위는 뺌
+export function formatLeadTime(minutes: number) {
+    const days = Math.floor(minutes / 1440)
+    const hours = Math.floor((minutes % 1440) / 60)
+    const mins = minutes % 60
+    if (days > 0) return hours > 0 ? `${days}일 ${hours}시간` : `${days}일`
+    if (hours > 0) return mins > 0 ? `${hours}시간 ${mins}분` : `${hours}시간`
+    return mins > 0 ? `${mins}분` : '1분 미만'
+}
+
 // 단위별 합계('EA 30'). 다른 단위는 더하지 않고 단위마다 따로 적음, 처음 나온 단위 순서
 export function quantityByUnit(
     lines: readonly SalesOrderLine[],
