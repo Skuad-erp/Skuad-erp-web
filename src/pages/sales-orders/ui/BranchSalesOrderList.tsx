@@ -26,7 +26,7 @@ import {
     type RowMenuItem,
 } from '@/shared/ui'
 import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
-import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
 export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
@@ -144,6 +144,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 isError={orders.isError}
                 onRefresh={refresh}
                 list={list}
+                onRowClick={(row) => navigate(`/sales-orders/${row.soNumber}`)}
                 // 기본 조건이 최근 90일이라 0건이어도 이전 요청은 있을 수 있음
                 emptyHint="최근 90일 기준"
                 emptyAction={
@@ -167,7 +168,7 @@ function makeColumns(
             header: '요청번호',
             tone: 'strong',
             width: 256,
-            render: (row) => <SoNumberLink row={row} />,
+            render: (row) => row.soNumber,
         },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 192, render: (row) => row.requestedDate },
         {
@@ -194,7 +195,11 @@ function makeColumns(
             header: '',
             align: 'right',
             width: 56,
-            render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
+            // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
+            render: (row) => {
+                const items = menuItems(row)
+                return items.length > 0 && <RowMenu label={`${row.soNumber} 메뉴`} items={items} />
+            },
         },
     ]
 }
