@@ -174,8 +174,11 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
                 hint={editing ? '기존 구매 주문에는 이전 이름 유지' : '구매 주문에 이 이름으로 표시'}
                 {...register('name')}
             />
-            <TextField label="담당자" placeholder="예: 홍길동" {...register('contactPerson')} />
-            <TextField label="전화번호" type="tel" placeholder="예: 031-123-4567" {...register('phone')} />
+            {/* 담당자와 전화번호는 짧은 한 묶음이라 한 줄에 반씩(부품 모달 단가, 안전재고와 같음) */}
+            <div className="grid grid-cols-2 gap-4">
+                <TextField label="담당자" placeholder="예: 홍길동" {...register('contactPerson')} />
+                <TextField label="전화번호" type="tel" placeholder="예: 031-123-4567" {...register('phone')} />
+            </div>
             <TextField label="주소" placeholder="예: 경기도 수원시 영통구" {...register('address')} />
         </form>
     )
