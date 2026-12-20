@@ -1,13 +1,23 @@
-// US-01 사용자 목록(ADMIN). 줄을 누르면 ?selected=사번으로 오른쪽 상세 패널(US-03)
+// US-01 사용자 목록(ADMIN). 줄을 누르면 ?selected=사번으로 오른쪽 상세 패널(US-03), 고른 줄을 다시 누르면 닫음
 // 행 메뉴(⋮) 대신 상태 칸 버튼으로 정지, 정지 해제, 줄 끝 [수정](12/21, 부품, 창고, 공급사 목록과 같게)
-// 비밀번호 초기화는 상세 패널에서(줄에 버튼을 하나 더 두면 패널을 연 표 폭을 넘음)
+// 비밀번호 초기화는 상세 패널 아래 버튼(줄에 버튼을 하나 더 두면 패널을 연 표 폭을 넘음)
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { IconBuilding, IconCircleCheck, IconPlus, IconShield } from '@tabler/icons-react'
 import { useTenancies, useUsers, userKeys, type UserRow, type UserSortField } from '@/shared/api'
-import { ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, ResetButton, SearchInput, Select, StatusButton, TextAction, type Column } from '@/shared/ui'
+import { ROLE_LABEL, useLastPageFallback, useListParams, useSlidePanelValue } from '@/shared/lib'
+import {
+    Button,
+    DataTable,
+    ResetButton,
+    SearchInput,
+    Select,
+    SlidePanel,
+    StatusButton,
+    TextAction,
+    type Column,
+} from '@/shared/ui'
 import { USER_LIST, USER_ROLE_OPTIONS, USER_STATUS_OPTIONS, USER_STATUS_VIEW } from '../model/userList'
 import { UserActionDialogs, type UserAction, type UserActionKind } from './UserActionDialogs'
 import { UserDetailPanel } from './UserDetailPanel'
@@ -38,7 +48,9 @@ export function UsersPage() {
 
     // 고른 사용자(처음엔 없음). replace로 바꿔 뒤로 가기에 고른 줄마다 쌓이지 않게
     const [searchParams, setSearchParams] = useSearchParams()
-    const selected = searchParams.get('selected')
+    const selected = searchParams.get('selected') ?? undefined
+    // 닫히는 동안에도 보던 사용자를 그림
+    const panelEmployee = useSlidePanelValue(selected)
     const setSelected = (employeeNumber: string | null) =>
         setSearchParams(
             (prev) => {
@@ -49,9 +61,12 @@ export function UsersPage() {
             },
             { replace: true },
         )
-    const select = (row: UserRow) => setSelected(row.employeeNumber)
+    // 재고 조회처럼 고른 줄을 다시 누르면 닫음
+    const select = (row: UserRow) => setSelected(row.employeeNumber === selected ? null : row.employeeNumber)
+    // 고른 사용자가 지금 표에 없으면 다시 누를 줄이 없어 패널에 닫기(X)를 둠. 목록을 받기 전에는 있는 것으로 봄
+    const selectedInList = users.data?.items.some((row) => row.employeeNumber === panelEmployee) ?? true
 
-    // 확인 모달에 넘길 대상(행 메뉴는 목록 줄, 패널은 상세의 값)
+    // 확인 모달에 넘길 대상(상태 버튼은 목록 줄, 패널의 비밀번호 초기화는 상세의 값)
     const [action, setAction] = useState<UserAction | null>(null)
     const ask = (kind: UserActionKind, user: { employeeNumber: string; name: string }) =>
         setAction({ kind, employeeNumber: user.employeeNumber, name: user.name })
@@ -120,7 +135,7 @@ export function UsersPage() {
             </div>
 
             {/* 패널은 주소에 사번이 있을 때만. 목록이 0건이거나 실패여도 상세를 따로 불러 엶 */}
-            <div className="flex min-h-0 flex-1 gap-4">
+            <div className="flex min-h-0 flex-1">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <DataTable
                         label="사용자 목록"
@@ -135,16 +150,17 @@ export function UsersPage() {
                         isRowSelected={(row) => row.employeeNumber === selected}
                     />
                 </div>
-                {/* key: 다른 사용자를 고르면 패널을 새로 만듦(이전 내용이 잠깐 보이지 않게) */}
-                {selected && (
-                    <UserDetailPanel
-                        key={selected}
-                        employeeNumber={selected}
-                        onClose={() => setSelected(null)}
-                        onAction={ask}
-                        onEdit={(user) => openForm({ mode: 'edit', employeeNumber: user.employeeNumber })}
-                    />
-                )}
+                <SlidePanel open={!!selected}>
+                    {/* key: 다른 사용자를 고르면 패널을 새로 만듦(이전 내용이 잠깐 보이지 않게) */}
+                    {panelEmployee && (
+                        <UserDetailPanel
+                            key={panelEmployee}
+                            employeeNumber={panelEmployee}
+                            onClose={selectedInList ? undefined : () => setSelected(null)}
+                            onReset={(user) => ask('reset', user)}
+                        />
+                    )}
+                </SlidePanel>
             </div>
 
             <UserActionDialogs action={action} onClose={() => setAction(null)} />
@@ -156,20 +172,30 @@ export function UsersPage() {
 type RowManage = { edit: (row: UserRow) => void; toggleSuspend: (row: UserRow) => void }
 
 // 소속 열은 이름을 보여 주지만 정렬은 코드 기준(서버가 소속 이름을 보관하지 않음)
-// 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림). 모든 열에 너비를 줘 남는 폭은 열마다 나눠 가짐
-// (소속만 비우면 소속 열 혼자 넓어짐, 12/20). 합 736은 1440에서 상세 패널을 연 표 폭(738)보다 작게
+// 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림)
+// 상태와 [수정]은 부품, 창고 목록처럼 오른쪽 끝에 붙임(12/21). 그래서 둘은 폭을 고정하고, 남는 폭은 소속, 권한,
+// 마지막 로그인이 똑같이 나눠 가짐(너비를 안 준 열끼리 나눔). 1440에서 패널을 연 표 폭 738이면 세 열이 130씩이라
+// 가장 긴 마지막 로그인 값(115)도 들어감. 사번, 이름은 짧은 값이라 고정
 function makeColumns(tenancyName: (code: string) => string, manage: RowManage): readonly Column<UserRow, UserSortField>[] {
     return [
-        { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 96, render: (row) => row.employeeNumber },
-        { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 96, render: (row) => row.name },
-        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', width: 128, render: (row) => tenancyName(row.tenancyCode) },
-        { key: 'role', header: '권한', sortField: 'role', width: 104, render: (row) => ROLE_LABEL[row.role] },
+        { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 88, render: (row) => row.employeeNumber },
+        { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 88, render: (row) => row.name },
+        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', minWidth: 128, render: (row) => tenancyName(row.tenancyCode) },
+        { key: 'role', header: '권한', sortField: 'role', minWidth: 104, render: (row) => ROLE_LABEL[row.role] },
+        {
+            key: 'lastLoginAt',
+            header: '마지막 로그인',
+            sortField: 'lastLoginAt',
+            minWidth: 128,
+            render: (row) => row.lastLoginAt ?? <span className="text-text-hint">—</span>,
+        },
         {
             key: 'status',
             header: '상태',
             sortField: 'status',
-            width: 104,
-            // ADMIN 줄(본인)은 글자만: 서버가 본인 정지를 막음. 버튼 폭 88은 칸 안(104에서 여백 12를 뺀 92)
+            // 버튼 88과 칸 여백 12. 칸을 버튼에 딱 맞춰 [수정]과 12px 간격으로 붙음
+            width: 100,
+            // ADMIN 줄(본인)은 글자만: 서버가 본인 정지를 막음
             render: (row) => {
                 const view = USER_STATUS_VIEW[row.status]
                 if (row.role === 'ADMIN') return <StatusButton tone={view.tone} label={view.label} wide keepPlace />
@@ -185,14 +211,6 @@ function makeColumns(tenancyName: (code: string) => string, manage: RowManage): 
                     />
                 )
             },
-        },
-        {
-            key: 'lastLoginAt',
-            header: '마지막 로그인',
-            sortField: 'lastLoginAt',
-            // 가장 긴 값 '2026-12-21 09:30'과 칸 여백. 줄 끝 [수정] 열을 넣으며 144에서 줄임(12/21)
-            width: 136,
-            render: (row) => row.lastLoginAt ?? <span className="text-text-hint">—</span>,
         },
         // 줄 끝 [수정]. 창고 목록과 같은 폭
         {

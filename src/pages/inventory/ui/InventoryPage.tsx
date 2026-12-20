@@ -16,8 +16,26 @@ import {
     type StocktakeMatchRate,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, ResetButton, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
+import {
+    HQ_MANAGERS,
+    formatMonthDayTime,
+    formatNumber,
+    useLastPageFallback,
+    useListParams,
+    useSlidePanelValue,
+    type Role,
+} from '@/shared/lib'
+import {
+    DataTable,
+    KpiTile,
+    MultiSelect,
+    ResetButton,
+    SearchInput,
+    Select,
+    SlidePanel,
+    StatusDot,
+    type Column,
+} from '@/shared/ui'
 import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE, type StockListSort } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
@@ -43,15 +61,8 @@ export function InventoryPage() {
     const requestedWarehouse = searchParams.get('selectedWarehouse')
     const selectedRow =
         rows.find((r) => r.sku === selectedSku && r.warehouseCode === requestedWarehouse) ?? rows.find((r) => r.sku === selectedSku)
-    // 닫히는 동안에도 보던 부품을 그림(바로 비우면 빈 패널이 밀려 들어감). 다 닫히면 비워 상세 조회도 멈춤
-    const [lastSku, setLastSku] = useState(selectedSku)
-    if (selectedSku && selectedSku !== lastSku) setLastSku(selectedSku)
-    useEffect(() => {
-        if (selectedSku) return
-        const timer = setTimeout(() => setLastSku(undefined), PANEL_SLIDE_MS)
-        return () => clearTimeout(timer)
-    }, [selectedSku])
-    const panelSku = selectedSku ?? lastSku
+    // 닫히는 동안에도 보던 부품을 그림
+    const panelSku = useSlidePanelValue(selectedSku)
     const detail = useStockItemDetail(panelSku)
     // 줄을 누르면 패널을 열고, 고른 줄을 다시 누르면 닫음. replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
     const select = (row: StockRow) => {
@@ -196,28 +207,19 @@ export function InventoryPage() {
                         isRowSelected={(row) => row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode}
                     />
                 </div>
-                {/* 폭을 0과 416(간격 16 + 패널 400) 사이로 바꿔 표가 같이 줄고 늘어남. 안쪽 폭은 고정이라 패널이 오른쪽으로 밀려 나감
-                    닫힌 동안은 inert(나가는 중인 패널에 커서가 가지 않게) */}
-                <div
-                    inert={!selectedSku}
-                    className={`flex shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none ${
-                        selectedSku ? 'w-104' : 'w-0'
-                    }`}
-                >
-                    <div className="flex w-104 shrink-0 pl-4">
-                        {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
-                        {panelSku && (
-                            <InventoryDetailPanel
-                                key={panelSku}
-                                data={detail.data}
-                                selectedWarehouseCode={selectedRow?.warehouseCode}
-                                error={detail.error}
-                                onRetry={() => void detail.refetch()}
-                                onAdjust={canAdjust ? openAdjust : undefined}
-                            />
-                        )}
-                    </div>
-                </div>
+                <SlidePanel open={!!selectedSku}>
+                    {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
+                    {panelSku && (
+                        <InventoryDetailPanel
+                            key={panelSku}
+                            data={detail.data}
+                            selectedWarehouseCode={selectedRow?.warehouseCode}
+                            error={detail.error}
+                            onRetry={() => void detail.refetch()}
+                            onAdjust={canAdjust ? openAdjust : undefined}
+                        />
+                    )}
+                </SlidePanel>
             </div>
             {canAdjust && (
                 <StockAdjustModal
@@ -233,9 +235,6 @@ export function InventoryPage() {
         </div>
     )
 }
-
-// 패널이 나오고 들어가는 시간(duration-300과 같게). 다 들어간 뒤 패널 내용을 비움
-const PANEL_SLIDE_MS = 300
 
 // 부품명만 너비를 비워 남은 폭을 갖고 나머지는 고정(행이 바뀌어도 열이 흔들리지 않게)
 // 고정 폭은 가장 긴 시드 값이 들어가는 만큼

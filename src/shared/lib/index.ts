@@ -8,4 +8,5 @@ export { formatDateTime, formatMonthDayTime, formatNumber, formatSignedNumber, p
 export { seoulToday, addDays, addMonths, isValidDate, oneYearLater } from './date'
 export { lineAmount, estimatedAmount, type PricedLine } from './amount'
 export { useGoBack, useReturnToDetail } from './useGoBack'
+export { useSlidePanelValue } from './useSlidePanelValue'
 export { periodOf, defaultFrom, type Period, type PeriodRule } from './period'
