@@ -253,18 +253,17 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             render: (row) => <ActiveStatus active={row.active} name={row.sku} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
     ]
-    // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 부품은 재활성한 뒤에 수정
+    // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 부품도 재활성 없이 수정(FR-IT-05)
     if (manage)
         columns.push({
             key: 'edit',
             header: '',
             width: 72,
-            render: (row) =>
-                row.active && (
-                    <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>
-                        수정
-                    </TextAction>
-                ),
+            render: (row) => (
+                <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         })
     return columns
 }

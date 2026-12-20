@@ -1,5 +1,5 @@
 // IM-02 부품 추가, 수정 모달. 수정 409는 닫지 않고 최신 값으로 다시 채움
-// 연 상세가 비활성이면 양식 대신 안내(재활성한 뒤 수정)
+// 비활성 부품도 재활성 없이 수정하고 상태는 그대로(FR-IT-05, 12/20)
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useController, useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -54,8 +54,6 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
     const pending = create.isPending || update.isPending
     const close = () => !pending && onClose()
     const defaults = editSku === null ? EMPTY_ITEM_FORM : opened && itemFormOf(opened)
-    // 연 사이 누가 비활성으로 바꿨으면 저장 버튼 없이 안내(서버는 받지만 명세가 막음)
-    const inactive = opened !== null && !opened.active
 
     const submit = (values: ItemForm, form: UseFormReturn<ItemForm>) => {
         setFormError(null)
@@ -130,7 +128,7 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
                     <Button variant="secondary" aria-disabled={pending || undefined} onClick={close} className={pending ? 'cursor-default' : ''}>
                         취소
                     </Button>
-                    {defaults && !inactive && (
+                    {defaults && (
                         <Button type="submit" form={formId} pending={pending}>
                             {editSku === null ? '추가' : '저장'}
                         </Button>
@@ -142,12 +140,10 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
                 <div role="alert" className="mb-4 rounded-md border border-warning px-4 py-3">
                     <p className="text-body-strong text-warning">{conflict}</p>
                     {/* 다시 채운 뒤에만 */}
-                    {defaults && !inactive && <p className="mt-1 text-caption text-text-secondary">{REFILLED}</p>}
+                    {defaults && <p className="mt-1 text-caption text-text-secondary">{REFILLED}</p>}
                 </div>
             )}
-            {inactive ? (
-                <StateMessage title="비활성 부품입니다" description="재활성한 뒤 수정해 주세요." />
-            ) : defaults ? (
+            {defaults ? (
                 <>
                     <ItemFields formId={formId} saved={editSku === null ? null : opened} defaults={defaults} skuRef={skuRef} onSubmit={submit} />
                     {formError && (
