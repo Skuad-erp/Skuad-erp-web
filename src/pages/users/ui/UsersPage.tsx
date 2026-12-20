@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { IconBuilding, IconCircleCheck, IconPlus, IconRestore, IconShield } from '@tabler/icons-react'
+import { IconBuilding, IconCircleCheck, IconPlus, IconShield } from '@tabler/icons-react'
 import { useTenancies, useUsers, userKeys, type UserRow, type UserSortField } from '@/shared/api'
 import { ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
+import { Button, DataTable, ResetButton, RowMenu, SearchInput, Select, StatusDot, type Column, type RowMenuItem } from '@/shared/ui'
 import { USER_LIST, USER_ROLE_OPTIONS, USER_STATUS_OPTIONS, USER_STATUS_VIEW } from '../model/userList'
 import { UserActionDialogs, type UserAction, type UserActionKind } from './UserActionDialogs'
 import { UserDetailPanel } from './UserDetailPanel'
@@ -78,7 +78,7 @@ export function UsersPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">사용자</h1>
                 <Button onClick={() => openForm({ mode: 'create' })} className="ml-auto gap-1.5">
@@ -96,7 +96,6 @@ export function UsersPage() {
                     maxLength={100}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
-                    className="min-w-50 flex-1"
                 />
                 <Select
                     label="권한"
@@ -123,14 +122,7 @@ export function UsersPage() {
                     className="w-40"
                 />
                 {/* 초기화: 검색, 필터만 지우고 정렬은 둠 */}
-                <button
-                    type="button"
-                    onClick={() => list.resetFilters()}
-                    className="flex h-10 w-22 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-input bg-white text-body text-text"
-                >
-                    <IconRestore size={16} aria-hidden />
-                    초기화
-                </button>
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
             {/* 패널은 주소에 사번이 있을 때만. 목록이 0건이거나 실패여도 상세를 따로 불러 엶 */}
@@ -145,7 +137,6 @@ export function UsersPage() {
                         onRefresh={refresh}
                         list={list}
                         countUnit="명"
-                        noResultHint="검색어를 바꾸거나 권한, 소속, 상태 필터를 해제해 보세요."
                         onRowClick={select}
                         isRowSelected={(row) => row.employeeNumber === selected}
                     />
@@ -184,7 +175,6 @@ function makeColumns(
             header: '상태',
             sortField: 'status',
             width: 112,
-            className: 'pl-6',
             render: (row) => <StatusDot tone={USER_STATUS_VIEW[row.status].tone}>{USER_STATUS_VIEW[row.status].label}</StatusDot>,
         },
         {

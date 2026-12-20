@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { IconRefresh } from '@tabler/icons-react'
 import { formatNumber, type ListControls } from '@/shared/lib'
 import { Button } from './Button'
-import { Pagination } from './Pagination'
+import { PageSizeSelect, Pagination } from './Pagination'
 import { StateMessage } from './StateMessage'
 
 export type Column<T, S extends string = string> = {
@@ -11,7 +11,7 @@ export type Column<T, S extends string = string> = {
     header: string
     render: (row: T) => ReactNode
     sortField?: S // 있으면 머리줄로 정렬(API 정렬 필드 이름)
-    align?: 'left' | 'right' // 숫자는 오른쪽
+    align?: 'right' // 행 메뉴 칸만. 글자와 숫자는 모두 왼쪽
     tone?: 'strong' | 'muted' // 강조(부품명 등), 보조(SKU 등)
     // 열 너비(px). 안 준 열들이 남은 폭을 나눠 가짐. 숫자로 받는 건 표 최소 폭을 더해 구하려고
     width?: number
@@ -34,7 +34,8 @@ type DataTableProps<T, S extends string> = {
     list: ListControls<S>
     emptyAction?: ReactNode // 정상 0건일 때 등록 버튼
     emptyHint?: string // 정상 0건 아래 줄. 기본 기간이 있는 목록이 정말 없음으로 읽히지 않게
-    noResultHint?: string // 검색 결과 없음 아래 줄
+    // 검색 결과 없음의 [필터 초기화]. 필터 줄 [초기화]와 같은 동작을 넘김. 없으면 검색, 필터만 지움
+    onResetFilters?: () => void
     countUnit?: string // 기본 '건', 사용자 목록은 '명'
     // 줄 고르기(오른쪽 상세 패널이 있는 목록)
     onRowClick?: (row: T) => void
@@ -62,7 +63,7 @@ export function DataTable<T, S extends string>({
     list,
     emptyAction,
     emptyHint,
-    noResultHint,
+    onResetFilters,
     countUnit = '건',
     onRowClick,
     isRowSelected,
@@ -76,24 +77,27 @@ export function DataTable<T, S extends string>({
     const minWidth = columns.reduce((sum, col) => sum + (col.width ?? col.minWidth ?? FLEX_MIN_WIDTH), 0)
 
     return (
-        // 높이는 행만큼, 화면을 넘으면 본문만 스크롤. 쓰는 화면은 바깥을 flex h-screen flex-col로
+        // 높이는 행만큼, 화면을 넘으면 본문만 스크롤. 쓰는 화면은 바깥을 flex h-app flex-col로
         <section aria-label={label} className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-lg border border-divider bg-white">
             <div className="flex h-11 shrink-0 items-center justify-between pr-2.5 pl-4">
                 <p className="text-caption text-text-secondary">{countText(view, data, page, size, countUnit)}</p>
-                {view === 'loading' ? (
-                    <p role="status" className="sr-only">
-                        불러오는 중
-                    </p>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={onRefresh}
-                        className="flex h-10 cursor-pointer items-center gap-1.5 rounded-md pr-3.5 pl-3 text-body text-text"
-                    >
-                        <IconRefresh size={16} aria-hidden />
-                        새로고침
-                    </button>
-                )}
+                <div className="flex items-center gap-2">
+                    <PageSizeSelect size={size} sizes={list.sizes} onChange={list.setSize} />
+                    {view === 'loading' ? (
+                        <p role="status" className="sr-only">
+                            불러오는 중
+                        </p>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onRefresh}
+                            className="flex h-10 cursor-pointer items-center gap-1.5 rounded-md pr-3.5 pl-3 text-body text-text"
+                        >
+                            <IconRefresh size={16} aria-hidden />
+                            새로고침
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* isolate: 머리줄 z-10을 이 안에 가둠. 없으면 필터 줄의 펼친 목록이 머리줄에 가려짐 */}
@@ -192,9 +196,8 @@ export function DataTable<T, S extends string>({
                 {view === 'no-result' && (
                     <StateMessage
                         title="조회 결과가 없습니다"
-                        description={noResultHint}
                         action={
-                            <Button variant="secondary" onClick={() => list.resetFilters()} className="w-30">
+                            <Button variant="secondary" onClick={onResetFilters ?? (() => list.resetFilters())} className="w-30">
                                 필터 초기화
                             </Button>
                         }
@@ -204,7 +207,7 @@ export function DataTable<T, S extends string>({
                     <StateMessage
                         tone="danger"
                         title="목록을 불러오지 못했습니다"
-                        description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+                        description="잠시 후 다시 시도해 주세요."
                         action={
                             <Button variant="secondary" onClick={onRefresh} className="w-30">
                                 다시 시도
@@ -214,16 +217,7 @@ export function DataTable<T, S extends string>({
                 )}
             </div>
 
-            {view !== 'loading' && (
-                <Pagination
-                    page={page}
-                    totalPages={view === 'rows' ? data?.totalPages : undefined}
-                    size={size}
-                    sizes={list.sizes}
-                    onPageChange={list.setPage}
-                    onSizeChange={list.setSize}
-                />
-            )}
+            {view === 'rows' && <Pagination page={page} totalPages={data?.totalPages} onPageChange={list.setPage} />}
         </section>
     )
 }

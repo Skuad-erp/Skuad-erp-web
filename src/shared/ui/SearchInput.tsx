@@ -1,18 +1,20 @@
 // 필터 줄 검색칸. 입력을 멈추고 300ms 뒤 자동 검색, Enter는 바로. 비우면 검색 해제
+// 폭은 모든 목록에서 같게 고정(남은 폭을 채우면 필터가 적은 화면에서 너무 길어짐)
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 import { IconSearch } from '@tabler/icons-react'
 
 const DEBOUNCE_MS = 300
+const BOX =
+    'flex h-10 w-72 shrink-0 items-center gap-2 rounded-md border border-border-input bg-white pr-3.5 pl-3 focus-within:border-primary'
 
 type SearchInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'className'> & {
     label: string // 화면에 안 보이는 이름(자리표시 글자는 입력하면 사라져서)
     value: string // 지금 적용된 검색어(주소 값)
     // 공백을 지운 값. replace는 같은 입력의 두 번째 적용부터 true(기록은 입력 한 번에 하나)
     onSearch: (keyword: string, options: { replace: boolean }) => void
-    className?: string // 너비(남은 폭을 채울 때 flex-1)
 }
 
-export function SearchInput({ label, value, onSearch, className = '', onFocus, ...rest }: SearchInputProps) {
+export function SearchInput({ label, value, onSearch, onFocus, ...rest }: SearchInputProps) {
     // 보낸 적 없는 값이 오면(뒤로 가기) 렌더 중에 칸을 맞추고 대기 목록을 비움
     // 이 칸이 보낸 값이 도착한 거면 칸은 그대로 둠. 주소 반영이 늦어 그사이 친 글자를 덮으면 사라짐
     const [draft, setDraft] = useState(value)
@@ -61,7 +63,7 @@ export function SearchInput({ label, value, onSearch, className = '', onFocus, .
                 apply(draft.trim())
                 lastApplied.current = null // Enter 뒤에 치면 새 입력(방금 검색한 목록이 기록에 남게)
             }}
-            className={`flex h-10 items-center gap-2 rounded-md border border-border-input bg-white pr-3.5 pl-3 focus-within:border-primary ${className}`}
+            className={BOX}
         >
             <IconSearch size={18} aria-hidden className="shrink-0 text-border-input" />
             <input

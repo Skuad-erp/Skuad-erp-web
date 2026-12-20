@@ -61,7 +61,7 @@ export function VendorsPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">공급사</h1>
                 <Button onClick={goCreate} className="ml-auto gap-1.5">
@@ -91,7 +91,7 @@ export function VendorsPage() {
                 open={deactivating !== null}
                 title="공급사 비활성"
                 target={deactivating ? `${deactivating.vendorCode} ${deactivating.name}` : ''}
-                result="비활성으로 바꾸면 새 구매 주문의 공급사 후보에서 빠집니다. 이 공급사로 임시저장한 주문은 다시 활성으로 바꾸거나 공급사를 바꿔야 저장, 확정할 수 있습니다."
+                result="비활성으로 바꾸면 새 구매 주문에서 고를 수 없습니다."
                 confirmLabel="비활성"
                 pending={deactivate.isPending}
                 onConfirm={() => deactivating && changeActive(deactivate, deactivating, false, () => setDeactivating(null))}
@@ -110,7 +110,6 @@ function makeColumns(menuItems: (row: VendorRow) => RowMenuItem[]): readonly Col
             key: 'status',
             header: '상태',
             width: 112,
-            className: 'pl-6',
             render: (row) => {
                 const status = vendorStatusOf(row.active)
                 return <StatusDot tone={status.tone}>{status.label}</StatusDot>

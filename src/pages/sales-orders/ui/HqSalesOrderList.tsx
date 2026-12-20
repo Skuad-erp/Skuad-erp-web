@@ -12,7 +12,19 @@ import {
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, PeriodFilter, RowMenu, SearchInput, Select, type Column, type RowMenuItem, type SelectOption } from '@/shared/ui'
+import {
+    DataTable,
+    KpiTile,
+    MultiSelect,
+    PeriodFilter,
+    ResetButton,
+    RowMenu,
+    SearchInput,
+    Select,
+    type Column,
+    type RowMenuItem,
+    type SelectOption,
+} from '@/shared/ui'
 import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
@@ -80,7 +92,7 @@ export function HqSalesOrderList() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">발주 요청</h1>
             </div>
@@ -117,7 +129,7 @@ export function HqSalesOrderList() {
                 />
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 <SearchInput
                     key={list.resetVersion}
                     label="요청번호 · 부품 · 지점 검색"
@@ -125,7 +137,6 @@ export function HqSalesOrderList() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="min-w-50 flex-1"
                 />
                 <MultiSelect
                     label="상태"
@@ -145,6 +156,8 @@ export function HqSalesOrderList() {
                     className="w-50"
                 />
                 <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
+                {/* 초기화: 검색, 필터를 모두 풀고 정렬은 둠. 기간은 기본 기간으로 */}
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
             {rowActions.notices}
@@ -156,8 +169,7 @@ export function HqSalesOrderList() {
                 isError={orders.isError}
                 onRefresh={refresh}
                 list={list}
-                emptyHint="최근 90일 동안 들어온 발주 요청이 없습니다. 이전 요청은 기간을 넓혀 찾을 수 있습니다."
-                noResultHint="검색어를 바꾸거나 상태 · 지점 · 기간 필터를 해제해 보세요."
+                emptyHint="최근 90일 기준"
             />
             {rowActions.dialogs}
         </div>
@@ -175,12 +187,11 @@ function makeColumns(
         { key: 'requester', header: '요청자', render: requesterOf },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
+        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
             sortField: 'totalQuantity',
-            align: 'right',
             width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
@@ -188,11 +199,10 @@ function makeColumns(
             key: 'totalAmount',
             header: '총 금액',
             sortField: 'totalAmount',
-            align: 'right',
             width: 128,
             render: (row) => `₩${formatNumber(row.totalAmount)}`,
         },
-        { key: 'status', header: '상태', width: 112, className: 'pl-6', render: (row) => <OrderStatusCell row={row} side="HQ" /> },
+        { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="HQ" /> },
         {
             key: 'menu',
             header: '',

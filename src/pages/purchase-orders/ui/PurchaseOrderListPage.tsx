@@ -20,6 +20,7 @@ import {
     KpiTile,
     MultiSelect,
     PeriodFilter,
+    ResetButton,
     RowMenu,
     SearchInput,
     Select,
@@ -102,7 +103,7 @@ export function PurchaseOrderListPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">구매 주문</h1>
                 <Button onClick={goCreate} className="ml-auto gap-1.5">
@@ -142,7 +143,7 @@ export function PurchaseOrderListPage() {
                 />
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
@@ -151,7 +152,6 @@ export function PurchaseOrderListPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="min-w-50 flex-1"
                 />
                 {/* 아무것도 안 고르면 서버 기본(취소 제외). 취소된 주문은 여기서 골라 봄 */}
                 <MultiSelect
@@ -172,6 +172,8 @@ export function PurchaseOrderListPage() {
                     className="w-50"
                 />
                 <PeriodFilter label="등록일" rule={PURCHASE_ORDER_PERIOD} period={period} onChange={list.setFilters} />
+                {/* 초기화: 검색, 필터를 모두 풀고 정렬은 둠. 기간은 기본 기간으로 */}
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
             {rowActions.notices}
@@ -190,8 +192,7 @@ export function PurchaseOrderListPage() {
                     </Button>
                 }
                 // 기본 조건이 최근 기간이라 0건이어도 이전 주문은 있을 수 있음
-                emptyHint="최근 90일 동안 등록한 구매 주문이 없습니다. 이전 주문은 기간을 넓혀 찾을 수 있습니다."
-                noResultHint="검색어를 바꾸거나 상태, 공급사, 기간 필터를 해제해 보세요."
+                emptyHint="최근 90일 기준"
             />
             {rowActions.dialogs}
         </div>
@@ -231,13 +232,12 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
             width: 120,
             render: (row) => <ExpectedArrivalCell row={row} />,
         },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
-        { key: 'totalQuantity', header: '총 수량', align: 'right', width: 112, render: (row) => <TotalQuantityCell row={row} /> },
+        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
+        { key: 'totalQuantity', header: '총 수량', width: 112, render: (row) => <TotalQuantityCell row={row} /> },
         {
             key: 'totalAmount',
             header: '총금액',
             sortField: 'totalAmount',
-            align: 'right',
             width: 128,
             render: (row) => `₩${formatNumber(row.totalAmount)}`,
         },
@@ -245,7 +245,6 @@ function makeColumns(menuItems: (row: PurchaseOrderRow) => RowMenuItem[]): reado
             key: 'status',
             header: '상태',
             width: 136,
-            className: 'pl-6',
             render: (row) => (
                 <span className="inline-flex items-center gap-2">
                     <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>
