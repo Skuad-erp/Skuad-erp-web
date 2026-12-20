@@ -197,10 +197,10 @@ function makeColumns(
         },
         {
             key: 'totalAmount',
-            header: '총 금액',
+            header: '총 금액 (원)',
             sortField: 'totalAmount',
             width: 128,
-            render: (row) => `₩${formatNumber(row.totalAmount)}`,
+            render: (row) => formatNumber(row.totalAmount),
         },
         { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="HQ" /> },
         {

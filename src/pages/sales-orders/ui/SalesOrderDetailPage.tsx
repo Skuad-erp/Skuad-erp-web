@@ -236,7 +236,7 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
                 <InfoCell label="출고 창고 · 지점 담당 창고" value={order.fromWarehouseCode} />
                 {/* 거절됨은 승인자 없음, 취소됨은 승인한 사람 그대로 */}
                 <InfoCell label="승인자" value={approver.value} meta={approver.meta} />
-                <InfoCell label="총 금액" value={<span className="text-heading">₩{formatNumber(order.totalAmount)}</span>} />
+                <InfoCell label="총 금액 (원)" value={<span className="text-heading">{formatNumber(order.totalAmount)}</span>} />
             </InfoGrid>
             <InfoLine label="메모">{order.note ?? '—'}</InfoLine>
         </Card>

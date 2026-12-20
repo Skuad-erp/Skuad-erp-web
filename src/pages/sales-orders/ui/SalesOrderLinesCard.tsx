@@ -67,7 +67,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
             key: 'amount',
             header: '금액 (원)',
             width: 'w-36',
-            render: (line) => <span className="text-body-strong text-text">₩{formatNumber(line.lineAmount)}</span>,
+            render: (line) => <span className="text-body-strong text-text">{formatNumber(line.lineAmount)}</span>,
         },
     ]
 
@@ -132,8 +132,8 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
             <div className="flex h-12 items-center justify-between px-6">
                 <p className="text-caption text-text-secondary">{linesSummary(order)}</p>
                 <p className="flex items-baseline gap-2">
-                    <span className="text-caption text-text-secondary">총 금액</span>
-                    <span className="text-heading text-text">₩{formatNumber(order.totalAmount)}</span>
+                    <span className="text-caption text-text-secondary">총 금액 (원)</span>
+                    <span className="text-heading text-text">{formatNumber(order.totalAmount)}</span>
                 </p>
             </div>
         </section>
