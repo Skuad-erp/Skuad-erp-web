@@ -36,14 +36,22 @@ export const formatDateWithWeekday = (date: string) => `${date} (${WEEKDAYS[new 
 export const SHIP_TARGET_HOURS = 4
 export type ShipLeadTime = { minutes: number; withinTarget: boolean }
 
+// 오프셋 없는 서울 시각을 초까지(같은 기준 UTC의 밀리초)와 소수 초로 나눔. 서울은 서머타임이 없어 빼기만 하면 됨
+// 소수 초도 셈(Spring 기본은 붙을 수 있음). 버리면 4시간을 1초 안으로 넘긴 주문이 이내로 보임
+// 소수 초는 따로 빼서 더함(큰 밀리초에 더하면 백만분의 1초 자리가 사라짐)
+function partsOf(value: string) {
+    return { whole: Date.parse(`${value.slice(0, 19)}Z`), fraction: Number(`0${/^\.\d+/.exec(value.slice(19))?.[0] ?? ''}`) }
+}
+
 // 둘 중 하나라도 없으면(시드 주문) null. 계산에서 빼야 해서 시각을 지어내지 않음
 export function shipLeadTimeOf(requestedAt: string | null, shippedAt: string | null): ShipLeadTime | null {
     if (!requestedAt || !shippedAt) return null
-    // 둘 다 오프셋 없는 서울 시각이라 같은 기준(UTC)으로 읽어 빼면 됨. 서울은 서머타임이 없음
-    const ms = Date.parse(`${shippedAt.slice(0, 19)}Z`) - Date.parse(`${requestedAt.slice(0, 19)}Z`)
+    const from = partsOf(requestedAt)
+    const to = partsOf(shippedAt)
+    const ms = to.whole - from.whole + (to.fraction - from.fraction) * 1000
     if (Number.isNaN(ms)) return null
-    const seconds = Math.max(0, Math.floor(ms / 1000))
-    return { minutes: Math.floor(seconds / 60), withinTarget: seconds <= SHIP_TARGET_HOURS * 3600 }
+    const elapsed = Math.max(0, ms)
+    return { minutes: Math.floor(elapsed / 60000), withinTarget: elapsed <= SHIP_TARGET_HOURS * 3600 * 1000 }
 }
 
 // '2시간 15분', '1일 3시간', '1분 미만'. 0인 단위는 뺌
