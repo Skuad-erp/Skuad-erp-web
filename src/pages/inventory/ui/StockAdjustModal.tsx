@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Controller, useController, useForm, useWatch, type Control } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconChevronDown } from '@tabler/icons-react'
+import { IconArrowRight, IconChevronDown } from '@tabler/icons-react'
 import { ItemPicker } from '@/features/item-picker'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import {
@@ -225,6 +225,12 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
             initialFocusRef={initialWarehouseCode ? typeRef : initialItem ? warehouseRef : itemRef}
             footer={
                 <>
+                    {/* 되돌릴 수 없다는 안내는 저장 버튼 옆에(12/21, 본문 맨 위에서 옮김) */}
+                    <p id={contextId} className="mr-auto min-w-0 self-center text-caption text-text-secondary">
+                        조정은 고치거나 취소할 수 없습니다.
+                        <br />
+                        잘못 넣었으면 반대로 다시 조정해 주세요.
+                    </p>
                     {/* 처리 중에는 aria-disabled: 커서가 body로 빠지지 않게 */}
                     <Button variant="secondary" aria-disabled={sending || undefined} onClick={close} className={sending ? 'cursor-default' : ''}>
                         취소
@@ -237,9 +243,6 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
         >
             {/* noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구 */}
             <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)} className="flex flex-col gap-4">
-                <p id={contextId} className="text-caption text-text-secondary">
-                    조정은 고치거나 취소할 수 없습니다. 잘못 넣었으면 반대로 다시 조정해 주세요.
-                </p>
                 {/* 잠기는 칸 묶음 밖에 둠([결과 다시 확인]은 잠금 중에도 눌러야 해서) */}
                 {checking ? (
                     <p role="status" className="text-caption text-text-secondary">
@@ -287,21 +290,27 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
 
                     <WarehouseField id={`${fieldId}-warehouse`} control={control} error={errors.warehouseCode?.message} selectRef={warehouseRef} />
 
-                    <QuantityBox label="현재고">
-                        <CurrentStock single={single} picked={item !== null && warehouseCode !== ''} unit={item?.unit ?? ''} />
-                    </QuantityBox>
+                    <StockSummary
+                        single={single}
+                        picked={item !== null && warehouseCode !== ''}
+                        unit={item?.unit ?? ''}
+                        current={stock?.currentQuantity}
+                        adjustType={adjustType}
+                        quantity={parseQuantity(quantity)}
+                    />
 
                     {/* 라디오 묶음이라 fieldset + legend */}
                     <fieldset className="min-w-0">
                         <legend className="mb-1.5 text-caption-strong text-text-secondary">
                             조정 유형<span className="text-danger" aria-hidden> *</span>
                         </legend>
-                        <div className="flex gap-2">
+                        {/* 세 칸이 칸 너비를 나눠 채움(부품 모달 단위, 창고 모달 유형과 같음) */}
+                        <div className="grid grid-cols-3 gap-2">
                             {ADJUST_TYPES.map((value) => (
                                 // 진짜 라디오를 숨기고 겉모양만 버튼(화살표 이동은 브라우저가 해 줌)
                                 <label
                                     key={value}
-                                    className={`flex h-10 w-24 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
+                                    className={`flex h-10 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
                                         errors.adjustType ? 'border-danger' : 'border-border-input'
                                     }`}
                                 >
@@ -322,56 +331,51 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
                         {errors.adjustType && <p className="mt-1.5 text-caption text-danger">{errors.adjustType.message}</p>}
                     </fieldset>
 
-                    <TextField
-                        label={isStocktake ? '실사 수량' : '수량'}
-                        required
-                        inputMode="numeric"
-                        maxLength={9} // 앞뒤 공백, 앞의 0을 조금 받아 줌. 범위는 검사가 봄
-                        autoComplete="off"
-                        hint={isStocktake ? '실제로 센 수량 입력, 저장 시 현재고로 반영' : undefined}
-                        error={errors.quantity?.message}
-                        {...register('quantity')}
-                    />
-
-                    <AfterLine
-                        current={stock?.currentQuantity}
-                        adjustType={adjustType}
-                        quantity={parseQuantity(quantity)}
-                        unit={item?.unit ?? ''}
-                    />
-
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor={`${fieldId}-reason`} className="text-caption-strong text-text-secondary">
-                            사유<span className="text-danger" aria-hidden> *</span>
-                        </label>
-                        <div className="relative">
-                            <select
-                                {...reasonField}
-                                id={`${fieldId}-reason`}
-                                aria-required
-                                aria-invalid={errors.reason ? true : undefined}
-                                aria-describedby={errors.reason ? reasonErrorId : undefined}
-                                className={`${SELECT_CLASS} ${reason === '' ? 'text-text-hint' : 'text-text'} ${
-                                    errors.reason ? 'border-danger' : 'border-border-input focus:border-primary'
-                                }`}
-                            >
-                                {/* 고르기 전 자리(다시 고를 수 없게 disabled) */}
-                                <option value="" disabled>
-                                    사유를 선택해 주세요
-                                </option>
-                                {ADJUST_REASONS.map((code) => (
-                                    <option key={code} value={code} className="text-text">
-                                        {ADJUST_REASON_LABEL[code]}
+                    {/* 수량과 사유는 짧은 칸이라 한 줄에 둘(모달이 길어 창 높이 785에서 모달 안에 스크롤이 생겼음) */}
+                    <div className="grid grid-cols-2 items-start gap-4">
+                        <TextField
+                            label={isStocktake ? '실사 수량' : '수량'}
+                            required
+                            inputMode="numeric"
+                            maxLength={9} // 앞뒤 공백, 앞의 0을 조금 받아 줌. 범위는 검사가 봄
+                            autoComplete="off"
+                            hint={isStocktake ? '실제로 센 수량을 현재고로 반영' : undefined}
+                            error={errors.quantity?.message}
+                            {...register('quantity')}
+                        />
+                        <div className="flex flex-col gap-1.5">
+                            <label htmlFor={`${fieldId}-reason`} className="text-caption-strong text-text-secondary">
+                                사유<span className="text-danger" aria-hidden> *</span>
+                            </label>
+                            <div className="relative">
+                                <select
+                                    {...reasonField}
+                                    id={`${fieldId}-reason`}
+                                    aria-required
+                                    aria-invalid={errors.reason ? true : undefined}
+                                    aria-describedby={errors.reason ? reasonErrorId : undefined}
+                                    className={`${SELECT_CLASS} ${reason === '' ? 'text-text-hint' : 'text-text'} ${
+                                        errors.reason ? 'border-danger' : 'border-border-input focus:border-primary'
+                                    }`}
+                                >
+                                    {/* 고르기 전 자리(다시 고를 수 없게 disabled) */}
+                                    <option value="" disabled>
+                                        사유를 선택해 주세요
                                     </option>
-                                ))}
-                            </select>
-                            <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
+                                    {ADJUST_REASONS.map((code) => (
+                                        <option key={code} value={code} className="text-text">
+                                            {ADJUST_REASON_LABEL[code]}
+                                        </option>
+                                    ))}
+                                </select>
+                                <IconChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-text-secondary" />
+                            </div>
+                            {errors.reason && (
+                                <p id={reasonErrorId} className="text-caption text-danger">
+                                    {errors.reason.message}
+                                </p>
+                            )}
                         </div>
-                        {errors.reason && (
-                            <p id={reasonErrorId} className="text-caption text-danger">
-                                {errors.reason.message}
-                            </p>
-                        )}
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -492,18 +496,32 @@ function WarehouseField({ id, control, error, selectRef }: WarehouseFieldProps) 
     )
 }
 
-// 현재고, 조정 후 줄의 상자(읽기 전용)
-function QuantityBox({ label, tone = 'default', children }: { label: string; tone?: 'default' | 'danger'; children: ReactNode }) {
+type StockSummaryProps = CurrentStockProps & {
+    current: number | undefined // 현재고를 모르면 undefined
+    adjustType: AdjustType | ''
+    quantity: number | null // 정수로 읽히지 않으면 null
+}
+
+// 현재고와 조정 후를 한 상자에 나란히(12/21). 조정 후 자리를 늘 둬서 입력하는 동안 모달 높이가 바뀌지 않음
+function StockSummary({ single, picked, unit, current, adjustType, quantity }: StockSummaryProps) {
     return (
-        <div
-            className={`flex min-h-10 items-center justify-between gap-3 rounded-md px-3.5 py-2 ${
-                tone === 'danger' ? 'border border-danger bg-white' : 'bg-surface-subtle'
-            }`}
-        >
-            <span className="shrink-0 text-caption-strong text-text-secondary">{label}</span>
-            <span className="text-right" aria-live="polite">
-                {children}
-            </span>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center rounded-md bg-surface-subtle">
+            <SummaryCell label="현재고">
+                <CurrentStock single={single} picked={picked} unit={unit} />
+            </SummaryCell>
+            <IconArrowRight size={16} aria-hidden className="text-text-hint" />
+            <SummaryCell label="조정 후">
+                <AfterValue current={current} adjustType={adjustType} quantity={quantity} unit={unit} />
+            </SummaryCell>
+        </div>
+    )
+}
+
+function SummaryCell({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1 px-4 py-2.5">
+            <span className="text-caption-strong text-text-secondary">{label}</span>
+            <span aria-live="polite">{children}</span>
         </div>
     )
 }
@@ -537,32 +555,23 @@ function CurrentStock({ single, picked, unit }: CurrentStockProps) {
     return <span className="text-caption text-text-secondary">불러오는 중…</span>
 }
 
-type AfterLineProps = {
-    current: number | undefined // 현재고를 모르면 undefined
-    adjustType: AdjustType | ''
-    quantity: number | null // 정수로 읽히지 않으면 null
-    unit: string
-}
+type AfterValueProps = Pick<StockSummaryProps, 'current' | 'adjustType' | 'quantity' | 'unit'>
 
-// 조정 후 수량 미리보기. 음수면 빨간 상자(저장은 submit이 막음)
-function AfterLine({ current, adjustType, quantity, unit }: AfterLineProps) {
-    if (current === undefined || adjustType === '' || quantity === null) return null
+// 조정 후 수량 미리보기. 음수면 빨간 글자(저장은 submit이 막음)
+function AfterValue({ current, adjustType, quantity, unit }: AfterValueProps) {
+    if (adjustType === '' || quantity === null) return <span className="text-caption text-text-hint">유형, 수량 입력 후 표시</span>
+    if (current === undefined) return <span className="text-body text-text-hint">—</span>
     const after = adjustedQuantity(current, adjustType, quantity)
     const delta = after - current
-    if (after < 0)
-        return (
-            <QuantityBox label="조정 후" tone="danger">
-                <span className="text-caption text-danger">현재고보다 많이 줄일 수 없습니다</span>
-            </QuantityBox>
-        )
+    if (after < 0) return <span className="text-caption text-danger">현재고보다 많이 줄일 수 없습니다</span>
     return (
-        <QuantityBox label="조정 후">
+        <>
             <span className="text-body-strong text-text">
                 {formatNumber(after)} {unit}
             </span>{' '}
             <span className="text-caption text-text-secondary">
-                ({delta !== 0 ? formatSignedNumber(delta) : adjustType === 'STOCKTAKE' ? '변동 없음, 실사 일치' : '변동 없음'})
+                {delta !== 0 ? formatSignedNumber(delta) : adjustType === 'STOCKTAKE' ? '변동 없음, 실사 일치' : '변동 없음'}
             </span>
-        </QuantityBox>
+        </>
     )
 }
