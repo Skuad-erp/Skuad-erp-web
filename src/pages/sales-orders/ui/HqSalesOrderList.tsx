@@ -155,6 +155,7 @@ export function HqSalesOrderList() {
                     value={warehouseCode}
                     options={branchOptions}
                     onChange={(value) => list.setFilter('warehouseCode', value)}
+                    searchable // 지점이 80곳이 넘어 스크롤로 찾기 힘듦(12/20)
                     className="w-50"
                 />
                 <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
