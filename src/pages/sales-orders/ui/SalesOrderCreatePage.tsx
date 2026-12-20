@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
-import { useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form'
+import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconBuildingWarehouse, IconPlus } from '@tabler/icons-react'
 import { failureOf, refusalMessage } from '@/features/order-recovery'
 import { useAuthStore } from '@/shared/auth'
 import { ApiError, useCreateSalesOrder, useTenancyName, type CreateSalesOrderBody } from '@/shared/api'
-import { Button, ConfirmModal, useToast } from '@/shared/ui'
+import { Button, ConfirmModal, DateInput, useToast } from '@/shared/ui'
 import { addDays, estimatedAmount, formatNumber, seoulToday } from '@/shared/lib'
 import {
     DESIRED_DATE_MAX_DAYS,
@@ -169,7 +169,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
             <section className="rounded-lg border border-divider">
                 <CardHead title="요청 정보">
                     <span className="text-caption text-text-secondary">
-                        요청자 · {name} ({employeeNumber}) · 요청번호는 제출하면 생겨요
+                        요청자 {name} ({employeeNumber}), 제출 시 요청번호 발급
                     </span>
                 </CardHead>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-6 px-6 pt-6 pb-6">
@@ -184,18 +184,23 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
 
                     <div className="flex flex-col gap-1.5">
                         <FieldHead label="도착 희망일" htmlFor="desiredArrivalDate" required aside={`오늘 ~ ${DESIRED_DATE_MAX_DAYS}일 뒤`} />
-                        <input
-                            id="desiredArrivalDate"
-                            type="date"
-                            min={today}
-                            max={addDays(today, DESIRED_DATE_MAX_DAYS)}
-                            aria-required
-                            aria-invalid={errors.desiredArrivalDate ? true : undefined}
-                            aria-describedby={errors.desiredArrivalDate ? 'desiredArrivalDate-error' : undefined}
-                            {...register('desiredArrivalDate')}
-                            className={`h-10 rounded-md border bg-white px-3.5 text-body text-text outline-none ${
-                                errors.desiredArrivalDate ? 'border-danger' : 'border-border-input focus:border-primary'
-                            }`}
+                        <Controller
+                            name="desiredArrivalDate"
+                            control={control}
+                            render={({ field }) => (
+                                <DateInput
+                                    id="desiredArrivalDate"
+                                    label="도착 희망일"
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    onBlur={field.onBlur}
+                                    ref={field.ref}
+                                    min={today}
+                                    max={addDays(today, DESIRED_DATE_MAX_DAYS)}
+                                    invalid={!!errors.desiredArrivalDate}
+                                    describedBy={errors.desiredArrivalDate ? 'desiredArrivalDate-error' : undefined}
+                                />
+                            )}
                         />
                         <FieldError id="desiredArrivalDate-error" message={errors.desiredArrivalDate?.message} />
                     </div>
@@ -220,7 +225,6 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                                 </label>
                             ))}
                         </div>
-                        <p className="mt-1.5 text-caption text-text-hint">긴급은 본사가 상세에서 확인해요 · 자동으로 먼저 처리되지는 않아요</p>
                     </fieldset>
 
                     <div className="flex flex-col gap-1.5">
@@ -260,7 +264,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     }
                 >
                     <span className="text-caption text-text-secondary">
-                        현재고 · 안전재고 = {branchLabel} 기준 · 현재고가 안전재고보다 적으면 주황
+                        현재고, 안전재고는 {branchLabel} 기준
                     </span>
                 </CardHead>
                 <table className="w-full table-fixed">
@@ -279,14 +283,14 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     <thead className="bg-surface-subtle text-caption text-text-secondary">
                         <tr className="h-9">
                             <th scope="col" className="pl-6 text-left font-normal">부품</th>
-                            {/* pl-6: 칸의 단위 표시와 가운데를 맞춤 */}
-                            <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-center">단위</span></th>
-                            <th scope="col" className="text-right font-normal">요청 수량</th>
-                            <th scope="col" className="text-right font-normal">현재고</th>
-                            <th scope="col" className="text-right font-normal">안전재고</th>
+                            {/* pl-6: 칸의 단위 표시 왼쪽 끝과 맞춤 */}
+                            <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-left">단위</span></th>
+                            <th scope="col" className="text-left font-normal">요청 수량</th>
+                            <th scope="col" className="text-left font-normal">현재고</th>
+                            <th scope="col" className="text-left font-normal">안전재고</th>
                             <th scope="col"><span className="sr-only">안내</span></th>
-                            <th scope="col" className="text-right font-normal">단가 (원)</th>
-                            <th scope="col" className="pr-4 text-right font-normal">금액 (원)</th>
+                            <th scope="col" className="text-left font-normal">단가 (원)</th>
+                            <th scope="col" className="pr-4 text-left font-normal">금액 (원)</th>
                             <th scope="col"><span className="sr-only">삭제</span></th>
                         </tr>
                     </thead>
@@ -319,7 +323,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
 
             <section className="flex items-center justify-between gap-8 rounded-lg border border-divider px-6 py-5">
                 <p className="text-body text-text-secondary">
-                    제출하면 요청됨으로 본사에 접수돼요. 제출 뒤에는 고칠 수 없고, 취소는 승인된 뒤 출고 전까지만 할 수 있어요.
+                    제출하면 고칠 수 없습니다. 취소는 승인된 뒤 출고 전까지만 할 수 있습니다.
                 </p>
                 <div className="flex shrink-0 items-start gap-10">
                     <div className="flex flex-col items-end gap-1">
@@ -331,7 +335,7 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     <div className="flex flex-col items-end gap-1">
                         <span className="text-caption text-text-secondary">예상 금액</span>
                         <strong className="text-title text-text">{amount === null ? '—' : `₩${formatNumber(amount)}`}</strong>
-                        <span className="text-caption text-text-hint">제출할 때 단가로 확정돼요</span>
+                        <span className="text-caption text-text-hint">제출 시 단가 확정</span>
                     </div>
                 </div>
             </section>

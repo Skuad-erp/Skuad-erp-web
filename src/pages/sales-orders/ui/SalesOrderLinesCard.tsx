@@ -100,7 +100,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                             <th
                                 key={col.key}
                                 scope="col"
-                                className={`font-normal ${col.key === 'unit' ? 'text-center' : 'text-right'} ${i === columns.length - 1 ? 'pr-6' : ''}`}
+                                className={`font-normal text-left ${i === columns.length - 1 ? 'pr-6' : ''}`}
                             >
                                 {col.header}
                             </th>
@@ -117,7 +117,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                             {columns.map((col, i) => (
                                 <td
                                     key={col.key}
-                                    className={`text-body text-text ${col.key === 'unit' ? 'text-center' : 'text-right'} ${
+                                    className={`text-body text-text text-left ${
                                         i === columns.length - 1 ? 'pr-6' : ''
                                     }`}
                                 >
@@ -148,15 +148,15 @@ export function DifferenceText({ value }: { value: number }) {
 
 // 카드 오른쪽 안내
 function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
-    if (showAvailable) return `가용 재고 = ${order.fromWarehouseCode} 현재고 · 화면을 연 때 값이에요`
+    if (showAvailable) return `가용 재고는 ${order.fromWarehouseCode} 현재고 기준`
     switch (order.status) {
         case 'REQUESTED':
         case 'APPROVED':
-            return '승인 · 출고 수량은 요청 수량 전량이에요'
+            return '승인, 출고 수량은 요청 수량 전량'
         case 'SHIPPED':
-            return '출고 수량 = 요청 수량 전량 · 도착 수량은 도착 확인 뒤에 보여요'
+            return '도착 수량은 도착 확인 후 표시'
         case 'RECEIVED':
-            return '출고 수량 = 요청 수량 전량 · 도착 수량만 지점 재고에 더해졌어요'
+            return '도착 수량만 지점 재고에 반영'
         default:
             return ''
     }

@@ -2,7 +2,7 @@
 // 바깥은 조회와 복구 상태, 처리 훅을 맡고, 양식은 상세가 출고됨으로 온 뒤 안쪽 ArriveForm으로 만듦
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { useForm, useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form'
+import { Controller, useForm, useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown } from '@tabler/icons-react'
 import { failureOf, isAlreadyApplied, RecoveryNotice, refusalMessage, sessionGeneration } from '@/features/order-recovery'
@@ -18,7 +18,7 @@ import {
 } from '@/shared/api'
 import { useAuthStore, type AuthUser } from '@/shared/auth'
 import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
-import { Button, Card, ConfirmModal, DetailLoading, InfoCell, InfoGrid, StateMessage, useToast } from '@/shared/ui'
+import { Button, Card, ConfirmModal, DateInput, DetailLoading, InfoCell, InfoGrid, StateMessage, useToast } from '@/shared/ui'
 import {
     ARRIVE_NOTE_MAX,
     arriveConfirmResult,
@@ -318,17 +318,17 @@ function ArriveInfoCard({ register, control, errors, shippedDate, branchLabel, u
     // 칸 아래 글은 오류가 먼저, 그다음 고정 안내, 전부 0 안내
     let dateMessage: ReactNode = null
     if (errors.receivedDate?.message) dateMessage = <span className="text-danger">{errors.receivedDate.message}</span>
-    else if (fixed) dateMessage = '응답을 받지 못한 도착 확인과 같은 내용으로만 다시 보낼 수 있습니다. 이 탭을 새로 고치거나 로그아웃하면 풀립니다.'
+    else if (fixed) dateMessage = '응답을 받지 못한 도착 확인과 같은 내용으로만 다시 보낼 수 있습니다.'
     else if (allZero) dateMessage = '받은 품목이 없으면 미수령을 확인한 날을 넣어 주세요'
 
     let reasonMessage: ReactNode = null
     if (errors.arrivalDifferenceReasonCode?.message) reasonMessage = <span className="text-danger">{errors.arrivalDifferenceReasonCode.message}</span>
-    else if (!hasDifference) reasonMessage = '차이가 없어 고르지 않아요'
+    else if (!hasDifference) reasonMessage = '차이 없음'
 
     const lockedField = 'bg-surface-readonly text-text-secondary'
 
     return (
-        <Card title="도착 정보" hint={`확정하면 받은 수량만 ${branchLabel} 재고에 더해지고, 주문당 한 번만 확정할 수 있어요`}>
+        <Card title="도착 정보" hint={`받은 수량만 ${branchLabel} 재고에 반영, 확정 후 수정 불가`}>
             <div className="grid grid-cols-2 gap-x-6 gap-y-5 px-6 py-5">
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-baseline justify-between">
@@ -337,20 +337,25 @@ function ArriveInfoCard({ register, control, errors, shippedDate, branchLabel, u
                         </label>
                         <span className="text-caption text-text-hint">{shippedDate ? `출고일 ${shippedDate}부터 오늘까지` : '오늘까지'}</span>
                     </div>
-                    {/* 기본 날짜 칸은 요일을 못 그려서 확인 모달에서 요일을 보임 */}
-                    <input
-                        id={`${id}-date`}
-                        type="date"
-                        min={shippedDate ?? undefined}
-                        max={seoulToday()}
-                        readOnly={fixed}
-                        aria-required
-                        aria-invalid={errors.receivedDate ? true : undefined}
-                        aria-describedby={dateMessage ? `${id}-date-message` : undefined}
-                        {...register('receivedDate')}
-                        className={`h-10 rounded-md border px-3.5 text-body text-text outline-none ${fixed ? 'bg-surface-readonly' : 'bg-white'} ${
-                            errors.receivedDate ? 'border-danger' : 'border-border-input focus:border-primary'
-                        }`}
+                    {/* 날짜 칸에는 요일이 없어서 확인 모달에서 요일을 보임 */}
+                    <Controller
+                        name="receivedDate"
+                        control={control}
+                        render={({ field }) => (
+                            <DateInput
+                                id={`${id}-date`}
+                                label="도착일"
+                                value={field.value}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                ref={field.ref}
+                                min={shippedDate ?? undefined}
+                                max={seoulToday()}
+                                readOnly={fixed}
+                                invalid={!!errors.receivedDate}
+                                describedBy={dateMessage ? `${id}-date-message` : undefined}
+                            />
+                        )}
                     />
                     {dateMessage && (
                         <p id={`${id}-date-message`} className="text-caption text-text-secondary">
