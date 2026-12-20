@@ -1,5 +1,4 @@
 // PO-05 공급사 추가, 수정 양식. 칸 이름은 요청 필드 이름과 같게 둠(400 details 키를 칸에 그대로 붙이려고)
-// 서버에 길이, 형식 규칙이 없어 화면도 빈칸만 봄
 import { z } from 'zod'
 import type { VendorBody, VendorDetail } from '@/shared/api'
 
@@ -22,8 +21,14 @@ export const vendorFormOf = (vendor: VendorDetail): VendorForm => ({
 // 공백뿐이면 빈칸으로 봄(보낼 때 앞뒤 공백을 지우므로)
 const filled = (message: string) => z.string().refine((value) => value.trim() !== '', message)
 
+// 서버와 같은 형식(VD- 뒤에 숫자 3자리 이상, 12/21 반영, Procurement #23). 서버는 대문자로 안 바꿔 화면도 그대로 봄
+const VENDOR_CODE_PATTERN = /^VD-\d{3,}$/
+
 export const vendorFormSchema = z.object({
-    vendorCode: filled('공급사 코드를 입력해 주세요.'),
+    vendorCode: filled('공급사 코드를 입력해 주세요.').refine(
+        (value) => value.trim() === '' || VENDOR_CODE_PATTERN.test(value.trim()),
+        '공급사 코드는 VD- 뒤에 숫자 3자리 이상을 입력해 주세요. 예: VD-001',
+    ),
     name: filled('공급사 이름을 입력해 주세요.'),
     contactPerson: z.string(),
     phone: z.string(),

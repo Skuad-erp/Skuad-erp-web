@@ -83,11 +83,14 @@ export type PurchaseOrderDetail = {
     expectedArrivalDate: string | null
     note: string | null
     createdBy: string // 작성자 사번
+    createdByName: string | null // 처리할 때 저장한 이름(12/21 반영, Procurement #24). 그 전 주문과 시드는 null
     createdAt: string | null // 시드 주문은 null
     confirmedBy: string | null // 확정자 사번
+    confirmedByName: string | null
     confirmedDate: string | null // 확정일 yyyy-MM-dd
     confirmedAt: string | null // 확정 처리 시각, 시드 주문은 없음
     receivedBy: string | null // 입고 담당 사번, 시드 주문은 없음
+    receivedByName: string | null
     receivedDate: string | null // 실제 입고일(업무일)
     receivedAt: string | null // 입고 처리 시각
     totalAmount: number

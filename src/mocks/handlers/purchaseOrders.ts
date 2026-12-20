@@ -337,11 +337,14 @@ export const purchaseOrdersHandlers = [
             expectedArrivalDate,
             note: (body.note ?? null) as string | null,
             createdBy: user.employeeNumber,
+            createdByName: user.name,
             createdAt: seoulDateTime(),
             confirmedBy: null,
+            confirmedByName: null,
             confirmedDate: null,
             confirmedAt: null,
             receivedBy: null,
+            receivedByName: null,
             receivedDate: null,
             receivedAt: null,
             lines: normalized.lines.map((line, i) => newLine(i + 1, line)),
@@ -426,6 +429,7 @@ export const purchaseOrdersHandlers = [
         order.status = 'CONFIRMED'
         order.version += 1
         order.confirmedBy = user.employeeNumber
+        order.confirmedByName = user.name
         order.confirmedDate = today
         order.confirmedAt = seoulDateTime()
         return ok(toDetail(order)) // 서버처럼 상세 전체(화면은 쓰지 않고 다시 받음)
@@ -505,6 +509,7 @@ export const purchaseOrdersHandlers = [
         order.status = 'RECEIVED'
         order.version += 1
         order.receivedBy = user.employeeNumber
+        order.receivedByName = user.name
         order.receivedDate = receivedDate as string
         order.receivedAt = seoulDateTime()
         return actionResult(order)

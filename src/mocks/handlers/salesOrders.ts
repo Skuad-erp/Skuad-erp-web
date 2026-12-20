@@ -360,21 +360,26 @@ export const salesOrdersHandlers = [
             status: 'REQUESTED',
             urgency: urgency as MockSalesOrder['urgency'],
             requestedBy: user.employeeNumber,
+            requesterName: user.name,
             requestedDate: today,
             requestedAt: seoulDateTime(),
             requestedDeliveryDate: desiredArrivalDate as string,
             note: (memo as string | null) || null, // 빈 문자열도 메모 없음으로
             approvedBy: null,
+            approvedByName: null,
             approvedDate: null,
             approvedAt: null,
             rejectionReasonCode: null,
             rejectionNote: null,
             canceledBy: null,
+            canceledByName: null,
             canceledAt: null,
             shippedBy: null,
+            shippedByName: null,
             shippedDate: null,
             shippedAt: null,
             receivedBy: null,
+            receivedByName: null,
             receivedDate: null,
             receivedAt: null,
             arrivalDifferenceReasonCode: null,
@@ -415,6 +420,7 @@ export const salesOrdersHandlers = [
         }
         order.status = 'APPROVED'
         order.approvedBy = user.employeeNumber
+        order.approvedByName = user.name
         order.approvedDate = seoulNow().slice(0, 10)
         order.approvedAt = seoulDateTime()
         return actionResult(order)
@@ -458,6 +464,7 @@ export const salesOrdersHandlers = [
         }
         order.status = 'CANCELED'
         order.canceledBy = user.employeeNumber
+        order.canceledByName = user.name
         order.canceledAt = seoulDateTime()
         return actionResult(order)
     }),
@@ -510,6 +517,7 @@ export const salesOrdersHandlers = [
         order.status = 'SHIPPED'
         order.shippedDate = shippedDate
         order.shippedBy = user.employeeNumber
+        order.shippedByName = user.name
         order.shippedAt = seoulDateTime()
         return actionResult(order)
     }),
@@ -601,6 +609,7 @@ export const salesOrdersHandlers = [
         order.status = 'RECEIVED'
         order.receivedDate = date
         order.receivedBy = user.employeeNumber
+        order.receivedByName = user.name
         order.receivedAt = seoulDateTime()
         order.arrivalDifferenceReasonCode = hasDifference && isDifferenceReason(reason) ? reason : null
         order.arrivalDifferenceNote = hasDifference && typeof note === 'string' && note.trim() !== '' ? note : null

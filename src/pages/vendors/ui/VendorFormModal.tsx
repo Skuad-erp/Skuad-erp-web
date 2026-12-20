@@ -153,9 +153,12 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
     return (
         // noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구
         <form id={formId} noValidate onSubmit={(e) => void handleSubmit((values) => onSubmit(values, form))(e)} className="flex flex-col gap-4">
+            {/* 예시는 시드에 없는 값. 형식은 서버 규칙(12/21 반영, Procurement #23) */}
             <TextField
                 label="공급사 코드"
                 required
+                placeholder="예: VD-000"
+                hint="VD- 뒤에 숫자 3자리 이상, 다른 공급사와 같은 코드 불가"
                 error={errors.vendorCode?.message}
                 {...code}
                 ref={(el) => {
@@ -167,12 +170,16 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
                 label="공급사 이름"
                 required
                 error={errors.name?.message}
-                hint={editing ? '기존 구매 주문에는 이전 이름 유지' : undefined}
+                placeholder="예: 대한오토부품"
+                hint={editing ? '기존 구매 주문에는 이전 이름 유지' : '구매 주문에 이 이름으로 표시'}
                 {...register('name')}
             />
-            <TextField label="담당자" {...register('contactPerson')} />
-            <TextField label="전화번호" type="tel" {...register('phone')} />
-            <TextField label="주소" {...register('address')} />
+            {/* 담당자와 전화번호는 짧은 한 묶음이라 한 줄에 반씩(부품 모달 단가, 안전재고와 같음) */}
+            <div className="grid grid-cols-2 gap-4">
+                <TextField label="담당자" placeholder="예: 홍길동" {...register('contactPerson')} />
+                <TextField label="전화번호" type="tel" placeholder="예: 031-123-4567" {...register('phone')} />
+            </div>
+            <TextField label="주소" placeholder="예: 경기도 수원시 영통구" {...register('address')} />
         </form>
     )
 }

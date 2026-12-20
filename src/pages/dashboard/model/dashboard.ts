@@ -2,8 +2,6 @@
 import {
     PURCHASE_ORDER_MAX_DAYS,
     SALES_ORDER_MAX_DAYS,
-    useTenancies,
-    useWarehouseOptions,
     type PurchaseOrderDelay,
     type SalesOrderDelay,
 } from '@/shared/api'
@@ -69,15 +67,4 @@ export function mergeDelayedOrders(purchase: readonly PurchaseOrderDelay[], sale
     return rows.sort(
         (a, b) => b.delayDays - a.delayDays || a.orderType.localeCompare(b.orderType) || a.orderNumber.localeCompare(b.orderNumber),
     )
-}
-
-// 코드를 이름으로. 못 찾거나 이름 조회가 실패하면 코드를 그대로 보임
-export function useBranchName() {
-    const { data } = useTenancies({ includeInactive: true })
-    return (code: string) => data?.find((t) => t.code === code)?.name ?? code
-}
-
-export function useWarehouseName() {
-    const { data } = useWarehouseOptions({ throwOnError: false })
-    return (code: string) => data?.find((w) => w.code === code)?.name ?? code
 }

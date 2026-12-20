@@ -1,5 +1,6 @@
 // SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연 숫자 상자, 요청 지점과 금액 열이 있음
 import { useMemo } from 'react'
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
 import {
@@ -7,11 +8,12 @@ import {
     useSalesOrders,
     useSalesOrderSummary,
     useTenancies,
+    useWarehouseName,
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatNumber, periodOf, ROLE_LABEL, useLastPageFallback, useListParams } from '@/shared/lib'
+import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     DataTable,
     KpiTile,
@@ -26,10 +28,11 @@ import {
     type SelectOption,
 } from '@/shared/ui'
 import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
-import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
+import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
 export function HqSalesOrderList() {
+    const navigate = useNavigate()
     const user = useAuthStore((s) => s.user)
     const list = useListParams(HQ_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
@@ -47,8 +50,9 @@ export function HqSalesOrderList() {
     }, [tenancies.data, urlWarehouseCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
     const warehouseCode = tenancies.data && urlWarehouseCode && !branchNames.has(urlWarehouseCode) ? undefined : urlWarehouseCode
-    // 소속 목록을 못 받으면 코드
-    const branchLabelOf = (row: SalesOrderRow) => branchNames.get(row.branchCode) ?? row.branchCode
+    // 줄의 지점 이름은 다른 화면과 같은 창고 목록에서 찾음(못 받으면 코드)
+    const warehouseName = useWarehouseName()
+    const branchLabelOf = (row: SalesOrderRow) => warehouseName(row.branchCode)
 
     const orders = useSalesOrders({
         page,
@@ -153,6 +157,7 @@ export function HqSalesOrderList() {
                     value={warehouseCode}
                     options={branchOptions}
                     onChange={(value) => list.setFilter('warehouseCode', value)}
+                    searchable // 지점이 80곳이 넘어 스크롤로 찾기 힘듦(12/20)
                     className="w-50"
                 />
                 <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
@@ -169,6 +174,7 @@ export function HqSalesOrderList() {
                 isError={orders.isError}
                 onRefresh={refresh}
                 list={list}
+                onRowClick={(row) => navigate(`/sales-orders/${row.soNumber}`)}
                 emptyHint="최근 90일 기준"
             />
             {rowActions.dialogs}
@@ -182,9 +188,9 @@ function makeColumns(
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
-        { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => <SoNumberLink row={row} /> },
+        { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => row.soNumber },
         { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) },
-        { key: 'requester', header: '요청자', render: requesterOf },
+        { key: 'requester', header: '요청자', render: (row) => row.requesterName ?? '—' },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
         { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
@@ -208,11 +214,11 @@ function makeColumns(
             header: '',
             align: 'right',
             width: 56,
-            render: (row) => <RowMenu label={`${row.soNumber} 메뉴`} items={menuItems(row)} />,
+            // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
+            render: (row) => {
+                const items = menuItems(row)
+                return items.length > 0 && <RowMenu label={`${row.soNumber} 메뉴`} items={items} />
+            },
         },
     ]
 }
-
-// 이름이 없으면(시드 주문) 빈 표시, 역할이 없으면(자동 발주) 이름만
-const requesterOf = (row: SalesOrderRow) =>
-    row.requesterName ? [row.requesterName, row.requesterRole && ROLE_LABEL[row.requesterRole]].filter(Boolean).join(' · ') : '—'

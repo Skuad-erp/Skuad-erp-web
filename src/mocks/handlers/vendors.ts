@@ -39,7 +39,7 @@ const FIELDS = ['vendorCode', 'name', 'contactPerson', 'phone', 'address'] as co
 const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
 
 // 등록, 수정 본문 검사. 모양이 틀리면 형식 오류, 아니면 칸마다 모아 VALIDATION_ERROR
-// 코드 'active-options'는 활성 선택지 주소와 겹쳐 서버가 막음
+// 코드는 서버처럼 VD- 뒤에 숫자 3자리 이상(12/20 Procurement #23)
 async function readVendorBody(request: Request): Promise<{ input: VendorInput } | { error: Response }> {
     const body: unknown = await request.json().catch(() => undefined)
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return { error: formatError() }
@@ -47,7 +47,9 @@ async function readVendorBody(request: Request): Promise<{ input: VendorInput } 
     if (FIELDS.some((field) => record[field] != null && typeof record[field] !== 'string')) return { error: formatError() }
     const details: Record<string, string> = {}
     if (isBlank(record.vendorCode)) details.vendorCode = '공급사 코드를 입력해 주세요.'
-    else if (record.vendorCode === 'active-options') details.vendorCode = '사용할 수 없는 공급사 코드입니다.'
+    else if (typeof record.vendorCode === 'string' && !/^VD-\d{3,}$/.test(record.vendorCode)) {
+        details.vendorCode = '공급사 코드는 VD- 뒤에 숫자 3자리 이상을 입력해 주세요. 예: VD-001'
+    }
     if (isBlank(record.name)) details.name = '공급사 이름을 입력해 주세요.'
     if (Object.keys(details).length > 0) return { error: invalid(details) }
     const optional = (field: 'contactPerson' | 'phone' | 'address') => (record[field] as string | null | undefined) ?? null

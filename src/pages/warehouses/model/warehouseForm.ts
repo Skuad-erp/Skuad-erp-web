@@ -34,7 +34,8 @@ export const warehouseFormOf = (warehouse: WarehouseDetail): WarehouseForm => ({
 // 신규 코드: WH-HQ- 또는 WH-BR- 뒤에 숫자 3자리 이상(전체 20자까지), 접두어가 유형과 맞아야 함
 const CODE_PREFIX: Record<WarehouseType, string> = { HQ: 'WH-HQ-', BRANCH: 'WH-BR-' }
 const CODE_PATTERN = /^WH-(HQ|BR)-\d{3,14}$/
-export const codePlaceholderOf = (type: WarehouseType | '') => (type === '' ? 'WH-HQ-000 또는 WH-BR-000' : `${CODE_PREFIX[type]}000`)
+// 예시는 유형을 고르기 전엔 지점(창고 대부분이 지점), 고른 뒤엔 그 유형 접두어
+export const codePlaceholderOf = (type: WarehouseType | '') => `예: ${CODE_PREFIX[type === '' ? 'BRANCH' : type]}000`
 // 서버처럼 대문자로 바꿔 검사하고 보냄(wh-br-090도 받게)
 const normalizeCode = (value: string) => value.trim().toUpperCase()
 

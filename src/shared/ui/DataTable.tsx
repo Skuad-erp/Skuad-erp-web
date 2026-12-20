@@ -1,6 +1,6 @@
 // 목록 표 상자. 화면 상태(로딩, 내용, 빈 상태, 오류)를 여기서 나눔
 import type { ReactNode } from 'react'
-import { IconRefresh } from '@tabler/icons-react'
+import { IconArrowDown, IconArrowsSort, IconArrowUp, IconRefresh } from '@tabler/icons-react'
 import { formatNumber, type ListControls } from '@/shared/lib'
 import { Button } from './Button'
 import { PageSizeSelect, Pagination } from './Pagination'
@@ -124,10 +124,17 @@ export function DataTable<T, S extends string>({
                                         {field === undefined ? (
                                             col.header
                                         ) : (
-                                            // 버튼은 인라인 블록이라 말줄임을 따로 줌
-                                            <button type="button" onClick={() => list.toggleSort(field)} className="max-w-full cursor-pointer truncate align-middle">
-                                                {col.header}
-                                                {sorted && <span aria-hidden>{direction === 'asc' ? ' ↑' : ' ↓'}</span>}
+                                            // 정렬할 수 있는 열은 늘 화살표 자리를 둠. 정렬 전에는 흐린 위아래 화살표라 눌러 볼 수 있는 열이 보이고,
+                                            // 정렬해도 글자가 움직이지 않음
+                                            <button
+                                                type="button"
+                                                onClick={() => list.toggleSort(field)}
+                                                className={`inline-flex max-w-full cursor-pointer items-center gap-1 align-middle ${
+                                                    sorted ? 'text-text' : ''
+                                                }`}
+                                            >
+                                                <span className="truncate">{col.header}</span>
+                                                <SortIcon sorted={sorted ? direction : null} />
                                             </button>
                                         )}
                                     </th>
@@ -223,6 +230,13 @@ export function DataTable<T, S extends string>({
 }
 
 // 데이터를 먼저 봄. 다시 불러오기가 실패해도 보던 목록을 지우지 않게
+// 정렬 화살표. 셋 다 같은 크기라 바뀌어도 자리가 같음
+function SortIcon({ sorted }: { sorted: 'asc' | 'desc' | null }) {
+    if (sorted === 'asc') return <IconArrowUp size={14} aria-hidden className="shrink-0" />
+    if (sorted === 'desc') return <IconArrowDown size={14} aria-hidden className="shrink-0" />
+    return <IconArrowsSort size={14} aria-hidden className="shrink-0 text-text-hint" />
+}
+
 function viewOf(data: { items: unknown[]; totalCount: number } | undefined, isError: boolean, hasFilters: boolean): View {
     if (data) {
         if (data.items.length > 0) return 'rows'

@@ -1,7 +1,7 @@
 // PO-01 구매 주문 목록(본사 세 역할). 줄을 누르면 상세, 확정, 취소, 입고는 상세에서(12/20).
 // 상세에서 결과를 모른 처리는 목록에도 띠로 보여 주고, 열 때 결과 확인을 다시 시작함
 import { useMemo } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck, IconPlus, IconTruck } from '@tabler/icons-react'
 import {
@@ -26,17 +26,17 @@ import {
     SearchInput,
     Select,
     StatusDot,
+    TextAction,
     type Column,
     type SelectOption,
 } from '@/shared/ui'
 import {
     DELAYED,
-    LIST_STATUS_LABEL,
-    LIST_STATUS_TONE,
-    listStatusOf,
     PURCHASE_ORDER_LIST,
     PURCHASE_ORDER_PERIOD,
+    PURCHASE_ORDER_STATUS_LABEL,
     PURCHASE_ORDER_STATUS_OPTIONS,
+    PURCHASE_ORDER_STATUS_TONE,
     statusesOf,
 } from '../model/purchaseOrderList'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
@@ -72,7 +72,8 @@ export function PurchaseOrderListPage() {
         sort,
         direction,
         keyword,
-        statuses,
+        // 지연은 확정 중 예정일이 지난 것이라 statuses=CONFIRMED&delayed=true로 보냄(지연 숫자 상자와 같은 조건, 12/20)
+        statuses: delayed ? ['CONFIRMED'] : statuses,
         vendorCode,
         ...period.query,
         delayed: delayed || undefined,
@@ -254,27 +255,26 @@ function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Colu
         {
             key: 'status',
             header: '상태',
-            width: 112,
-            render: (row) => <StatusDot tone={LIST_STATUS_TONE[listStatusOf(row)]}>{LIST_STATUS_LABEL[listStatusOf(row)]}</StatusDot>,
+            width: 136,
+            render: (row) => (
+                <span className="inline-flex items-center gap-2">
+                    <StatusDot tone={PURCHASE_ORDER_STATUS_TONE[row.status]}>{PURCHASE_ORDER_STATUS_LABEL[row.status]}</StatusDot>
+                    {/* 지연은 서버 상태가 아니라 확정 주문의 조건이라 상태는 그대로 두고 옆에 붙임 */}
+                    {row.delayed && <span className="rounded border border-danger px-2 py-px text-label text-danger">지연</span>}
+                </span>
+            ),
         },
         // 수정은 임시저장만이라 그 줄에만. 상세를 거치지 않고 바로 수정 화면으로.
-        // 클릭이 줄로 올라가면 상세로도 가서 막음
         {
             key: 'edit',
             header: '',
             align: 'right',
-            width: 72,
+            width: 80,
             render: (row) =>
                 canEdit(row) && (
-                    <Link
-                        to={`/purchase-orders/${row.poNumber}/edit`}
-                        state={{ from: 'list' }}
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`${row.poNumber} 수정`}
-                        className="text-body text-text-secondary hover:font-bold hover:text-text hover:underline"
-                    >
+                    <TextAction to={`/purchase-orders/${row.poNumber}/edit`} state={{ from: 'list' }} label={`${row.poNumber} 수정`}>
                         수정
-                    </Link>
+                    </TextAction>
                 ),
         },
     ]

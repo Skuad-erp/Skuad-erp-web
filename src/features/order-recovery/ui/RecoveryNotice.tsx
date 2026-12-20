@@ -8,15 +8,15 @@ type RecoveryNoticeProps = {
     actionLabel: string // 처리 이름(승인, 출고 등)
     subject: string // 무엇의 상태인지('발주', '주문')
     orderNumber?: string // 목록이면 제목 앞에 붙는 주문 번호
-    lockNote?: string // 잠금 안내를 바꿀 때(행 메뉴가 없는 PO-01)
+    lockNote?: string // 잠금 안내를 바꿀 때(행 메뉴 대신 [수정]이 있는 PO-01)
     retrying: boolean // 화면 데이터를 받는 중이면 [다시 확인]을 잠금
     onRetry: () => void
 }
 
 export function RecoveryNotice({ lock, actionLabel: label, subject, orderNumber, lockNote, retrying, onRetry }: RecoveryNoticeProps) {
     const prefix = orderNumber ? `${orderNumber} ` : ''
-    // 상세는 머리 버튼, 목록은 그 줄의 메뉴를 잠금('상세'만 남김)
-    const lockText = lockNote ?? (orderNumber ? "확인될 때까지 이 주문은 '상세'만 열 수 있습니다." : '확인될 때까지 처리 버튼을 잠급니다.')
+    // 상세는 머리 버튼, 목록은 그 줄의 메뉴를 잠금(⋮를 숨김)
+    const lockText = lockNote ?? (orderNumber ? '확인될 때까지 이 주문의 처리 메뉴를 잠급니다.' : '확인될 때까지 처리 버튼을 잠급니다.')
     const retryButton = (locked: boolean) => (
         <Button variant="secondary" locked={locked} onClick={onRetry} className="mt-3 w-30">
             다시 확인

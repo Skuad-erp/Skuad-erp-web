@@ -178,17 +178,27 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
     return (
         // noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구
         <form id={formId} noValidate onSubmit={(e) => void handleSubmit((values) => onSubmit(values, form))(e)} className="flex flex-col gap-4">
-            {/* 코드와 유형은 수정 불가라 수정에서는 읽기 전용 칸으로 보여만 줌 */}
+            {/* 코드와 유형은 수정 불가라 수정에서는 맨 위 한 줄에 반씩 모아 읽기 전용으로, 안내는 한 번만(12/21) */}
             {editing ? (
-                <TextField label="창고 코드" readOnly {...code} />
+                <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-4">
+                        <TextField label="창고 코드" readOnly aria-describedby={`${fieldId}-fixed`} {...code} />
+                        <TextField label="유형" readOnly aria-describedby={`${fieldId}-fixed`} value={WAREHOUSE_TYPE_LABEL[saved.type]} />
+                    </div>
+                    <p id={`${fieldId}-fixed`} className="text-caption text-text-hint">
+                        창고 코드와 유형은 변경 불가
+                    </p>
+                </div>
             ) : (
                 <TextField
                     label="창고 코드"
                     required
                     maxLength={20}
                     placeholder={codePlaceholderOf(type)}
-                    hint="저장 후 코드, 유형 변경 불가"
+                    hint="본사 WH-HQ-, 지점 WH-BR- 뒤에 숫자 3자리 이상. 저장 후 코드, 유형 변경 불가"
                     error={errors.code?.message}
+                    // 서버가 대문자로 저장해 칸도 대문자로 보여 줌(부품 SKU 칸과 같음). 값은 검사와 본문에서 바꿈
+                    style={{ textTransform: 'uppercase' }}
                     {...code}
                     ref={(el) => {
                         code.ref(el)
@@ -196,21 +206,20 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     }}
                 />
             )}
-            <TextField label="창고명" required maxLength={50} error={errors.name?.message} {...register('name')} />
-            {editing ? (
-                <TextField label="유형" readOnly value={WAREHOUSE_TYPE_LABEL[saved.type]} />
-            ) : (
+            <TextField label="창고명" required maxLength={50} placeholder="예: 하남 미사지점" error={errors.name?.message} {...register('name')} />
+            {!editing && (
                 // 라디오 묶음이라 fieldset + legend
                 <fieldset className="min-w-0">
                     <legend className="mb-1.5 text-caption-strong text-text-secondary">
                         유형<span className="text-danger" aria-hidden> *</span>
                     </legend>
-                    <div className="flex gap-2">
+                    {/* 두 칸이 칸 너비를 반씩 채움(왼쪽에 몰려 오른쪽이 비어 보이지 않게) */}
+                    <div className="grid grid-cols-2 gap-2">
                         {(['HQ', 'BRANCH'] as const).map((value) => (
                             // 진짜 라디오를 숨기고 겉모양만 버튼(화살표 이동은 브라우저가 해 줌)
                             <label
                                 key={value}
-                                className={`flex h-10 w-24 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
+                                className={`flex h-10 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
                                     errors.type ? 'border-danger' : 'border-border-input'
                                 }`}
                             >
@@ -225,7 +234,13 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
             {type === 'BRANCH' && (
                 <SupplyField id={`${fieldId}-supply`} saved={saved} error={errors.supplyWarehouseCode?.message} control={control} />
             )}
-            <TextField label="주소" maxLength={200} error={errors.address?.message} {...register('address')} />
+            <TextField
+                label="주소"
+                maxLength={200}
+                placeholder="예: 경기도 하남시 미사강변대로"
+                error={errors.address?.message}
+                {...register('address')}
+            />
         </form>
     )
 }

@@ -1,12 +1,12 @@
-// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없어 행 메뉴 첫 항목이 '수정'
+// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], 상태 칸 버튼으로 바로 바꿈
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconPlus } from '@tabler/icons-react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import { ApiError, useSetVendorActive, useVendors, vendorKeys, type VendorRow } from '@/shared/api'
 import { useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, ConfirmModal, DataTable, RowMenu, StatusDot, useToast, type Column, type RowMenuItem } from '@/shared/ui'
-import { VENDOR_LIST, vendorStatusOf } from '../model/vendorList'
+import { ActiveStatus, Button, ConfirmModal, DataTable, TextAction, useToast, type Column } from '@/shared/ui'
+import { VENDOR_LIST } from '../model/vendorList'
 import { VendorFormModal, type VendorFormTarget } from './VendorFormModal'
 
 // 활성 변경 결과를 모를 때. 바꿀 값을 보내는 요청이라 다시 보내도 같아서 CM-08 잠금 없이 안내만
@@ -49,12 +49,11 @@ export function VendorsPage() {
         )
     }
 
-    const menuItems = (row: VendorRow): RowMenuItem[] => [
-        { label: '수정', onSelect: () => openForm({ mode: 'edit', vendorCode: row.vendorCode }) },
-        row.active
-            ? { label: '비활성', danger: true, dividerBefore: true, onSelect: () => setDeactivating(row) }
-            : { label: '재활성', dividerBefore: true, onSelect: () => changeActive(reactivate, row, true) },
-    ]
+    // 상태 칸 버튼(12/20): 활성을 누르면 확인 모달, 비활성을 누르면 바로 재활성
+    const manage: RowManage = {
+        edit: (row) => openForm({ mode: 'edit', vendorCode: row.vendorCode }),
+        toggle: (row) => (row.active ? setDeactivating(row) : changeActive(reactivate, row, true)),
+    }
 
     const refresh = () => void queryClient.invalidateQueries({ queryKey: vendorKeys.lists })
     const goCreate = () => openForm({ mode: 'create' })
@@ -72,7 +71,7 @@ export function VendorsPage() {
 
             <DataTable
                 label="공급사 목록"
-                columns={makeColumns(menuItems)}
+                columns={makeColumns(manage)}
                 rowKey={(row) => row.vendorCode}
                 data={vendors.data}
                 isError={vendors.isError}
@@ -102,25 +101,28 @@ export function VendorsPage() {
 }
 
 // 정렬 단추 없음(서버 코드 오름차순 고정). 이름만 너비를 비워 남은 폭을 갖게 함
-function makeColumns(menuItems: (row: VendorRow) => RowMenuItem[]): readonly Column<VendorRow, 'vendorCode'>[] {
+type RowManage = { edit: (row: VendorRow) => void; toggle: (row: VendorRow) => void }
+
+function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'>[] {
     return [
         { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 160, render: (row) => row.vendorCode },
         { key: 'name', header: '공급사 이름', render: (row) => row.name },
         {
             key: 'status',
             header: '상태',
-            width: 112,
-            render: (row) => {
-                const status = vendorStatusOf(row.active)
-                return <StatusDot tone={status.tone}>{status.label}</StatusDot>
-            },
+            width: 88,
+            render: (row) => <ActiveStatus active={row.active} name={row.vendorCode} onToggle={() => manage.toggle(row)} />,
         },
+        // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 공급사도 수정할 수 있음
         {
-            key: 'menu',
+            key: 'edit',
             header: '',
-            align: 'right',
-            width: 56,
-            render: (row) => <RowMenu label={`${row.vendorCode} 메뉴`} items={menuItems(row)} />,
+            width: 72,
+            render: (row) => (
+                <TextAction label={`${row.vendorCode} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         },
     ]
 }

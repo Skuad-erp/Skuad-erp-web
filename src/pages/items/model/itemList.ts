@@ -2,7 +2,7 @@
 // 분류는 분류 목록 값 그대로(서버가 정확히 일치로 찾음)
 import { ITEM_SORT_FIELDS, type ItemSortField, type ItemStatusFilter } from '@/shared/api'
 import type { ListConfig } from '@/shared/lib'
-import type { SelectOption, StatusTone } from '@/shared/ui'
+import type { SelectOption } from '@/shared/ui'
 
 const STATUS_IN_URL = ['INACTIVE', 'ALL'] as const
 
@@ -22,7 +22,3 @@ export const ITEM_STATUS_OPTIONS: readonly SelectOption<'ACTIVE' | 'INACTIVE'>[]
     { value: 'ACTIVE', label: '활성', tone: 'success' },
     { value: 'INACTIVE', label: '비활성', tone: 'muted' },
 ]
-
-// 상태 열: 활성은 기본, 비활성은 회색
-export const itemStatusOf = (active: boolean): { label: string; tone: StatusTone } =>
-    active ? { label: '활성', tone: 'success' } : { label: '비활성', tone: 'muted' }

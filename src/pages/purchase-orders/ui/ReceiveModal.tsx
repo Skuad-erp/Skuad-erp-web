@@ -4,12 +4,11 @@ import { useId, useRef } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { failureOf, isAlreadyApplied, refusalMessage, sessionGeneration } from '@/features/order-recovery'
-import { ApiError, useReceivePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
+import { ApiError, useReceivePurchaseOrder, useWarehouseName, type PurchaseOrderDetail } from '@/shared/api'
 import { formatNumber, seoulToday } from '@/shared/lib'
 import { Button, DateInput, Modal, UnitChip, useToast } from '@/shared/ui'
 import type { PurchaseOrderRecovery } from '../model/orderRecovery'
 import { actionDoneMessage } from '../model/purchaseOrderActions'
-import { useWarehouseName } from '../model/purchaseOrderDetail'
 import { receiveFormDefaults, receiveFormSchema, toReceiveBody, type ReceiveForm } from '../model/receiveForm'
 
 type ReceiveModalProps = {
@@ -26,8 +25,7 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
     const formId = useId()
     const fieldId = useId()
     const dateRef = useRef<HTMLButtonElement | null>(null)
-    const warehouseName = useWarehouseName(order.targetWarehouseCode)
-    const warehouseLabel = warehouseName ?? order.targetWarehouseCode // 못 찾으면 코드
+    const warehouseLabel = useWarehouseName()(order.targetWarehouseCode) // 못 찾으면 코드
     // 결과를 모른 입고의 본문
     const fixed = recovery.fixedBodyOf(poNumber)
     const fixedBody = fixed?.action === 'receive' ? fixed.body : null

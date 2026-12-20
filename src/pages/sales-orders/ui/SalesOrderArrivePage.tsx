@@ -12,12 +12,13 @@ import {
     useArriveSalesOrder,
     useSalesOrder,
     useTenancyName,
+    useWarehouseName,
     type ArriveSalesOrderBody,
     type SalesOrderDetail,
     type SalesOrderStatus,
 } from '@/shared/api'
 import { useAuthStore, type AuthUser } from '@/shared/auth'
-import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
+import { codeMeta, seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
 import { Button, Card, ConfirmModal, DateInput, DetailLoading, InfoCell, InfoGrid, StateMessage, useToast } from '@/shared/ui'
 import {
     ARRIVE_NOTE_MAX,
@@ -142,8 +143,10 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
 
     const lines = useWatch({ control, name: 'lines' })
     const { differences, differenceCount, allZero } = arriveSummaryOf(order.lines, lines)
-    const branchName = useTenancyName(order.toWarehouseCode)
-    const branchLabel = branchName && branchName !== '—' ? branchName : order.toWarehouseCode // 소속 목록을 못 받으면 코드
+    // 받는 창고와 출고 창고 이름. 창고 목록을 못 받으면 코드
+    const warehouseName = useWarehouseName()
+    const branchLabel = warehouseName(order.toWarehouseCode)
+    const fromName = warehouseName(order.fromWarehouseCode)
 
     const [confirming, setConfirming] = useState<Confirming | null>(null)
 
@@ -252,8 +255,8 @@ function ArriveForm({ order, user, recovery, arrive, onSend }: ArriveFormProps) 
                     <InfoGrid columns={3}>
                         {/* 출고됨이면 출고일이 늘 있어야 함 */}
                         <InfoCell label="본사 출고일" value={order.shippedDate ? formatDateWithWeekday(order.shippedDate) : '—'} />
-                        <InfoCell label="출고 창고" value={order.fromWarehouseCode} />
-                        <InfoCell label="받는 창고 (주문에 고정)" value={branchLabel} meta={order.toWarehouseCode} />
+                        <InfoCell label="출고 창고" value={fromName} meta={codeMeta(fromName, order.fromWarehouseCode)} />
+                        <InfoCell label="받는 창고 (주문에 고정)" value={branchLabel} meta={codeMeta(branchLabel, order.toWarehouseCode)} />
                     </InfoGrid>
                 </Card>
                 <ArriveLinesCard order={order} control={control} differences={differences} differenceCount={differenceCount} fixed={fixedBody !== null} />

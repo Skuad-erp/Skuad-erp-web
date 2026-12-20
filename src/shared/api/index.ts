@@ -43,6 +43,7 @@ export {
     useUpdateWarehouse,
     useWarehouse,
     useWarehouseCount,
+    useWarehouseName,
     useWarehouseOptions,
     useWarehouses,
     warehouseKeys,

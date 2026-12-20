@@ -12,6 +12,7 @@ import {
     useActiveVendorOptions,
     useCreatePurchaseOrder,
     useUpdatePurchaseOrder,
+    useWarehouseName,
     useWarehouseOptions,
     type PurchaseOrderDetail,
 } from '@/shared/api'
@@ -60,6 +61,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     const updateOrder = useUpdatePurchaseOrder()
     const vendors = useActiveVendorOptions()
     const warehouses = useWarehouseOptions()
+    const warehouseName = useWarehouseName()
     const goBack = useGoBack('/purchase-orders') // 등록 [취소]: 온 곳으로(보통 PO-01), 기록이 없으면 목록
     // 수정 [취소]와 저장 뒤: 상세의 [수정]으로 왔으면 뒤로, 아니면 상세로 바꿔 열기(기록에 상세가 두 번 남지 않게)
     const returnToDetail = useReturnToDetail(`/purchase-orders/${order?.poNumber ?? ''}`)
@@ -99,7 +101,8 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     )
     const warehouse = withSavedOption(
         warehouses.data && hqWarehouses(warehouses.data).map((w) => ({ value: w.code, label: w.name })),
-        order ? { value: order.targetWarehouseCode, label: order.targetWarehouseCode } : null,
+        // 저장된 창고가 비활성이면 선택지에 없어 이름을 창고 목록에서 찾음
+        order ? { value: order.targetWarehouseCode, label: warehouseName(order.targetWarehouseCode) } : null,
     )
 
     // 저장된 예정일이 지났으면 열 때부터 빨간 칸과 안내. 날짜를 바꾸면 사라지고, 그대로 저장하면 화면 검증이 막음

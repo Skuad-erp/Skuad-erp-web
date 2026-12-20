@@ -1,5 +1,5 @@
 // IM-02 부품 추가, 수정 모달. 수정 409는 닫지 않고 최신 값으로 다시 채움
-// 연 상세가 비활성이면 양식 대신 안내(재활성한 뒤 수정)
+// 비활성 부품도 재활성 없이 수정하고 상태는 그대로(FR-IT-05, 12/20)
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useController, useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -54,8 +54,6 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
     const pending = create.isPending || update.isPending
     const close = () => !pending && onClose()
     const defaults = editSku === null ? EMPTY_ITEM_FORM : opened && itemFormOf(opened)
-    // 연 사이 누가 비활성으로 바꿨으면 저장 버튼 없이 안내(서버는 받지만 명세가 막음)
-    const inactive = opened !== null && !opened.active
 
     const submit = (values: ItemForm, form: UseFormReturn<ItemForm>) => {
         setFormError(null)
@@ -130,7 +128,7 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
                     <Button variant="secondary" aria-disabled={pending || undefined} onClick={close} className={pending ? 'cursor-default' : ''}>
                         취소
                     </Button>
-                    {defaults && !inactive && (
+                    {defaults && (
                         <Button type="submit" form={formId} pending={pending}>
                             {editSku === null ? '추가' : '저장'}
                         </Button>
@@ -142,12 +140,10 @@ export function ItemFormModal({ open, target, onClose }: ItemFormModalProps) {
                 <div role="alert" className="mb-4 rounded-md border border-warning px-4 py-3">
                     <p className="text-body-strong text-warning">{conflict}</p>
                     {/* 다시 채운 뒤에만 */}
-                    {defaults && !inactive && <p className="mt-1 text-caption text-text-secondary">{REFILLED}</p>}
+                    {defaults && <p className="mt-1 text-caption text-text-secondary">{REFILLED}</p>}
                 </div>
             )}
-            {inactive ? (
-                <StateMessage title="비활성 부품입니다" description="재활성한 뒤 수정해 주세요." />
-            ) : defaults ? (
+            {defaults ? (
                 <>
                     <ItemFields formId={formId} saved={editSku === null ? null : opened} defaults={defaults} skuRef={skuRef} onSubmit={submit} />
                     {formError && (
@@ -196,15 +192,25 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
     return (
         // noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구
         <form id={formId} noValidate onSubmit={(e) => void handleSubmit((values) => onSubmit(values, form))(e)} className="flex flex-col gap-4">
-            {/* SKU와 단위는 바꿀 수 없어 수정에서는 읽기 전용 */}
+            {/* SKU와 단위는 바꿀 수 없어 수정에서는 맨 위 한 줄에 반씩 모아 읽기 전용으로, 안내는 한 번만(12/21) */}
             {editing ? (
-                <TextField label="SKU" readOnly {...sku} />
+                <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-4">
+                        <TextField label="SKU" readOnly aria-describedby={`${fieldId}-fixed`} {...sku} />
+                        <TextField label="단위" readOnly aria-describedby={`${fieldId}-fixed`} value={saved.unit} />
+                    </div>
+                    <p id={`${fieldId}-fixed`} className="text-caption text-text-hint">
+                        SKU와 단위는 변경 불가
+                    </p>
+                </div>
             ) : (
                 <TextField
-                    label="SKU (소문자는 대문자로 저장)"
+                    label="SKU"
                     required
                     maxLength={ITEM_SKU_MAX}
-                    hint="영문, 숫자, 하이픈 입력. 저장 후 SKU, 단위 변경 불가"
+                    placeholder="예: BRK-HOS-FR-000"
+                    // 칸이 입력하는 대로 대문자로 보여 줘서 라벨 대신 안내에 한 번만 적음(12/20)
+                    hint="영문, 숫자, 하이픈 입력(소문자도 대문자로 저장). 저장 후 SKU, 단위 변경 불가"
                     error={errors.sku?.message}
                     // 대문자로 보이게만 함. 값을 바꾸면 커서 위치를 따로 챙겨야 해서 검사와 본문에서 바꿈
                     style={{ textTransform: 'uppercase' }}
@@ -215,22 +221,28 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                     }}
                 />
             )}
-            <TextField label="부품명" required maxLength={ITEM_NAME_MAX} error={errors.name?.message} {...register('name')} />
+            <TextField
+                label="부품명"
+                required
+                maxLength={ITEM_NAME_MAX}
+                placeholder="예: 브레이크 호스 (전륜)"
+                error={errors.name?.message}
+                {...register('name')}
+            />
             <CategoryField id={`${fieldId}-category`} error={errors.category?.message} control={control} />
-            {editing ? (
-                <TextField label="단위" readOnly value={saved.unit} />
-            ) : (
+            {!editing && (
                 // 라디오 묶음이라 fieldset + legend
                 <fieldset className="min-w-0">
                     <legend className="mb-1.5 text-caption-strong text-text-secondary">
                         단위<span className="text-danger" aria-hidden> *</span>
                     </legend>
-                    <div className="flex gap-2">
+                    {/* 네 칸이 칸 너비를 나눠 채움(창고 유형 칸과 같음) */}
+                    <div className="grid grid-cols-4 gap-2">
                         {ITEM_UNITS.map((unit) => (
                             // 진짜 라디오를 숨기고 겉모양만 버튼(화살표 이동은 브라우저가 해 줌)
                             <label
                                 key={unit}
-                                className={`flex h-10 w-24 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
+                                className={`flex h-10 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
                                     errors.unit ? 'border-danger' : 'border-border-input'
                                 }`}
                             >
@@ -243,8 +255,8 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                 </fieldset>
             )}
             <div className="grid grid-cols-2 gap-4">
-                <NumberField control={control} name="unitPrice" label="단가 (원)" />
-                <NumberField control={control} name="defaultSafetyStock" label="기본 안전재고" />
+                <NumberField control={control} name="unitPrice" label="단가 (원)" placeholder="예: 25000" />
+                <NumberField control={control} name="defaultSafetyStock" label="기본 안전재고" placeholder="예: 10" />
             </div>
             <DescriptionField id={`${fieldId}-description`} error={errors.description?.message} control={control} register={register} />
         </form>
@@ -372,7 +384,9 @@ function CategoryField({ id, error, control }: CategoryFieldProps) {
 
 // 숫자 칸(단가, 기본 안전재고): 숫자만 남김. maxLength를 두지 않음: 쉼표 붙은 긴 숫자를 붙여 넣으면
 // 숫자만 남기기 전에 잘려 다른 값으로 저장됨. 긴 숫자는 상한 검사가 막음
-function NumberField({ control, name, label }: { control: Control<ItemForm>; name: 'unitPrice' | 'defaultSafetyStock'; label: string }) {
+type NumberFieldProps = { control: Control<ItemForm>; name: 'unitPrice' | 'defaultSafetyStock'; label: string; placeholder: string }
+
+function NumberField({ control, name, label, placeholder }: NumberFieldProps) {
     const {
         field: { ref, name: fieldName, value, onChange, onBlur },
         fieldState: { error },
@@ -382,6 +396,7 @@ function NumberField({ control, name, label }: { control: Control<ItemForm>; nam
             label={label}
             required
             inputMode="numeric"
+            placeholder={placeholder}
             error={error?.message}
             ref={ref}
             name={fieldName}
@@ -417,6 +432,7 @@ function DescriptionField({ id, error, control, register }: DescriptionFieldProp
                 id={id}
                 maxLength={ITEM_DESCRIPTION_MAX}
                 rows={3}
+                placeholder="예: 전륜 좌우 공용"
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
                 {...register('description')}

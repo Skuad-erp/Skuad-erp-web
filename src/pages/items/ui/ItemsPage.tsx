@@ -16,22 +16,21 @@ import {
 import { useAuthStore } from '@/shared/auth'
 import { HQ, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import {
+    ActiveStatus,
     Button,
     ConfirmModal,
     DataTable,
     KpiTile,
     ResetButton,
-    RowMenu,
     SearchInput,
     Select,
-    StatusDot,
+    TextAction,
     UnitChip,
     useToast,
     type Column,
-    type RowMenuItem,
     type SelectOption,
 } from '@/shared/ui'
-import { ITEM_LIST, ITEM_STATUS_OPTIONS, itemStatusOf, statusFilterOf } from '../model/itemList'
+import { ITEM_LIST, ITEM_STATUS_OPTIONS, statusFilterOf } from '../model/itemList'
 import { ItemFormModal, type ItemFormTarget } from './ItemFormModal'
 
 // 활성 변경 결과를 모를 때. 바꿀 값을 보내는 요청이라 다시 보내도 같아서 잠금 없이 안내만
@@ -62,10 +61,12 @@ export function ItemsPage() {
     useLastPageFallback(list, items)
 
     // 숫자 상자는 검색, 필터와 상관없는 전체 기준. 누르면 다른 조건을 지우고 그 상태만(숫자와 목록 건수가 맞게)
+    // 고른 상자를 다시 누르면 전체로(다른 목록 상자와 같음, 12/21). 처음 열면 골라져 있는 활성 상자도 같음
     const activeCount = useItemCount('ACTIVE')
     const inactiveCount = useItemCount('INACTIVE')
     const isOnly = (tileStatus: 'INACTIVE' | undefined) => !keyword && !category && status === tileStatus
-    const toggleInactive = () => (isOnly('INACTIVE') ? list.resetFilters() : list.resetFilters({ filters: { status: 'INACTIVE' } }))
+    const toggleTile = (tileStatus: 'INACTIVE' | undefined) =>
+        list.resetFilters({ filters: { status: isOnly(tileStatus) ? 'ALL' : tileStatus } })
 
     // 추가, 수정 모달: 열 때마다 key를 바꿔 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const [form, setForm] = useState<{ key: number; open: boolean; target: ItemFormTarget } | null>(null)
@@ -97,14 +98,11 @@ export function ItemsPage() {
         )
     }
 
-    // 비활성 부품은 재활성만(수정은 재활성한 뒤에)
-    const menuItems = (row: ItemRow): RowMenuItem[] =>
-        row.active
-            ? [
-                  { label: '수정', onSelect: () => openForm({ mode: 'edit', sku: row.sku }) },
-                  { label: '비활성', danger: true, dividerBefore: true, onSelect: () => setDeactivating(row) },
-              ]
-            : [{ label: '재활성', onSelect: () => changeActive(reactivate, row, true) }]
+    // 상태 칸 버튼(12/20): 활성을 누르면 확인 모달, 비활성을 누르면 바로 재활성
+    const manage: RowManage = {
+        edit: (row) => openForm({ mode: 'edit', sku: row.sku }),
+        toggle: (row) => (row.active ? setDeactivating(row) : changeActive(reactivate, row, true)),
+    }
 
     // [새로고침], [다시 시도]: 목록과 숫자 상자(둘 다 목록 키), 분류 후보를 함께
     const refresh = () => {
@@ -129,21 +127,24 @@ export function ItemsPage() {
                 )}
             </div>
 
+            {/* 1개 이상이면 숫자를 상태 점과 같은 색으로(활성 초록, 비활성 회색). 기본 상태 필터가 활성인 것이 보이게 */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile
                     label="활성 부품"
                     value={activeCount.data}
+                    valueTone={activeCount.data ? 'success' : undefined}
                     isError={activeCount.isError}
                     onRetry={refresh}
-                    onClick={() => list.resetFilters()}
+                    onClick={() => toggleTile(undefined)}
                     selected={isOnly(undefined)}
                 />
                 <KpiTile
                     label="비활성 부품"
                     value={inactiveCount.data}
+                    valueTone={inactiveCount.data ? 'muted' : undefined}
                     isError={inactiveCount.isError}
                     onRetry={refresh}
-                    onClick={toggleInactive}
+                    onClick={() => toggleTile('INACTIVE')}
                     selected={isOnly('INACTIVE')}
                 />
             </div>
@@ -180,7 +181,7 @@ export function ItemsPage() {
 
             <DataTable
                 label="부품 목록"
-                columns={makeColumns(canManage ? menuItems : null)}
+                columns={makeColumns(canManage ? manage : null)}
                 rowKey={(row) => row.sku}
                 data={items.data}
                 isError={items.isError}
@@ -215,9 +216,11 @@ export function ItemsPage() {
 // 서버 일시(서울)에서 날짜만. 시간대는 바꾸지 않음
 const dateOf = (value: string) => value.slice(0, 10)
 
-// 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 메뉴 열이 없음
-// 너비는 부품명만 비워 남은 폭을 갖게 함
-function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): readonly Column<ItemRow, ItemSortField>[] {
+type RowManage = { edit: (row: ItemRow) => void; toggle: (row: ItemRow) => void }
+
+// 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 상태는 글자만, [수정] 열 없음
+// 너비는 부품명만 비워 남은 폭을 갖게 함. 상태는 [수정] 바로 앞(창고, 공급사와 같은 자리, 12/20)
+function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSortField>[] {
     const columns: Column<ItemRow, ItemSortField>[] = [
         { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', width: 168, render: (row) => row.sku },
         {
@@ -242,26 +245,27 @@ function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): reado
             width: 128,
             render: (row) => formatNumber(row.defaultSafetyStock),
         },
+        { key: 'createdAt', header: '등록일', sortField: 'createdAt', width: 104, render: (row) => dateOf(row.createdAt) },
+        { key: 'updatedAt', header: '수정일', sortField: 'updatedAt', width: 104, render: (row) => dateOf(row.updatedAt) },
         {
             key: 'status',
             header: '상태',
             sortField: 'active',
-            width: 104,
-            render: (row) => {
-                const status = itemStatusOf(row.active)
-                return <StatusDot tone={status.tone}>{status.label}</StatusDot>
-            },
+            width: 88,
+            render: (row) => <ActiveStatus active={row.active} name={row.sku} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
-        { key: 'createdAt', header: '등록일', sortField: 'createdAt', width: 104, render: (row) => dateOf(row.createdAt) },
-        { key: 'updatedAt', header: '수정일', sortField: 'updatedAt', width: 104, render: (row) => dateOf(row.updatedAt) },
     ]
-    if (menuItems)
+    // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 부품도 재활성 없이 수정(FR-IT-05)
+    if (manage)
         columns.push({
-            key: 'menu',
+            key: 'edit',
             header: '',
-            align: 'right',
-            width: 56,
-            render: (row) => <RowMenu label={`${row.sku} 메뉴`} items={menuItems(row)} />,
+            width: 72,
+            render: (row) => (
+                <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>
+                    수정
+                </TextAction>
+            ),
         })
     return columns
 }

@@ -1,5 +1,6 @@
 // 목록 행 메뉴의 처리. 메뉴 항목, 결과 띠, 처리 모달을 여기서 만들고 두 목록은 놓을 자리만 정함
-// 결과를 모르는 줄은 '상세'만 보임. 목록은 가용 재고를 몰라 재고 부족은 토스트의 [상세]로 넘김
+// 상세는 줄 클릭으로 열어 메뉴에 '상세'를 두지 않음(12/20). 결과를 모르는 줄은 메뉴 없음.
+// 목록은 가용 재고를 몰라 재고 부족은 토스트의 [상세]로 넘김
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { RecoveryNotice, type RecoveryView } from '@/features/order-recovery'
@@ -46,17 +47,15 @@ export function useOrderRowActions({ view, user, branchOf }: Options): {
     }
 
     const menuItems = (row: SalesOrderRow): RowMenuItem[] => {
-        const detail: RowMenuItem = { label: '상세', onSelect: () => navigate(`/sales-orders/${row.soNumber}`) }
-        if (!user || recovery.lockOf(row.soNumber)) return [detail]
+        if (!user || recovery.lockOf(row.soNumber)) return []
         const target = { status: row.status, branchCode: branchOf(row).code, requesterEmployeeNumber: row.requesterEmployeeNumber }
         const { general, danger } = rowActionsOf(actionsFor(target, user))
         return [
-            detail,
             ...general.map((action) => ({ label: ROW_ACTION_LABEL[action], onSelect: () => select(action, row) })),
             ...danger.map((action, i) => ({
                 label: ROW_ACTION_LABEL[action],
                 danger: true,
-                dividerBefore: i === 0,
+                dividerBefore: i === 0 && general.length > 0,
                 onSelect: () => select(action, row),
             })),
         ]
