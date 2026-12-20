@@ -200,6 +200,7 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                     label="SKU"
                     required
                     maxLength={ITEM_SKU_MAX}
+                    placeholder="예: BRK-HOS-FR-000"
                     // 칸이 입력하는 대로 대문자로 보여 줘서 라벨 대신 안내에 한 번만 적음(12/20)
                     hint="영문, 숫자, 하이픈 입력(소문자도 대문자로 저장). 저장 후 SKU, 단위 변경 불가"
                     error={errors.sku?.message}
@@ -212,7 +213,14 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                     }}
                 />
             )}
-            <TextField label="부품명" required maxLength={ITEM_NAME_MAX} error={errors.name?.message} {...register('name')} />
+            <TextField
+                label="부품명"
+                required
+                maxLength={ITEM_NAME_MAX}
+                placeholder="예: 브레이크 호스 (전륜)"
+                error={errors.name?.message}
+                {...register('name')}
+            />
             <CategoryField id={`${fieldId}-category`} error={errors.category?.message} control={control} />
             {editing ? (
                 <TextField label="단위" readOnly value={saved.unit} />
@@ -222,12 +230,13 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                     <legend className="mb-1.5 text-caption-strong text-text-secondary">
                         단위<span className="text-danger" aria-hidden> *</span>
                     </legend>
-                    <div className="flex gap-2">
+                    {/* 네 칸이 칸 너비를 나눠 채움(창고 유형 칸과 같음) */}
+                    <div className="grid grid-cols-4 gap-2">
                         {ITEM_UNITS.map((unit) => (
                             // 진짜 라디오를 숨기고 겉모양만 버튼(화살표 이동은 브라우저가 해 줌)
                             <label
                                 key={unit}
-                                className={`flex h-10 w-24 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
+                                className={`flex h-10 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
                                     errors.unit ? 'border-danger' : 'border-border-input'
                                 }`}
                             >
@@ -240,8 +249,8 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                 </fieldset>
             )}
             <div className="grid grid-cols-2 gap-4">
-                <NumberField control={control} name="unitPrice" label="단가 (원)" />
-                <NumberField control={control} name="defaultSafetyStock" label="기본 안전재고" />
+                <NumberField control={control} name="unitPrice" label="단가 (원)" placeholder="예: 25000" />
+                <NumberField control={control} name="defaultSafetyStock" label="기본 안전재고" placeholder="예: 10" />
             </div>
             <DescriptionField id={`${fieldId}-description`} error={errors.description?.message} control={control} register={register} />
         </form>
@@ -369,7 +378,9 @@ function CategoryField({ id, error, control }: CategoryFieldProps) {
 
 // 숫자 칸(단가, 기본 안전재고): 숫자만 남김. maxLength를 두지 않음: 쉼표 붙은 긴 숫자를 붙여 넣으면
 // 숫자만 남기기 전에 잘려 다른 값으로 저장됨. 긴 숫자는 상한 검사가 막음
-function NumberField({ control, name, label }: { control: Control<ItemForm>; name: 'unitPrice' | 'defaultSafetyStock'; label: string }) {
+type NumberFieldProps = { control: Control<ItemForm>; name: 'unitPrice' | 'defaultSafetyStock'; label: string; placeholder: string }
+
+function NumberField({ control, name, label, placeholder }: NumberFieldProps) {
     const {
         field: { ref, name: fieldName, value, onChange, onBlur },
         fieldState: { error },
@@ -379,6 +390,7 @@ function NumberField({ control, name, label }: { control: Control<ItemForm>; nam
             label={label}
             required
             inputMode="numeric"
+            placeholder={placeholder}
             error={error?.message}
             ref={ref}
             name={fieldName}
@@ -414,6 +426,7 @@ function DescriptionField({ id, error, control, register }: DescriptionFieldProp
                 id={id}
                 maxLength={ITEM_DESCRIPTION_MAX}
                 rows={3}
+                placeholder="예: 전륜 좌우 공용"
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
                 {...register('description')}
