@@ -187,7 +187,7 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     required
                     maxLength={20}
                     placeholder={codePlaceholderOf(type)}
-                    hint="저장한 뒤에는 코드와 유형을 바꿀 수 없습니다."
+                    hint="저장 후 코드, 유형 변경 불가"
                     error={errors.code?.message}
                     {...code}
                     ref={(el) => {
@@ -312,7 +312,7 @@ function DetailFailed({ error, onRetry }: { error: unknown; onRetry: () => void 
         <StateMessage
             tone="danger"
             title="창고 정보를 불러오지 못했습니다"
-            description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry}>
                     다시 시도

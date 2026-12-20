@@ -20,7 +20,7 @@ export function ArriveLinesCard({ order, control, differences, differenceCount, 
             title="도착 품목 확인"
             badge={`${order.lines.length}품목`}
             warningBadge={differenceCount > 0 ? `차이 ${differenceCount}품목` : undefined}
-            hint="출고 수량으로 채워 두었어요. 직접 세어 보고 고쳐 주세요(0부터 출고 수량까지)"
+            hint="출고 수량으로 미리 입력, 실제 받은 수량으로 수정"
         >
             <table className="w-full table-fixed border-collapse">
                 <colgroup>
@@ -36,16 +36,16 @@ export function ArriveLinesCard({ order, control, differences, differenceCount, 
                         <th scope="col" className="pl-6 text-left font-normal">
                             부품
                         </th>
-                        <th scope="col" className="text-center font-normal">
+                        <th scope="col" className="text-left font-normal">
                             단위
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             출고 수량
                         </th>
-                        <th scope="col" className="pr-4 text-right font-normal">
+                        <th scope="col" className="pr-4 text-left font-normal">
                             도착 수량
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             차이
                         </th>
                         <th scope="col" className="pr-6 pl-8 text-left font-normal">
@@ -87,10 +87,10 @@ function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRo
                 <p className="truncate text-body-strong text-text">{line.itemName}</p>
                 <p className="truncate text-caption text-text-secondary">{line.sku}</p>
             </td>
-            <td className="text-center">
+            <td className="text-left">
                 <UnitChip unit={line.unit} />
             </td>
-            <td className="text-right text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
+            <td className="text-left text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
             <td className="py-2 pr-4 pl-8">
                 <Controller
                     control={control}
@@ -110,7 +110,7 @@ function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRo
                                 aria-label={`${line.itemName} 도착 수량`}
                                 aria-invalid={fieldState.invalid || undefined}
                                 aria-describedby={fieldState.error ? `${field.name}-error` : undefined}
-                                className={`h-10 w-full rounded-md border px-3.5 text-right text-body text-text outline-none ${fixed ? 'bg-surface-readonly' : 'bg-white'} ${
+                                className={`h-10 w-full rounded-md border px-3.5 text-body text-text outline-none ${fixed ? 'bg-surface-readonly' : 'bg-white'} ${
                                     fieldState.invalid ? 'border-danger' : differs ? 'border-warning' : 'border-border-input focus:border-primary'
                                 }`}
                             />
@@ -123,7 +123,7 @@ function ArriveLineRow({ line, index, control, difference, fixed }: ArriveLineRo
                     )}
                 />
             </td>
-            <td className="text-right text-body">{difference === null ? <span className="text-text-hint">—</span> : <DifferenceText value={difference} />}</td>
+            <td className="text-body">{difference === null ? <span className="text-text-hint">—</span> : <DifferenceText value={difference} />}</td>
             <td className="pr-6 pl-8">{differs && <StatusDot tone="warning">차이 발생</StatusDot>}</td>
         </tr>
     )

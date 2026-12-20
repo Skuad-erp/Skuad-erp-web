@@ -5,7 +5,7 @@ import { IconArrowsExchange, IconBuildingWarehouse } from '@tabler/icons-react'
 import { movementKeys, useEveryWarehouse, useMovements, type MovementRow, type MovementSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatDateTime, formatSignedNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
-import { DataTable, MultiSelect, PeriodFilter, SearchInput, type Column, type SelectOption } from '@/shared/ui'
+import { DataTable, MultiSelect, PeriodFilter, ResetButton, SearchInput, type Column, type SelectOption } from '@/shared/ui'
 import {
     MOVEMENT_LIST,
     MOVEMENT_PERIOD,
@@ -54,12 +54,12 @@ export function MovementHistoryPage() {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">재고 이력</h1>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 필터 초기화 때 적용 전 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
@@ -68,7 +68,6 @@ export function MovementHistoryPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="min-w-50 flex-1"
                 />
                 <MultiSelect
                     label="창고"
@@ -88,6 +87,8 @@ export function MovementHistoryPage() {
                     className="w-44"
                 />
                 <PeriodFilter label="일시" rule={MOVEMENT_PERIOD} period={period} onChange={list.setFilters} />
+                {/* 초기화: 검색, 필터를 모두 풀고 정렬은 둠. 기간은 기본 기간으로 */}
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
             <DataTable
@@ -99,8 +100,7 @@ export function MovementHistoryPage() {
                 onRefresh={refresh}
                 list={list}
                 // 기본 조건이 최근 30일이라 0건이어도 이전 이력은 있을 수 있음
-                emptyHint="최근 30일 동안 재고 이동이 없습니다. 이전 이력은 기간을 넓혀 찾을 수 있습니다."
-                noResultHint="검색어를 바꾸거나 창고, 유형, 기간 필터를 해제해 보세요."
+                emptyHint="최근 30일 기준"
             />
         </div>
     )
@@ -130,12 +130,11 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         key: 'quantity',
         header: '수량',
         sortField: 'quantity',
-        align: 'right',
         width: 80,
         render: (row) => <span className={MOVEMENT_TYPE_TONE[row.type]}>{formatSignedNumber(row.quantity)}</span>,
     },
     // 사유 뒤에 출처 번호. 원천 상세는 권한이 따로라 링크는 안 걺
-    { key: 'reason', header: '사유와 출처', width: 208, className: 'pl-6', render: (row) => <ReasonCell row={row} /> },
+    { key: 'reason', header: '사유와 출처', width: 208, render: (row) => <ReasonCell row={row} /> },
     { key: 'actor', header: '담당자', sortField: 'actor', width: 128, render: (row) => <ActorCell row={row} /> },
 ]
 

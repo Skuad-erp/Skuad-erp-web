@@ -24,7 +24,7 @@ export function PurchaseOrderActionDialogs({ dialog, order, pending, onConfirm, 
                 open={dialog === 'confirm'}
                 title="구매 주문 확정"
                 target={target}
-                result="확정하면 품목과 수량을 고칠 수 없습니다. 입고는 확정한 주문만 처리할 수 있습니다."
+                result="확정하면 품목과 수량을 고칠 수 없습니다."
                 confirmLabel="확정"
                 pending={pending.confirm}
                 onConfirm={() => onConfirm('confirm')}
@@ -34,7 +34,7 @@ export function PurchaseOrderActionDialogs({ dialog, order, pending, onConfirm, 
                 open={dialog === 'cancel'}
                 title="구매 주문 취소"
                 target={target}
-                result="취소하면 되돌릴 수 없습니다. 입고 전이라 재고는 바뀌지 않습니다."
+                result="취소하면 되돌릴 수 없습니다."
                 confirmLabel="주문 취소"
                 tone="danger"
                 pending={pending.cancel}

@@ -65,7 +65,7 @@ export function PurchaseLineRow({ index, control, pickedSkus, savedPrices, onRem
                                 aria-label={`${no}번째 줄 주문 수량`}
                                 aria-invalid={fieldState.invalid || undefined}
                                 aria-describedby={fieldState.error ? `${field.name}-error` : undefined}
-                                className={`h-10 w-30 rounded-md border bg-white px-3.5 text-right text-body text-text outline-none placeholder:text-text-hint ${
+                                className={`h-10 w-30 rounded-md border bg-white px-3.5 text-body text-text outline-none placeholder:text-text-hint ${
                                     fieldState.invalid ? 'border-danger' : 'border-border-input focus:border-primary'
                                 }`}
                             />
@@ -79,9 +79,9 @@ export function PurchaseLineRow({ index, control, pickedSkus, savedPrices, onRem
                 />
             </td>
             {/* 단가는 고칠 수 없음. 새로 담는 부품은 저장할 때 서버가 정하고, 이미 담긴 부품은 저장된 단가 그대로 */}
-            <td className={`text-right text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
+            <td className={`text-left text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
             {/* 아주 큰 금액이 삭제 버튼과 겹치지 않게 말줄임(화면 읽기 프로그램은 전체를 읽음) */}
-            <td className="truncate pr-4 text-right">
+            <td className="truncate pr-4 text-left">
                 {amount === null ? (
                     <span className="text-body text-text-hint">—</span>
                 ) : (

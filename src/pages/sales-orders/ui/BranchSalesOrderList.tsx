@@ -12,7 +12,19 @@ import {
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
-import { Button, DataTable, KpiTile, MultiSelect, PeriodFilter, RowMenu, SearchInput, TenancyChip, type Column, type RowMenuItem } from '@/shared/ui'
+import {
+    Button,
+    DataTable,
+    KpiTile,
+    MultiSelect,
+    PeriodFilter,
+    ResetButton,
+    RowMenu,
+    SearchInput,
+    TenancyChip,
+    type Column,
+    type RowMenuItem,
+} from '@/shared/ui'
 import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, SoNumberLink, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
@@ -57,7 +69,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center gap-2.5">
                 <h1 className="text-title text-text">발주 요청</h1>
                 {/* 이름을 못 받으면 소속 코드 */}
@@ -98,7 +110,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 />
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-4 rounded-lg border border-divider bg-white px-4 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 조건을 지우면 아직 적용 전인 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
@@ -107,7 +119,6 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
-                    className="min-w-50 flex-1"
                 />
                 {/* 아무것도 안 고르면 서버 기본(거절, 취소 제외). 거절과 취소는 여기서 골라 봄 */}
                 <MultiSelect
@@ -120,6 +131,8 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     className="w-50"
                 />
                 <PeriodFilter label="요청일" rule={SALES_ORDER_PERIOD} period={period} onChange={list.setFilters} />
+                {/* 초기화: 검색, 필터를 모두 풀고 정렬은 둠. 기간은 기본 기간으로 */}
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
             {rowActions.notices}
@@ -132,13 +145,12 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 onRefresh={refresh}
                 list={list}
                 // 기본 조건이 최근 90일이라 0건이어도 이전 요청은 있을 수 있음
-                emptyHint="최근 90일 동안 요청한 발주가 없습니다. 이전 요청은 기간을 넓혀 찾을 수 있습니다."
+                emptyHint="최근 90일 기준"
                 emptyAction={
                     <Button onClick={() => navigate('/sales-orders/new')} className="w-35">
                         발주 요청 등록
                     </Button>
                 }
-                noResultHint="검색어를 바꾸거나 상태 · 기간 필터를 해제해 보세요."
             />
             {rowActions.dialogs}
         </div>
@@ -164,11 +176,10 @@ function makeColumns(
             sortField: 'requestedDeliveryDate',
             render: (row) => row.requestedDeliveryDate ?? '—',
         },
-        { key: 'lineCount', header: '품목 수', align: 'right', tone: 'strong', width: 96, render: (row) => formatNumber(row.lineCount) },
+        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 96, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
-            align: 'right',
             width: 160,
             render: (row) => <TotalQuantityCell row={row} />,
         },
@@ -176,7 +187,6 @@ function makeColumns(
             key: 'status',
             header: '상태',
             width: 144,
-            className: 'pl-10', // 총 수량 끝과 상태 점 사이를 띄움
             render: (row) => <OrderStatusCell row={row} side="BRANCH" />,
         },
         {

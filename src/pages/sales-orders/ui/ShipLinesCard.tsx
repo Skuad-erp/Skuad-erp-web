@@ -12,7 +12,7 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
         <Card
             title="출고 품목"
             badge={`${order.lines.length}품목`}
-            hint={`출고 수량은 요청 수량 전량이고, 현재고는 ${order.fromWarehouseCode} 값으로 화면을 연 때 기준이에요`}
+            hint={`요청 수량 전량 출고, 현재고는 ${order.fromWarehouseCode} 기준`}
         >
             <table className="w-full table-fixed border-collapse">
                 <colgroup>
@@ -27,16 +27,16 @@ export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
                         <th scope="col" className="pl-6 text-left font-normal">
                             부품
                         </th>
-                        <th scope="col" className="text-center font-normal">
+                        <th scope="col" className="text-left font-normal">
                             단위
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             출고 수량
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             현재고
                         </th>
-                        <th scope="col" className="pr-6 text-right font-normal">
+                        <th scope="col" className="pr-6 text-left font-normal">
                             출고 후
                         </th>
                     </tr>
@@ -63,14 +63,14 @@ function ShipLineRow({ line }: { line: SalesOrderLine }) {
                 <p className="truncate text-body-strong text-text">{line.itemName}</p>
                 <p className="truncate text-caption text-text-secondary">{line.sku}</p>
             </td>
-            <td className="text-center">
+            <td className="text-left">
                 <UnitChip unit={line.unit} />
             </td>
-            <td className="text-right text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
-            <td className={`text-right ${short ? 'text-body-strong text-danger' : 'text-body text-text'}`}>
+            <td className="text-left text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
+            <td className={`text-left ${short ? 'text-body-strong text-danger' : 'text-body text-text'}`}>
                 {available === null ? <span className="text-text-hint">—</span> : formatNumber(available)}
             </td>
-            <td className="pr-6 text-right">
+            <td className="pr-6 text-left">
                 {available === null || remaining === null ? (
                     <span className="text-text-hint">—</span>
                 ) : (

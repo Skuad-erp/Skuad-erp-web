@@ -13,7 +13,8 @@ export function Sidebar() {
     })).filter((group) => group.items.length > 0)
 
     return (
-        <aside className="sticky top-0 flex h-screen w-55 shrink-0 flex-col border-r border-divider bg-surface-subtle">
+        // 높이는 h-app이라 지금 메뉴는 다 들어감. 메뉴가 늘어 넘치면 바탕 밖으로 그려지지 않게 안에서 스크롤
+        <aside className="sticky top-0 flex h-app w-55 shrink-0 flex-col overflow-y-auto border-r border-divider bg-surface-subtle">
             <p className="px-7 pt-7.5 text-logo text-primary">SKUad</p>
             <nav className="mt-7.75 flex flex-col gap-4 px-3">
                 {groups.map((group) => (

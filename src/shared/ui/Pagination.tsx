@@ -1,77 +1,77 @@
-// 표 상자 아래 줄(쪽 번호, 페이지당)
+// 표 상자 아래 줄(쪽 번호)과 위 줄의 페이지당 칸
 import { useId } from 'react'
 import { IconChevronDown, IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 
 type PaginationProps = {
     page: number
-    totalPages?: number // 없거나 0이면 쪽 번호를 숨김(빈 상태, 조회 실패)
-    size: number
-    sizes: readonly number[]
+    totalPages?: number // 없거나 0이면 줄을 그리지 않음(빈 상태, 조회 실패)
     onPageChange: (page: number) => void
-    onSizeChange: (size: number) => void
 }
 
-export function Pagination({ page, totalPages, size, sizes, onPageChange, onSizeChange }: PaginationProps) {
-    const sizeId = useId()
-
+export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
+    if (totalPages === undefined || totalPages <= 0) return null
     return (
-        // 3칸 격자라 넉넉하면 쪽 번호가 가운데, 좁으면 왼쪽으로 비켜 남
-        // 줄 폭이 576px보다 좁으면 두 줄로. 한 줄이면 페이지당이 표 상자 밖으로 밀려 잘림
-        <div className="@container shrink-0">
-            <div className="grid min-h-14 grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3 px-4 @max-[36rem]:grid-cols-1 @max-[36rem]:justify-items-center @max-[36rem]:gap-2 @max-[36rem]:py-2.5">
-                {totalPages !== undefined && totalPages > 0 && (
-                    <nav
-                        aria-label="페이지"
-                        className="col-start-2 flex items-center gap-2 @max-[36rem]:col-start-1 @max-[36rem]:flex-wrap @max-[36rem]:justify-center"
+        <nav aria-label="페이지" className="flex min-h-14 shrink-0 flex-wrap items-center justify-center gap-2 px-4 py-2.5">
+            <StepButton direction="prev" disabled={page <= 1} onClick={() => onPageChange(page - 1)} />
+            {pageItems(page, totalPages).map((item, i) =>
+                item === 'gap' ? (
+                    <span key={`gap-${i}`} aria-hidden className="text-caption text-text-secondary">
+                        …
+                    </span>
+                ) : (
+                    <button
+                        key={item}
+                        type="button"
+                        aria-label={`${item}페이지`}
+                        aria-current={item === page ? 'page' : undefined}
+                        onClick={() => item !== page && onPageChange(item)}
+                        className={`size-7 cursor-pointer ${
+                            item === page ? 'rounded-md bg-primary text-body-strong text-white' : 'rounded-sm text-caption text-text'
+                        }`}
                     >
-                        <StepButton direction="prev" disabled={page <= 1} onClick={() => onPageChange(page - 1)} />
-                        {pageItems(page, totalPages).map((item, i) =>
-                            item === 'gap' ? (
-                                <span key={`gap-${i}`} aria-hidden className="text-caption text-text-secondary">
-                                    …
-                                </span>
-                            ) : (
-                                <button
-                                    key={item}
-                                    type="button"
-                                    aria-label={`${item}페이지`}
-                                    aria-current={item === page ? 'page' : undefined}
-                                    onClick={() => item !== page && onPageChange(item)}
-                                    className={`size-7 cursor-pointer ${
-                                        item === page ? 'rounded-md bg-primary text-body-strong text-white' : 'rounded-sm text-caption text-text'
-                                    }`}
-                                >
-                                    {item}
-                                </button>
-                            ),
-                        )}
-                        <StepButton direction="next" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} />
-                    </nav>
-                )}
-                <div className="col-start-3 flex items-center gap-2 justify-self-end @max-[36rem]:col-start-1 @max-[36rem]:justify-self-center">
-                    <label htmlFor={sizeId} className="text-caption text-text-secondary">
-                        페이지당
-                    </label>
-                    <div className="relative">
-                        <select
-                            id={sizeId}
-                            value={size}
-                            onChange={(e) => onSizeChange(Number(e.target.value))}
-                            className="h-7 cursor-pointer appearance-none rounded-md border border-border-input bg-white pr-6 pl-2 text-caption text-text"
-                        >
-                            {sizes.map((s) => (
-                                <option key={s} value={s}>
-                                    {s}
-                                </option>
-                            ))}
-                        </select>
-                        <IconChevronDown
-                            size={14}
-                            aria-hidden
-                            className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-text-secondary"
-                        />
-                    </div>
-                </div>
+                        {item}
+                    </button>
+                ),
+            )}
+            <StepButton direction="next" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} />
+        </nav>
+    )
+}
+
+type PageSizeSelectProps = {
+    size: number
+    sizes: readonly number[]
+    onChange: (size: number) => void
+}
+
+const SIZE_SELECT = 'h-7 cursor-pointer appearance-none rounded-md border border-border-input bg-white pr-6 pl-2 text-caption text-text'
+
+// 페이지당 칸. 표 위 줄 새로고침 왼쪽에 둬서 목록을 보기 전에 정함
+export function PageSizeSelect({ size, sizes, onChange }: PageSizeSelectProps) {
+    const id = useId()
+    return (
+        <div className="flex items-center gap-2">
+            <label htmlFor={id} className="text-caption text-text-secondary">
+                페이지당
+            </label>
+            <div className="relative">
+                <select
+                    id={id}
+                    value={size}
+                    onChange={(e) => onChange(Number(e.target.value))}
+                    className={SIZE_SELECT}
+                >
+                    {sizes.map((s) => (
+                        <option key={s} value={s}>
+                            {s}
+                        </option>
+                    ))}
+                </select>
+                <IconChevronDown
+                    size={14}
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-text-secondary"
+                />
             </div>
         </div>
     )

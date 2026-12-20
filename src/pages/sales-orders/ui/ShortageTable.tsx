@@ -12,8 +12,8 @@ export function ShortageTable({ rows, labels = SO02_LABELS }: { rows: readonly S
             <thead className="bg-surface-subtle text-caption text-text-secondary">
                 <tr className="h-9">
                     <th scope="col" className="pl-4 text-left font-normal">부품</th>
-                    <th scope="col" className="w-30 text-right font-normal">{labels.requested}</th>
-                    <th scope="col" className="w-30 pr-4 text-right font-normal">{labels.available}</th>
+                    <th scope="col" className="w-30 text-left font-normal">{labels.requested}</th>
+                    <th scope="col" className="w-30 pr-4 text-left font-normal">{labels.available}</th>
                 </tr>
             </thead>
             <tbody>
@@ -23,8 +23,8 @@ export function ShortageTable({ rows, labels = SO02_LABELS }: { rows: readonly S
                             <span className="text-body-strong text-text">{row.itemName}</span>
                             <span className="ml-2 text-caption text-text-secondary">{row.sku}</span>
                         </td>
-                        <td className="text-right text-body text-text">{formatNumber(row.requestedQuantity)}</td>
-                        <td className="pr-4 text-right text-body-strong text-danger">{formatNumber(row.availableQuantity)}</td>
+                        <td className="text-left text-body text-text">{formatNumber(row.requestedQuantity)}</td>
+                        <td className="pr-4 text-left text-body-strong text-danger">{formatNumber(row.availableQuantity)}</td>
                     </tr>
                 ))}
             </tbody>

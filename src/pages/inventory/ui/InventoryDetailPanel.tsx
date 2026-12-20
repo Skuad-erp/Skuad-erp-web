@@ -79,7 +79,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                                 현재고
                             </th>
                             {/* 안전재고 폭은 수정 입력칸이 들어가는 만큼. 스크롤바가 생겨도 상태가 [수정] 열로 넘치지 않게 */}
-                            <th scope="col" className="w-15 pb-1 text-right font-normal">
+                            <th scope="col" className="w-15 pb-1 text-left font-normal">
                                 안전재고
                             </th>
                             <th scope="col" className="pb-1 pl-2 text-left font-normal">
@@ -113,7 +113,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                 {/* 상세 응답에 부품 기본값이 없어 숫자는 안 보임 */}
                 {editingCode && (
                     <p id={helpId} className="mt-2 text-caption text-text-secondary">
-                        비워 두면 부품 기본 안전재고를 따릅니다.
+                        비우면 부품 기본 안전재고 적용
                     </p>
                 )}
             </div>
@@ -144,7 +144,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                                 <td className="w-21 text-caption whitespace-nowrap text-text-secondary">{formatMonthDayTime(m.movedAt)}</td>
                                 {/* 유형 폭은 '현장 사용'이 한 줄에 들어가게 넓힘 */}
                                 <td className={`w-14 text-body whitespace-nowrap ${MOVEMENT_TONE[m.type]}`}>{MOVEMENT_LABEL[m.type]}</td>
-                                <td className={`w-15 text-right text-body ${MOVEMENT_TONE[m.type]}`}>{formatSignedNumber(m.quantity)}</td>
+                                <td className={`w-15 text-left text-body ${MOVEMENT_TONE[m.type]}`}>{formatSignedNumber(m.quantity)}</td>
                                 <td className="truncate pl-5 text-body text-text">{m.actorName}</td>
                             </tr>
                         ))}
@@ -219,10 +219,10 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
                             <span className="block h-full rounded-xs bg-primary" style={{ width: `${(row.currentQuantity / maxStock) * 100}%` }} />
                         )}
                     </span>
-                    <span className="flex-1 text-right text-body text-text">{formatNumber(row.currentQuantity)}</span>
+                    <span className="flex-1 text-left text-body text-text">{formatNumber(row.currentQuantity)}</span>
                 </span>
             </td>
-            <td className="text-right text-body whitespace-nowrap text-text">
+            <td className="text-left text-body whitespace-nowrap text-text">
                 {editing ? (
                     // 숫자만 받음(빈칸은 부품 기본값). maxLength 15는 업무 상한이 아니라 JS 정수 한계:
                     // 너무 긴 숫자는 Number()가 Infinity가 되고 JSON에서 null이 돼 '기본값 사용'으로 저장됨
@@ -240,7 +240,7 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
                             if (e.key === 'Enter') save()
                             if (e.key === 'Escape') finish()
                         }}
-                        className="h-7 w-12.5 rounded-sm border border-border-input px-1.5 text-right text-body text-text outline-none focus:border-primary"
+                        className="h-7 w-12.5 rounded-sm border border-border-input px-1.5 text-body text-text outline-none focus:border-primary"
                     />
                 ) : (
                     formatNumber(row.safetyStock)
@@ -315,7 +315,7 @@ function PanelError({ error, onRetry }: { error: unknown; onRetry: () => void })
         <StateMessage
             tone="danger"
             title="재고 상세를 불러오지 못했습니다"
-            description="조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry} className="w-30">
                     다시 시도

@@ -1,7 +1,7 @@
 // WH-01 창고 목록(변경은 ADMIN과 HQ_MANAGER). 상세 화면이 없어 행 메뉴 첫 항목이 '수정'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconBuildingWarehouse, IconCircleCheck, IconPlus, IconRestore } from '@tabler/icons-react'
+import { IconBuildingWarehouse, IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import { failureOf, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
@@ -19,6 +19,7 @@ import {
     ConfirmModal,
     DataTable,
     KpiTile,
+    ResetButton,
     RowMenu,
     SearchInput,
     Select,
@@ -95,9 +96,12 @@ export function WarehousesPage() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: warehouseKeys.lists })
     const goCreate = () => openForm({ mode: 'create' })
 
+    // 필터 줄 [초기화]와 표 안 [필터 초기화]가 같이 씀. 상태는 기본(활성)이 아니라 전체로
+    const clearFilters = () => list.resetFilters({ filters: { status: 'ALL' } })
+
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">창고</h1>
                 {canManage && (
@@ -144,7 +148,6 @@ export function WarehousesPage() {
                     maxLength={50}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
-                    className="min-w-50 flex-1"
                 />
                 <Select
                     label="유형"
@@ -163,15 +166,7 @@ export function WarehousesPage() {
                     onChange={(next) => list.setFilter('status', next === undefined ? 'ALL' : next === 'INACTIVE' ? 'INACTIVE' : undefined)}
                     className="w-40"
                 />
-                {/* 초기화: 검색, 필터만 지우고 정렬은 둠 */}
-                <button
-                    type="button"
-                    onClick={() => list.resetFilters()}
-                    className="flex h-10 w-22 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-input bg-white text-body text-text"
-                >
-                    <IconRestore size={16} aria-hidden />
-                    초기화
-                </button>
+                <ResetButton onClick={clearFilters} />
             </div>
 
             <DataTable
@@ -182,6 +177,7 @@ export function WarehousesPage() {
                 isError={warehouses.isError}
                 onRefresh={refresh}
                 list={list}
+                onResetFilters={clearFilters}
                 emptyAction={
                     canManage && (
                         <Button onClick={goCreate} className="w-35">
@@ -197,7 +193,7 @@ export function WarehousesPage() {
                 open={deactivating !== null}
                 title="창고 비활성"
                 target={deactivating ? `${deactivating.code} ${deactivating.name}` : ''}
-                result="비활성으로 바꾸면 새 입고, 출고, 재고 조정에서 빠지고 지금까지의 재고와 이력은 계속 볼 수 있습니다. 재고가 남아 있거나 출고 중, 도착 대기인 발주가 있으면 바꿀 수 없습니다."
+                result="비활성으로 바꾸면 새 입고, 출고, 재고 조정에서 빠집니다. 재고나 진행 중인 발주가 있으면 바꿀 수 없습니다."
                 confirmLabel="비활성"
                 pending={deactivate.isPending}
                 onConfirm={() => deactivating && changeActive(deactivate, deactivating, false, () => setDeactivating(null))}
@@ -238,7 +234,6 @@ function makeColumns(menuItems: ((row: WarehouseRow) => RowMenuItem[]) | null): 
             header: '상태',
             sortField: 'active',
             width: 112,
-            className: 'pl-6',
             render: (row) => {
                 const status = warehouseStatusOf(row.active)
                 return <StatusDot tone={status.tone}>{status.label}</StatusDot>

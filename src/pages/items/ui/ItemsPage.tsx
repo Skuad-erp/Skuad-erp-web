@@ -1,7 +1,7 @@
 // IM-01 부품 목록. 모든 역할이 보고 변경은 본사 역할만. 상세 화면이 없어 줄을 눌러도 열리는 것이 없음
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconCategory, IconCircleCheck, IconPlus, IconRestore } from '@tabler/icons-react'
+import { IconCategory, IconCircleCheck, IconPlus } from '@tabler/icons-react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
 import {
     ApiError,
@@ -20,6 +20,7 @@ import {
     ConfirmModal,
     DataTable,
     KpiTile,
+    ResetButton,
     RowMenu,
     SearchInput,
     Select,
@@ -112,9 +113,12 @@ export function ItemsPage() {
     }
     const goCreate = () => openForm({ mode: 'create' })
 
+    // 필터 줄 [초기화]와 표 안 [필터 초기화]가 같이 씀. 상태는 기본(활성)이 아니라 전체로
+    const clearFilters = () => list.resetFilters({ filters: { status: 'ALL' } })
+
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 className="text-title text-text">부품</h1>
                 {canManage && (
@@ -153,7 +157,6 @@ export function ItemsPage() {
                     maxLength={100}
                     value={keyword ?? ''}
                     onSearch={(next, options) => list.setFilter('keyword', next, options)}
-                    className="min-w-50 flex-1"
                 />
                 <Select
                     label="분류"
@@ -172,15 +175,7 @@ export function ItemsPage() {
                     onChange={(next) => list.setFilter('status', next === undefined ? 'ALL' : next === 'INACTIVE' ? 'INACTIVE' : undefined)}
                     className="w-40"
                 />
-                {/* 초기화: 검색, 필터만 지우고 정렬은 둠. 상태는 활성으로 */}
-                <button
-                    type="button"
-                    onClick={() => list.resetFilters()}
-                    className="flex h-10 w-22 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-input bg-white text-body text-text"
-                >
-                    <IconRestore size={16} aria-hidden />
-                    초기화
-                </button>
+                <ResetButton onClick={clearFilters} />
             </div>
 
             <DataTable
@@ -191,6 +186,7 @@ export function ItemsPage() {
                 isError={items.isError}
                 onRefresh={refresh}
                 list={list}
+                onResetFilters={clearFilters}
                 emptyAction={
                     canManage && (
                         <Button onClick={goCreate} className="w-35">
@@ -238,12 +234,11 @@ function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): reado
         },
         { key: 'category', header: '분류', sortField: 'category', width: 112, render: (row) => row.category },
         { key: 'unit', header: '단위', sortField: 'unit', width: 80, render: (row) => <UnitChip unit={row.unit} /> },
-        { key: 'unitPrice', header: '단가 (원)', align: 'right', width: 112, render: (row) => formatNumber(row.unitPrice) },
+        { key: 'unitPrice', header: '단가 (원)', width: 112, render: (row) => formatNumber(row.unitPrice) },
         {
             key: 'defaultSafetyStock',
             header: '기본 안전재고',
             sortField: 'defaultSafetyStock',
-            align: 'right',
             width: 128,
             render: (row) => formatNumber(row.defaultSafetyStock),
         },
@@ -252,7 +247,6 @@ function makeColumns(menuItems: ((row: ItemRow) => RowMenuItem[]) | null): reado
             header: '상태',
             sortField: 'active',
             width: 104,
-            className: 'pl-6',
             render: (row) => {
                 const status = itemStatusOf(row.active)
                 return <StatusDot tone={status.tone}>{status.label}</StatusDot>

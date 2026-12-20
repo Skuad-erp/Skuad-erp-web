@@ -101,7 +101,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
             <form id={formId} noValidate onSubmit={(e) => void handleSubmit(submit)(e)} className="flex flex-col gap-5">
                 <div id={`${fieldId}-context`} className="text-caption text-text-secondary">
                     <p>{orderSummaryLine(order, branchLabel)}</p>
-                    <p>거절하면 이 요청은 끝나요. 지점은 사유를 보고 새 요청을 등록해요.</p>
+                    <p>거절하면 되돌릴 수 없습니다.</p>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -143,7 +143,7 @@ export function RejectModal({ open, order, branchLabel, hasShortage, onClose, on
                     ) : (
                         hasShortage && (
                             <p id={reasonErrorId} className="text-caption text-text-secondary">
-                                재고가 부족한 품목이 있어 &apos;재고 부족&apos;을 먼저 골라 뒀어요
+                                재고 부족 품목이 있어 &apos;재고 부족&apos; 자동 선택
                             </p>
                         )
                     )}

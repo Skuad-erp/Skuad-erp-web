@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconBuildingWarehouse, IconCircleCheck, IconRestore, IconSortAscending } from '@tabler/icons-react'
+import { IconBuildingWarehouse, IconCircleCheck, IconSortAscending } from '@tabler/icons-react'
 import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
+import { DataTable, KpiTile, MultiSelect, ResetButton, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
 import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
@@ -87,9 +87,12 @@ export function InventoryPage() {
     }
     const byRatio = list.params.sort === 'safetyRatio'
 
+    // 필터 줄 [초기화]와 표 안 [필터 초기화]가 같이 씀. 안전재고 대비순도 끔
+    const clearFilters = () => list.resetFilters({ sort: byRatio })
+
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
-        <div className="flex h-screen flex-col gap-4 px-8 pt-7 pb-4">
+        <div className="flex h-app flex-col gap-4 px-8 pt-7 pb-4">
             <div className="flex h-10 shrink-0 items-center">
                 <h1 ref={headingRef} tabIndex={-1} className="text-title text-text outline-none">
                     재고 조회
@@ -128,7 +131,6 @@ export function InventoryPage() {
                     maxLength={50}
                     value={list.params.keyword ?? ''}
                     onSearch={(keyword, options) => list.setFilter('keyword', keyword, options)}
-                    className="min-w-50 flex-1"
                 />
                 {/* 지점은 자기 지점 고정. 소속 코드가 곧 창고 코드라 선택 목록을 기다리지 않음 */}
                 <MultiSelect
@@ -160,15 +162,7 @@ export function InventoryPage() {
                     <IconSortAscending size={16} aria-hidden />
                     안전재고 대비순
                 </button>
-                {/* 초기화: 검색, 필터만 지우고 정렬은 둠. 안전재고 대비순은 같이 끔 */}
-                <button
-                    type="button"
-                    onClick={() => list.resetFilters({ sort: byRatio })}
-                    className="flex h-10 w-22 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-input bg-white text-body text-text"
-                >
-                    <IconRestore size={16} aria-hidden />
-                    초기화
-                </button>
+                <ResetButton onClick={clearFilters} />
             </div>
 
             {/* 목록이 0건이거나 실패면 패널 없이 표가 폭 전체 */}
@@ -182,7 +176,7 @@ export function InventoryPage() {
                         isError={stocks.isError}
                         onRefresh={refresh}
                         list={list}
-                        noResultHint="검색어를 바꾸거나 창고 · 상태 필터를 해제해 보세요."
+                        onResetFilters={clearFilters}
                         onRowClick={select}
                         isRowSelected={(row) => row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode}
                     />
@@ -235,7 +229,6 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'currentQuantity',
         header: '현재고',
         sortField: 'currentQuantity',
-        align: 'right',
         tone: 'strong',
         width: 64,
         render: (row) => formatNumber(row.currentQuantity),
@@ -244,7 +237,6 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'safetyStock',
         header: '안전재고',
         sortField: 'safetyStock',
-        align: 'right',
         tone: 'muted',
         width: 76,
         render: (row) => formatNumber(row.safetyStock),
@@ -253,16 +245,17 @@ const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
         key: 'status',
         header: '상태',
         sortField: 'status',
-        width: 52,
+        // 상태 글자(점 포함 42) 뒤에 조금 여유를 둠
+        width: 56,
         render: (row) => <StatusDot tone={STOCK_STATUS_TONE[row.status]}>{STOCK_STATUS_LABEL[row.status]}</StatusDot>,
     },
     {
         key: 'lastAdjustedAt',
         header: '최근 조정',
         sortField: 'lastAdjustedAt',
-        align: 'right',
         tone: 'muted',
-        width: 100,
+        // 가장 긴 시각(12-28 08:08) 78에 칸 여백 22와 여유 4
+        width: 104,
         render: (row) => (row.lastAdjustedAt ? formatMonthDayTime(row.lastAdjustedAt) : '—'),
     },
 ]

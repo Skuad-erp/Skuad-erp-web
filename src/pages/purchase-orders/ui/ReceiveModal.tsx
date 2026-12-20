@@ -1,12 +1,12 @@
 // PO-03 입고 모달: 입고일과 품목 표. 모달 자체가 확인 단계라 확인 모달을 또 띄우지 않음.
 // 400 details를 칸에 붙이려고 양식과 입고 요청을 이 모달이 같이 가짐
 import { useId, useRef } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { failureOf, isAlreadyApplied, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import { ApiError, useReceivePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
 import { formatNumber, seoulToday } from '@/shared/lib'
-import { Button, Modal, UnitChip, useToast } from '@/shared/ui'
+import { Button, DateInput, Modal, UnitChip, useToast } from '@/shared/ui'
 import type { PurchaseOrderRecovery } from '../model/orderRecovery'
 import { actionDoneMessage } from '../model/purchaseOrderActions'
 import { useWarehouseName } from '../model/purchaseOrderDetail'
@@ -25,7 +25,7 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
     const showToast = useToast()
     const formId = useId()
     const fieldId = useId()
-    const dateRef = useRef<HTMLInputElement | null>(null)
+    const dateRef = useRef<HTMLButtonElement | null>(null)
     const warehouseName = useWarehouseName(order.targetWarehouseCode)
     const warehouseLabel = warehouseName ?? order.targetWarehouseCode // 못 찾으면 코드
     // 결과를 모른 입고의 본문
@@ -33,7 +33,7 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
     const fixedBody = fixed?.action === 'receive' ? fixed.body : null
 
     const {
-        register,
+        control,
         handleSubmit,
         setError,
         setFocus,
@@ -89,10 +89,9 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
         )
     }
 
-    const date = register('receivedDate')
     const messageId = `${fieldId}-date-message`
-    let message = '오늘 또는 지난 날짜만 고를 수 있어요'
-    if (fixedBody) message = '응답을 받지 못한 입고와 같은 날짜로만 다시 보낼 수 있습니다. 이 탭을 새로 고치거나 로그아웃하면 풀립니다.'
+    let message = '오늘까지 선택 가능'
+    if (fixedBody) message = '응답을 받지 못한 입고와 같은 날짜로만 다시 보낼 수 있습니다.'
     if (errors.receivedDate?.message) message = errors.receivedDate.message
 
     return (
@@ -127,27 +126,32 @@ export function ReceiveModal({ open, order, recovery, onClose }: ReceiveModalPro
                     </p>
                 </div>
 
-                {/* 브라우저 기본 날짜 칸. 끝은 서울 기준 오늘, 아래 한계 없음 */}
+                {/* 끝은 서울 기준 오늘, 아래 한계 없음 */}
                 <div className="flex flex-col gap-1.5">
                     <label htmlFor={`${fieldId}-date`} className="text-caption-strong text-text-secondary">
                         입고일<span className="text-danger" aria-hidden> *</span>
                     </label>
-                    <input
-                        {...date}
-                        ref={(el) => {
-                            date.ref(el)
-                            dateRef.current = el // 열 때 커서를 여기에
-                        }}
-                        id={`${fieldId}-date`}
-                        type="date"
-                        max={seoulToday()}
-                        readOnly={fixedBody !== null}
-                        aria-required
-                        aria-invalid={errors.receivedDate ? true : undefined}
-                        aria-describedby={messageId}
-                        className={`h-10 w-full rounded-md border px-3.5 text-body text-text outline-none ${fixedBody ? 'bg-surface-readonly' : 'bg-white'} ${
-                            errors.receivedDate ? 'border-danger' : 'border-border-input focus:border-primary'
-                        }`}
+                    <Controller
+                        name="receivedDate"
+                        control={control}
+                        render={({ field }) => (
+                            <DateInput
+                                id={`${fieldId}-date`}
+                                label="입고일"
+                                required
+                                value={field.value}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                ref={(el) => {
+                                    field.ref(el)
+                                    dateRef.current = el // 열 때 커서를 여기에
+                                }}
+                                max={seoulToday()}
+                                readOnly={fixedBody !== null}
+                                invalid={!!errors.receivedDate}
+                                describedBy={messageId}
+                            />
+                        )}
                     />
                     <p id={messageId} className={`text-caption ${errors.receivedDate ? 'text-danger' : 'text-text-secondary'}`}>
                         {message}
@@ -177,13 +181,13 @@ function ReceiveLinesTable({ order }: { order: PurchaseOrderDetail }) {
                         <th scope="col" className="pl-4 text-left font-normal">
                             부품
                         </th>
-                        <th scope="col" className="text-center font-normal">
+                        <th scope="col" className="text-left font-normal">
                             단위
                         </th>
-                        <th scope="col" className="text-right font-normal">
+                        <th scope="col" className="text-left font-normal">
                             주문 수량
                         </th>
-                        <th scope="col" className="pr-4 text-right font-normal">
+                        <th scope="col" className="pr-4 text-left font-normal">
                             입고 수량
                         </th>
                     </tr>
@@ -195,12 +199,12 @@ function ReceiveLinesTable({ order }: { order: PurchaseOrderDetail }) {
                                 <p className="truncate text-body-strong text-text">{line.itemName}</p>
                                 <p className="truncate text-caption text-text-secondary">{line.sku}</p>
                             </td>
-                            <td className="text-center">
+                            <td className="text-left">
                                 <UnitChip unit={line.unit} />
                             </td>
-                            <td className="text-right text-body text-text">{formatNumber(line.orderedQuantity)}</td>
+                            <td className="text-left text-body text-text">{formatNumber(line.orderedQuantity)}</td>
                             {/* 전량이라 고칠 수 없음: 입력 칸이 아니라 회색 글자 */}
-                            <td className="pr-4 text-right text-body text-text-secondary">{formatNumber(line.orderedQuantity)}</td>
+                            <td className="pr-4 text-left text-body text-text-secondary">{formatNumber(line.orderedQuantity)}</td>
                         </tr>
                     ))}
                 </tbody>

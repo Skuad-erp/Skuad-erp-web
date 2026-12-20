@@ -2,7 +2,7 @@
 // 승인됨이 아니면 상세로 바로 옮기지 않고 안내를 보임(다른 사람이 먼저 출고했을 때 이유를 알게)
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { useForm, type FieldError, type UseFormRegisterReturn } from 'react-hook-form'
+import { Controller, useForm, type Control, type FieldError } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { failureOf, isAlreadyApplied, RecoveryNotice, refusalMessage, sessionGeneration } from '@/features/order-recovery'
 import {
@@ -16,7 +16,7 @@ import {
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
-import { Button, Card, ConfirmModal, DetailLoading, InfoCell, InfoGrid, Notice, StateMessage, useToast } from '@/shared/ui'
+import { Button, Card, ConfirmModal, DateInput, DetailLoading, InfoCell, InfoGrid, Notice, StateMessage, useToast } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
 import {
@@ -67,7 +67,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     // 처음 값은 한 번만 만듦. 자정 처리에서 손대지 않았는지를 이 값과 비교함
     const [defaults] = useState(() => shipFormDefaults(fixedDate))
     const {
-        register,
+        control,
         handleSubmit,
         getValues,
         setValue,
@@ -194,7 +194,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
         body = shippable ? (
             <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
                 <ShipBody order={drawn} branchLabel={branchLabel} shortages={shortages} reloading={order.isFetching} onReload={() => void order.refetch()} />
-                <ShipDateCard field={register('shippedDate')} error={errors.shippedDate} fixed={fixedDate !== null} />
+                <ShipDateCard control={control} error={errors.shippedDate} fixed={fixedDate !== null} />
                 <div className="flex justify-end gap-2">
                     <Button variant="secondary" onClick={goBack} className="w-24">
                         취소
@@ -262,8 +262,7 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             {shortages.length > 0 && (
                 <Notice tone="danger" title="재고가 부족한 품목이 있어 출고할 수 없습니다">
                     <p>
-                        현재고는 {order.fromWarehouseCode} 값이며, 출고할 때 서버가 다시 확인합니다. 주문은 승인됨 그대로입니다. 재고를 채운 뒤
-                        [현재고 다시 불러오기]를 눌러 주세요.
+                        재고를 채운 뒤 [현재고 다시 불러오기]를 눌러 주세요.
                     </p>
                     <div className="mt-3 overflow-hidden rounded-md border border-divider">
                         <ShortageTable rows={shortages} labels={{ requested: '출고 수량', available: '현재고' }} />
@@ -287,36 +286,43 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
 }
 
 type ShipDateCardProps = {
-    field: UseFormRegisterReturn<'shippedDate'>
+    control: Control<ShipForm>
     error?: FieldError
     fixed: boolean // 결과를 모른 출고의 날짜로 고정(읽기 전용)
 }
 
-// 출고일은 하한 없이 서울 기준 오늘까지. 기본 날짜 칸은 요일을 못 그려서 확인 모달에서 요일을 보임
-function ShipDateCard({ field, error, fixed }: ShipDateCardProps) {
+// 출고일은 하한 없이 서울 기준 오늘까지. 날짜 칸에는 요일이 없어서 확인 모달에서 요일을 보임
+function ShipDateCard({ control, error, fixed }: ShipDateCardProps) {
     const id = useId()
     const messageId = `${id}-message`
-    let message = '오늘 또는 지난 날짜만 고를 수 있어요'
-    if (fixed) message = '응답을 받지 못한 출고와 같은 날짜로만 다시 보낼 수 있습니다. 이 탭을 새로 고치거나 로그아웃하면 풀립니다.'
+    let message = '오늘까지 선택 가능'
+    if (fixed) message = '응답을 받지 못한 출고와 같은 날짜로만 다시 보낼 수 있습니다.'
     if (error?.message) message = error.message
     return (
-        <Card title="출고 정보" hint="출고일은 실제로 내보낸 날이고, 처리 시각은 서버가 따로 남겨요">
+        <Card title="출고 정보" hint="실제로 내보낸 날짜">
             <div className="flex flex-col gap-1.5 px-6 py-5">
                 <label htmlFor={id} className="text-caption-strong text-text-secondary">
                     출고일<span className="text-danger" aria-hidden> *</span>
                 </label>
-                <input
-                    id={id}
-                    type="date"
-                    max={seoulToday()}
-                    readOnly={fixed}
-                    aria-required
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={messageId}
-                    {...field}
-                    className={`h-10 w-70 rounded-md border px-3.5 text-body text-text outline-none ${fixed ? 'bg-surface-readonly' : 'bg-white'} ${
-                        error ? 'border-danger' : 'border-border-input focus:border-primary'
-                    }`}
+                <Controller
+                    name="shippedDate"
+                    control={control}
+                    render={({ field }) => (
+                        <DateInput
+                            id={id}
+                            label="출고일"
+                            required
+                            value={field.value}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            ref={field.ref}
+                            max={seoulToday()}
+                            readOnly={fixed}
+                            invalid={!!error}
+                            describedBy={messageId}
+                            className="w-70"
+                        />
+                    )}
                 />
                 <p id={messageId} className={`text-caption ${error ? 'text-danger' : 'text-text-secondary'}`}>
                     {message}

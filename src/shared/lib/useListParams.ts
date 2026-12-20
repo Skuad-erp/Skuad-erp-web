@@ -66,7 +66,8 @@ export function useListParams<F extends FilterSpec, S extends string>(config: Li
                 sort: sortFields.find((f) => f === searchParams.get('sort')) ?? defaultSort.sort,
                 direction: DIRECTIONS.find((d) => d === searchParams.get('direction')) ?? defaultSort.direction,
             },
-            hasFilters: Object.keys(filters).length > 0,
+            // 'ALL'은 기본이 활성인 상태 필터의 '전체'라 조건을 푼 것. 0건이면 검색 결과 없음이 아니라 정상 0건
+            hasFilters: Object.values(filters).some((value) => value !== 'ALL'),
         }
     }, [searchParams, spec, sortFields, defaultSort, sizes, defaultSize])
 

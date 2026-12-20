@@ -15,7 +15,7 @@ import {
     useWarehouseOptions,
     type PurchaseOrderDetail,
 } from '@/shared/api'
-import { Button, Card, ConfirmModal, useToast } from '@/shared/ui'
+import { Button, Card, ConfirmModal, DateInput, useToast } from '@/shared/ui'
 import { estimatedAmount, formatNumber, oneYearLater, seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
 import {
@@ -284,7 +284,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                     <CreateHeader>{buttons}</CreateHeader>
                 )}
 
-                <Card title="주문 정보" hint={order ? undefined : '주문번호는 임시저장하면 생겨요'}>
+                <Card title="주문 정보" hint={order ? undefined : '임시저장 시 주문번호 발급'}>
                     <div className="grid grid-cols-2 gap-x-6 gap-y-6 px-6 pt-6 pb-6">
                         <Controller
                             control={control}
@@ -327,18 +327,24 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
 
                         <div className="flex flex-col gap-1.5">
                             <FieldHead label="도착 예정일" htmlFor="expectedArrivalDate" aside="오늘부터 1년 뒤까지, 확정할 때 필수" />
-                            {/* 브라우저 기본 날짜 칸. 서울 기준 오늘부터 1년 뒤 같은 날까지 */}
-                            <input
-                                id="expectedArrivalDate"
-                                type="date"
-                                min={today}
-                                max={oneYearLater(today)}
-                                aria-invalid={dateMessage ? true : undefined}
-                                aria-describedby={dateMessage ? 'expectedArrivalDate-error' : undefined}
-                                {...register('expectedArrivalDate')}
-                                className={`h-10 rounded-md border bg-white px-3.5 text-body text-text outline-none ${
-                                    dateMessage ? 'border-danger' : 'border-border-input focus:border-primary'
-                                }`}
+                            {/* 서울 기준 오늘부터 1년 뒤 같은 날까지 */}
+                            <Controller
+                                name="expectedArrivalDate"
+                                control={control}
+                                render={({ field }) => (
+                                    <DateInput
+                                        id="expectedArrivalDate"
+                                        label="도착 예정일"
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        onBlur={field.onBlur}
+                                        ref={field.ref}
+                                        min={today}
+                                        max={oneYearLater(today)}
+                                        invalid={!!dateMessage}
+                                        describedBy={dateMessage ? 'expectedArrivalDate-error' : undefined}
+                                    />
+                                )}
                             />
                             <FieldError id="expectedArrivalDate-error" message={dateMessage} />
                         </div>
@@ -366,7 +372,7 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                     title="주문 품목"
                     badge={`${fields.length} / ${MAX_LINES} 품목`}
                     // 수정: 이미 담긴 품목은 담을 때 단가, 새로 담는 품목만 지금 단가
-                    hint={order ? '이미 담긴 품목은 담을 때 단가 그대로예요' : '단가는 부품 단가로 들어가고 고칠 수 없어요'}
+                    hint={order ? '담은 품목은 담을 때 단가 유지' : '단가는 부품 단가로 고정'}
                 >
                     {/* 줄 묶음 오류: 칸이 없어 표 위에 */}
                     {linesError && (
@@ -387,10 +393,10 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                         <thead className="bg-surface-subtle text-caption text-text-secondary">
                             <tr className="h-9">
                                 <th scope="col" className="pl-6 text-left font-normal">부품</th>
-                                <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-center">단위</span></th>
-                                <th scope="col" className="text-right font-normal">주문 수량</th>
-                                <th scope="col" className="text-right font-normal">단가 (원)</th>
-                                <th scope="col" className="pr-4 text-right font-normal">금액 (원)</th>
+                                <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-left">단위</span></th>
+                                <th scope="col" className="text-left font-normal">주문 수량</th>
+                                <th scope="col" className="text-left font-normal">단가 (원)</th>
+                                <th scope="col" className="pr-4 text-left font-normal">금액 (원)</th>
                                 <th scope="col"><span className="sr-only">삭제</span></th>
                             </tr>
                         </thead>
@@ -423,13 +429,13 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
 
                 <section aria-label="예상 총금액" className="flex items-center justify-between gap-8 rounded-lg border border-divider px-6 py-5">
                     <p className="text-body text-text-secondary">
-                        임시저장한 주문은 확정 전까지 고칠 수 있어요. 확정하려면 품목 1개 이상과 도착 예정일이 필요해요.
+                        확정 전까지 고칠 수 있습니다. 확정하려면 품목 1개 이상과 도착 예정일이 필요합니다.
                     </p>
                     {/* 새로 담은 줄은 고른 순간의 부품 단가라 '예상'. 단가는 서버가 저장할 때 정해서 본문에 넣지 않음 */}
                     <div className="flex shrink-0 flex-col items-end gap-1">
                         <span className="text-caption text-text-secondary">예상 총금액</span>
                         <strong className="text-title text-text">{amount === null ? '—' : `₩${formatNumber(amount)}`}</strong>
-                        <span className="text-caption text-text-hint">저장할 때 부품 단가로 정해져요</span>
+                        <span className="text-caption text-text-hint">저장 시 부품 단가로 확정</span>
                     </div>
                 </section>
             </form>

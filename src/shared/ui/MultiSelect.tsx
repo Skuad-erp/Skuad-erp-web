@@ -69,13 +69,11 @@ export function MultiSelect({
             >
                 {LeadingIcon && <LeadingIcon size={16} aria-hidden className="shrink-0 text-text-secondary" />}
                 <span className="flex min-w-0 flex-1 gap-2 text-body whitespace-nowrap text-text">
-                    {/* 제목은 흐리게, 고른 값은 굵게(Select와 같음) */}
-                    <span className="text-text-secondary">{label}</span>
+                    {/* 제목은 굵게, 값은 보통(Select와 같음) */}
+                    <span className="text-body-strong text-text-secondary">{label}</span>
                     {' '}
                     {/* 화면 읽기 이름을 띄어 읽게 하는 공백 */}
-                    <span className={`truncate ${values.length > 0 ? 'text-body-strong' : ''}`}>
-                        {summary(values, options, emptyLabel)}
-                    </span>
+                    <span className="truncate">{summary(values, options, emptyLabel)}</span>
                 </span>
                 {/* 잠기면 화살표를 숨김(열리지 않는 칸으로 보이게) */}
                 {!locked && <IconChevronDown size={14} aria-hidden className="shrink-0 text-text-secondary" />}

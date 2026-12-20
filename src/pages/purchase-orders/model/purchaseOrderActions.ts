@@ -55,7 +55,6 @@ export const changesStock = (action: PurchaseOrderAction) => action === 'receive
 
 // 성공 토스트. 모달로 성공했을 때와 결과 확인으로 알았을 때 같은 문구
 export function actionDoneMessage(action: PurchaseOrderAction, poNumber: string) {
-    if (action === 'receive') return `${poNumber} 구매 주문을 입고했습니다. 주문 수량만큼 납품 창고 재고에 더했습니다.`
     return `${poNumber} 구매 주문을 ${ACTION_LABEL[action]}했습니다.`
 }
 

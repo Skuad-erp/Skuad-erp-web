@@ -21,7 +21,7 @@ const CONFIRM: Record<UserActionKind, { title: string; result: string; confirmLa
     },
     resume: {
         title: '정지 해제',
-        result: '해제한 뒤 다시 로그인해야 합니다. 비밀번호 변경이 남았으면 변경 대기가 됩니다.',
+        result: '해제하면 다시 로그인할 수 있습니다.',
         confirmLabel: '정지 해제',
         tone: 'primary',
     },
@@ -97,7 +97,7 @@ export function UserActionDialogs({ action, onClose }: UserActionDialogsProps) {
                     target,
                     temporaryPassword: result.temporaryPassword,
                     // 정지 중 초기화는 정지 유지
-                    note: result.status === 'SUSPENDED' ? '정지 상태는 그대로입니다. 로그인하려면 정지 해제도 해야 합니다.' : undefined,
+                    note: result.status === 'SUSPENDED' ? '정지 상태는 그대로입니다.' : undefined,
                 })
                 // 상태로 옮긴 뒤 MutationCache의 임시 비밀번호를 바로 지움
                 resetPassword.reset()

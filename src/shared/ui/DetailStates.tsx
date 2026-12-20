@@ -49,7 +49,7 @@ export function DetailLoadFailed({ title, onRetry }: { title: string; onRetry: (
         <StateMessage
             tone="danger"
             title={title}
-            description="데이터가 없는 것이 아니라 조회에 실패했습니다. 다시 시도해 주세요."
+            description="잠시 후 다시 시도해 주세요."
             action={
                 <Button variant="secondary" onClick={onRetry} className="w-30">
                     다시 시도
