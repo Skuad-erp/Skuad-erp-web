@@ -4,7 +4,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
-import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow } from '@/shared/api'
+import {
+    MATCH_RATE_TARGET,
+    stockKeys,
+    useStockItemDetail,
+    useStockSummary,
+    useStocks,
+    useStocktakeMatchRate,
+    useWarehouseOptions,
+    type StockRow,
+    type StocktakeMatchRate,
+} from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, ResetButton, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
@@ -72,6 +82,8 @@ export function InventoryPage() {
 
     // 재고 조정은 ADMIN, HQ_MANAGER만. 열 때마다 key를 올려 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
+    // 실재고 일치율(KPI 2)도 같은 관리 권한만(서버 AD-API-03이 관리 권한)
+    const matchRate = useStocktakeMatchRate(canAdjust)
     const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null; warehouseCode: string | null }>({
         open: false,
         key: 0,
@@ -133,6 +145,7 @@ export function InventoryPage() {
                     valueTone={kpi && kpi.outOfStockCount > 0 ? 'danger' : undefined}
                 />
                 <KpiTile label="최근 7일 조정" value={kpi?.recentAdjustmentCount} isError={summary.isError} onRetry={refresh} />
+                {canAdjust && <MatchRateTile data={matchRate.data} isError={matchRate.isError} onRetry={() => void matchRate.refetch()} />}
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
@@ -275,3 +288,36 @@ const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
         render: (row) => (row.lastAdjustedAt ? formatMonthDayTime(row.lastAdjustedAt) : '—'),
     },
 ]
+
+type MatchRateTileProps = { data: StocktakeMatchRate | undefined; isError: boolean; onRetry: () => void }
+
+// 실재고 일치율(KPI 2, 12/21 팀 요청). 전체 기간. 목표 이상이면 초록, 아래면 주황
+// 실사 0건이면 일치율이 null이라 0%로 보이지 않게 '—'와 '실사 기록 없음'
+function MatchRateTile({ data, isError, onRetry }: MatchRateTileProps) {
+    const rate = data ? data.matchRate : undefined
+    return (
+        <KpiTile
+            label={`실사 일치율 (목표 ${MATCH_RATE_TARGET}%)`}
+            value={rate}
+            format={(value) => `${value.toFixed(1)}%`}
+            valueTone={typeof rate === 'number' ? (rate >= MATCH_RATE_TARGET ? 'success' : 'warning') : undefined}
+            isError={isError}
+            onRetry={onRetry}
+            aside={
+                data && (
+                    // 아래쪽 맞춤: 큰 숫자와 같은 줄에 두어 위 이름표와 떨어지게
+                    <span className="flex shrink-0 flex-col items-end gap-1 self-end text-caption text-text-secondary">
+                        {data.stocktakeCount === 0 ? (
+                            '실사 기록 없음'
+                        ) : (
+                            <>
+                                <span>실사 {formatNumber(data.stocktakeCount)}건</span>
+                                <span>일치 {formatNumber(data.matchedCount)}건</span>
+                            </>
+                        )}
+                    </span>
+                )
+            }
+        />
+    )
+}

@@ -15,9 +15,10 @@ import {
     type StockRow,
     type StockSortField,
     type StockSummary,
+    type StocktakeMatchRate,
 } from '@/shared/api'
 import { env } from '@/shared/config'
-import { HQ, type Role } from '@/shared/lib'
+import { HQ, isValidDate, type Role } from '@/shared/lib'
 import { currentUser, db, seoulOffsetDateTime, type MockStock, type MockUser } from '../db'
 import { fail, ok, unauthorized } from '../respond'
 
@@ -256,6 +257,33 @@ export const inventoryHandlers = [
             totalCount: filtered.length,
             totalPages: Math.ceil(filtered.length / pageSize),
         })
+    }),
+
+    // 실재고 일치율(ADMIN, HQ_MANAGER). 실사 보정 조정만 셈, 변동 0이면 일치. 기간은 조정 일시의 서울 날짜, 비우면 그쪽 끝 제한 없음
+    http.get(`${ADJUSTMENTS}/stocktake-match-rate`, ({ request }) => {
+        const { user, error } = guard(request)
+        if (!user) return error
+        if (user.role !== 'ADMIN' && user.role !== 'HQ_MANAGER') return fail(403, 'AUTH_ACCESS_DENIED', '접근 권한이 없습니다.')
+        const query = new URL(request.url).searchParams
+        const startDate = query.get('startDate')
+        const endDate = query.get('endDate')
+        const details: Record<string, string> = {}
+        if (startDate !== null && !isValidDate(startDate)) details.startDate = '날짜 형식이 올바르지 않습니다.'
+        if (endDate !== null && !isValidDate(endDate)) details.endDate = '날짜 형식이 올바르지 않습니다.'
+        else if (startDate !== null && endDate !== null && startDate > endDate) details.endDate = '종료일은 시작일보다 빠를 수 없습니다.'
+        if (Object.keys(details).length > 0) return fail(400, 'VALIDATION_ERROR', '요청 값이 올바르지 않습니다.', details)
+        const stocktakes = db.adjustments.filter((a) => {
+            const day = a.adjustedAt.slice(0, 10)
+            return a.adjustType === 'STOCKTAKE' && (startDate === null || day >= startDate) && (endDate === null || day <= endDate)
+        })
+        const matchedCount = stocktakes.filter((a) => a.afterQuantity === a.beforeQuantity).length
+        return ok({
+            startDate,
+            endDate,
+            stocktakeCount: stocktakes.length,
+            matchedCount,
+            matchRate: stocktakes.length === 0 ? null : Math.round((matchedCount / stocktakes.length) * 1000) / 10,
+        } satisfies StocktakeMatchRate)
     }),
 
     // 재고 조정(ADMIN, HQ_MANAGER). 순서: 권한 → 칸 → 칸끼리 규칙 → 부품 → 창고 → version 409 → 결과 음수
