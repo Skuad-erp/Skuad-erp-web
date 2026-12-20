@@ -152,6 +152,7 @@ export function InventoryPage() {
                     values={isBranch && user ? [user.tenancyCode] : (list.params.warehouseCodes ?? [])}
                     options={(warehouses.data ?? []).map((w) => ({ value: w.code, label: w.name }))}
                     onChange={(codes) => list.setFilter('warehouseCodes', codes)}
+                    selectAll // 창고가 많아 '전체'에서 몇 곳만 빼기 쉽게(12/20)
                     disabled={isBranch}
                     className="w-50"
                 />
