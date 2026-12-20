@@ -19,6 +19,8 @@ type InventoryDetailPanelProps = {
 export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRetry, onAdjust }: InventoryDetailPanelProps) {
     const navigate = useNavigate()
     const role = useAuthStore((s) => s.user?.role)
+    // 지점은 자기 창고 한 곳만 받아 안전재고 상자가 합이 아님
+    const isBranch = useAuthStore((s) => s.user?.tenancyType === 'BRANCH')
     const canEdit = role !== undefined && (HQ_MANAGERS as readonly Role[]).includes(role)
     // 수정 중인 창고(한 번에 한 줄). 다른 부품을 고르면 패널이 새로 만들어져 풀림
     const [editingCode, setEditingCode] = useState<string | null>(null)
@@ -64,7 +66,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
         >
             <div className="grid grid-cols-2 gap-3 px-4 pt-3.5">
                 <SumTile label={`총 현재고 · 창고 ${formatNumber(data.warehouses.length)}곳`} value={totalStock} unit={data.unit} />
-                <SumTile label="총 안전재고" value={totalSafety} unit={data.unit} />
+                <SumTile label={isBranch ? '안전재고' : '총 안전재고'} value={totalSafety} unit={data.unit} />
             </div>
 
             <h3 className="mt-4 px-4 text-body-strong text-text">창고별 재고</h3>
@@ -206,12 +208,8 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
 
     return (
         // 표에서 고른 줄의 창고는 배경으로 표시(첫 칸이 말줄임이라 표 목록 같은 막대는 잘림)
-        <tr aria-current={selected || undefined} className={`h-12 border-b border-divider ${selected ? 'bg-surface-subtle' : ''}`}>
-            {/* 보관 위치는 창고명 아래(읽기 전용) */}
-            <td className="truncate">
-                <span className="block truncate text-body text-text">{row.warehouseName}</span>
-                {row.location && <span className="block truncate text-caption text-text-secondary">{row.location}</span>}
-            </td>
+        <tr aria-current={selected || undefined} className={`h-11 border-b border-divider ${selected ? 'bg-surface-subtle' : ''}`}>
+            <td className="truncate text-body text-text">{row.warehouseName}</td>
             <td>
                 <span className="flex items-center gap-1">
                     <span aria-hidden className="h-2 w-18 shrink-0">
