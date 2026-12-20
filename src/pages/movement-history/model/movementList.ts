@@ -10,8 +10,8 @@ import {
     type MovementSortField,
     type MovementType,
 } from '@/shared/api'
-import type { ListConfig, PeriodRule } from '@/shared/lib'
-import type { SelectOption } from '@/shared/ui'
+import { addDays, addMonths, type ListConfig, type PeriodRule } from '@/shared/lib'
+import type { PeriodPreset, SelectOption } from '@/shared/ui'
 
 // 주소 이름은 API 파라미터 이름과 같음. 유형은 'multi'로 받고 typesOf로 거름
 export const MOVEMENT_LIST = {
@@ -27,6 +27,14 @@ export const MOVEMENT_LIST = {
 
 // 조회 기간: 기본 최근 30일, 최대 365일
 export const MOVEMENT_PERIOD: PeriodRule = { defaultDays: MOVEMENT_DEFAULT_DAYS, maxDays: MOVEMENT_MAX_DAYS }
+
+// 빠른 기간(KPI 3 '임의 부품 6개월 이동 즉시 조회', 12/21 팀 요청). 끝은 오늘
+// 7일, 30일은 오늘 포함 그 날수(기본 30일과 같은 셈), 6개월은 6개월 전 같은 날부터
+export const MOVEMENT_PERIOD_PRESETS: readonly PeriodPreset[] = [
+    { label: '7일', startOf: (today) => addDays(today, -6) },
+    { label: '30일', startOf: (today) => addDays(today, -(MOVEMENT_DEFAULT_DAYS - 1)) },
+    { label: '6개월', startOf: (today) => addMonths(today, -6) },
+]
 
 // 유형 이름과 색. 재고 상세 패널에도 같은 표가 있지만 짧아서 shared로 올리지 않음
 export const MOVEMENT_TYPE_LABEL: Record<MovementType, string> = { INBOUND: '입고', OUTBOUND: '출고', ADJUST: '조정', FIELD_USE: '현장 사용' }
