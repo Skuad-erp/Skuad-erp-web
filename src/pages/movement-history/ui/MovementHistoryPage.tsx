@@ -133,20 +133,10 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         width: 80,
         render: (row) => <span className={MOVEMENT_TYPE_TONE[row.type]}>{formatSignedNumber(row.quantity)}</span>,
     },
-    // 사유 뒤에 출처 번호. 원천 상세는 권한이 따로라 링크는 안 걺
-    { key: 'reason', header: '사유와 출처', width: 208, render: (row) => <ReasonCell row={row} /> },
+    // 출처 번호(PO-, SO-, ADJ-, USE-)는 안 보임(12/20 웹 결정). 모르는 사유 코드는 빈칸으로 보이지 않게 코드 그대로
+    { key: 'reason', header: '사유', width: 80, render: (row) => MOVEMENT_REASON_LABEL[row.reason] ?? row.reason },
     { key: 'actor', header: '담당자', sortField: 'actor', width: 128, render: (row) => <ActorCell row={row} /> },
 ]
-
-// 모르는 사유 코드는 빈칸으로 보이지 않게 코드 그대로
-function ReasonCell({ row }: { row: MovementRow }) {
-    return (
-        <span className="block truncate">
-            {MOVEMENT_REASON_LABEL[row.reason] ?? row.reason}
-            {row.sourceNo && <span className="ml-1.5 text-caption text-text-secondary">{row.sourceNo}</span>}
-        </span>
-    )
-}
 
 // 이름 뒤에 사번. 초기 재고는 '시스템'만
 function ActorCell({ row }: { row: MovementRow }) {
