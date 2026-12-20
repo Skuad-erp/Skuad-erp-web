@@ -187,8 +187,10 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     required
                     maxLength={20}
                     placeholder={codePlaceholderOf(type)}
-                    hint="저장 후 코드, 유형 변경 불가"
+                    hint="본사 WH-HQ-, 지점 WH-BR- 뒤에 숫자 3자리 이상. 저장 후 코드, 유형 변경 불가"
                     error={errors.code?.message}
+                    // 서버가 대문자로 저장해 칸도 대문자로 보여 줌(부품 SKU 칸과 같음). 값은 검사와 본문에서 바꿈
+                    style={{ textTransform: 'uppercase' }}
                     {...code}
                     ref={(el) => {
                         code.ref(el)
@@ -196,7 +198,7 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     }}
                 />
             )}
-            <TextField label="창고명" required maxLength={50} error={errors.name?.message} {...register('name')} />
+            <TextField label="창고명" required maxLength={50} placeholder="예: 하남 미사지점" error={errors.name?.message} {...register('name')} />
             {editing ? (
                 <TextField label="유형" readOnly value={WAREHOUSE_TYPE_LABEL[saved.type]} />
             ) : (
@@ -205,12 +207,13 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
                     <legend className="mb-1.5 text-caption-strong text-text-secondary">
                         유형<span className="text-danger" aria-hidden> *</span>
                     </legend>
-                    <div className="flex gap-2">
+                    {/* 두 칸이 칸 너비를 반씩 채움(왼쪽에 몰려 오른쪽이 비어 보이지 않게) */}
+                    <div className="grid grid-cols-2 gap-2">
                         {(['HQ', 'BRANCH'] as const).map((value) => (
                             // 진짜 라디오를 숨기고 겉모양만 버튼(화살표 이동은 브라우저가 해 줌)
                             <label
                                 key={value}
-                                className={`flex h-10 w-24 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
+                                className={`flex h-10 cursor-pointer items-center justify-center rounded-md border bg-white text-body text-text has-checked:border-primary has-checked:bg-nav-selected has-checked:text-body-strong has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary ${
                                     errors.type ? 'border-danger' : 'border-border-input'
                                 }`}
                             >
@@ -225,7 +228,13 @@ function WarehouseFields({ formId, saved, defaults, codeRef, onSubmit }: Warehou
             {type === 'BRANCH' && (
                 <SupplyField id={`${fieldId}-supply`} saved={saved} error={errors.supplyWarehouseCode?.message} control={control} />
             )}
-            <TextField label="주소" maxLength={200} error={errors.address?.message} {...register('address')} />
+            <TextField
+                label="주소"
+                maxLength={200}
+                placeholder="예: 경기도 하남시 미사강변대로"
+                error={errors.address?.message}
+                {...register('address')}
+            />
         </form>
     )
 }
