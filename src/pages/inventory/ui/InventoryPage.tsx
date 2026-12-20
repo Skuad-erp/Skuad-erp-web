@@ -1,14 +1,15 @@
-// IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 오른쪽 상세 패널(?selected=&selectedWarehouse=). 재고 조정 모달(IV-02)도 여기서 엶
+// IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 줄을 누르면 오른쪽에서 나오는 상세 패널(?selected=&selectedWarehouse=)
+// 재고 조정 모달(IV-02)도 여기서 엶
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconBuildingWarehouse, IconCircleCheck, IconSortAscending } from '@tabler/icons-react'
-import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow, type StockSortField } from '@/shared/api'
+import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
+import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
 import { DataTable, KpiTile, MultiSelect, ResetButton, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
 import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
-import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE } from '../model/stockList'
+import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE, type StockListSort } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
 import { StockAdjustModal } from './StockAdjustModal'
 
@@ -22,28 +23,44 @@ export function InventoryPage() {
     const warehouses = useWarehouseOptions()
     useLastPageFallback(list, stocks)
 
-    // 패널 부품: 주소의 SKU가 지금 페이지에 있으면 그것, 없으면 첫 줄. 렌더 중에 정하고 주소는 고치지 않음
+    // 패널 부품: 주소의 SKU가 지금 페이지에 있을 때만(처음 들어오면 목록만). 렌더 중에 정하고 주소는 고치지 않음
     // (effect로 맞추면 조건을 바꿀 때마다 주소가 한 번 더 바뀜)
     const [searchParams, setSearchParams] = useSearchParams()
     const rows = stocks.data?.items ?? []
     const requested = searchParams.get('selected')
-    const selectedSku = rows.some((r) => r.sku === requested) ? (requested ?? undefined) : rows[0]?.sku
+    const selectedSku = requested && rows.some((r) => r.sku === requested) ? requested : undefined
     // 고른 줄(창고 + 부품): 주소의 창고 줄이 있으면 그것, 없으면 그 부품의 첫 줄(창고 없는 주소, 필터로 빠진 창고)
     const requestedWarehouse = searchParams.get('selectedWarehouse')
     const selectedRow =
         rows.find((r) => r.sku === selectedSku && r.warehouseCode === requestedWarehouse) ?? rows.find((r) => r.sku === selectedSku)
-    const detail = useStockItemDetail(selectedSku)
-    // 줄을 누르면 replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
-    const select = (row: StockRow) =>
+    // 닫히는 동안에도 보던 부품을 그림(바로 비우면 빈 패널이 밀려 들어감). 다 닫히면 비워 상세 조회도 멈춤
+    const [lastSku, setLastSku] = useState(selectedSku)
+    if (selectedSku && selectedSku !== lastSku) setLastSku(selectedSku)
+    useEffect(() => {
+        if (selectedSku) return
+        const timer = setTimeout(() => setLastSku(undefined), PANEL_SLIDE_MS)
+        return () => clearTimeout(timer)
+    }, [selectedSku])
+    const panelSku = selectedSku ?? lastSku
+    const detail = useStockItemDetail(panelSku)
+    // 줄을 누르면 패널을 열고, 고른 줄을 다시 누르면 닫음. replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
+    const select = (row: StockRow) => {
+        const same = row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev)
-                next.set('selected', row.sku)
-                next.set('selectedWarehouse', row.warehouseCode)
+                if (same) {
+                    next.delete('selected')
+                    next.delete('selectedWarehouse')
+                } else {
+                    next.set('selected', row.sku)
+                    next.set('selectedWarehouse', row.warehouseCode)
+                }
                 return next
             },
             { replace: true },
         )
+    }
 
     // [새로고침], [다시 시도]: 재고 키 전체를 무효화(새로고침한 목록 옆에 다른 시점의 수량이 섞여 보이지 않게)
     const queryClient = useQueryClient()
@@ -85,10 +102,6 @@ export function InventoryPage() {
         const warehouseCode = item && row && warehouses.data?.some((w) => w.code === row.warehouseCode) ? row.warehouseCode : null
         setAdjusting((prev) => ({ open: true, key: prev.key + 1, item, warehouseCode }))
     }
-    const byRatio = list.params.sort === 'safetyRatio'
-
-    // 필터 줄 [초기화]와 표 안 [필터 초기화]가 같이 씀. 안전재고 대비순도 끔
-    const clearFilters = () => list.resetFilters({ sort: byRatio })
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
@@ -150,23 +163,11 @@ export function InventoryPage() {
                     onChange={(status) => list.setFilter('status', status)}
                     className="w-40"
                 />
-                {/* 안전재고 대비순: 열이 없는 서버 정렬이라 토글 버튼. 다른 정렬을 고르면 저절로 꺼짐 */}
-                <button
-                    type="button"
-                    aria-pressed={byRatio}
-                    onClick={() => list.setSort(byRatio ? null : { sort: 'safetyRatio', direction: 'asc' })}
-                    className={`flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-body ${
-                        byRatio ? 'border-primary bg-nav-selected text-primary' : 'border-border-input bg-white text-text'
-                    }`}
-                >
-                    <IconSortAscending size={16} aria-hidden />
-                    안전재고 대비순
-                </button>
-                <ResetButton onClick={clearFilters} />
+                <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
-            {/* 목록이 0건이거나 실패면 패널 없이 표가 폭 전체 */}
-            <div className="flex min-h-0 flex-1 gap-4">
+            {/* 고른 줄이 없으면(처음, 0건, 실패) 패널 없이 표가 폭 전체 */}
+            <div className="flex min-h-0 flex-1">
                 <div className="flex min-w-0 flex-1 flex-col">
                     <DataTable
                         label="재고 목록"
@@ -176,22 +177,32 @@ export function InventoryPage() {
                         isError={stocks.isError}
                         onRefresh={refresh}
                         list={list}
-                        onResetFilters={clearFilters}
                         onRowClick={select}
                         isRowSelected={(row) => row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode}
                     />
                 </div>
-                {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
-                {selectedSku && (
-                    <InventoryDetailPanel
-                        key={selectedSku}
-                        data={detail.data}
-                        selectedWarehouseCode={selectedRow?.warehouseCode}
-                        error={detail.error}
-                        onRetry={() => void detail.refetch()}
-                        onAdjust={canAdjust ? openAdjust : undefined}
-                    />
-                )}
+                {/* 폭을 0과 416(간격 16 + 패널 400) 사이로 바꿔 표가 같이 줄고 늘어남. 안쪽 폭은 고정이라 패널이 오른쪽으로 밀려 나감
+                    닫힌 동안은 inert(나가는 중인 패널에 커서가 가지 않게) */}
+                <div
+                    inert={!selectedSku}
+                    className={`flex shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none ${
+                        selectedSku ? 'w-104' : 'w-0'
+                    }`}
+                >
+                    <div className="flex w-104 shrink-0 pl-4">
+                        {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
+                        {panelSku && (
+                            <InventoryDetailPanel
+                                key={panelSku}
+                                data={detail.data}
+                                selectedWarehouseCode={selectedRow?.warehouseCode}
+                                error={detail.error}
+                                onRetry={() => void detail.refetch()}
+                                onAdjust={canAdjust ? openAdjust : undefined}
+                            />
+                        )}
+                    </div>
+                </div>
             </div>
             {canAdjust && (
                 <StockAdjustModal
@@ -208,9 +219,12 @@ export function InventoryPage() {
     )
 }
 
+// 패널이 나오고 들어가는 시간(duration-300과 같게). 다 들어간 뒤 패널 내용을 비움
+const PANEL_SLIDE_MS = 300
+
 // 부품명만 너비를 비워 남은 폭을 갖고 나머지는 고정(행이 바뀌어도 열이 흔들리지 않게)
 // 고정 폭은 가장 긴 시드 값이 들어가는 만큼
-const COLUMNS: readonly Column<StockRow, StockSortField>[] = [
+const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
     {
         key: 'name',
         header: '부품명',

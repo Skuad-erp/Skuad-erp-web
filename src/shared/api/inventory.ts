@@ -8,7 +8,7 @@ import { waitForRefresh } from './refreshWait'
 export const STOCK_STATUSES = ['OUT', 'SHORTAGE', 'NORMAL', 'EXCESS'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 
-// 정렬 값(주소 sort 값 = 서버 값). safetyRatio = 현재고 ÷ 적용 안전재고([안전재고 대비순] 버튼만 씀)
+// 서버가 받는 정렬 값. safetyRatio = 현재고 ÷ 적용 안전재고(화면은 12/20부터 안 씀)
 export const STOCK_SORT_FIELDS = [
     'name',
     'sku',
@@ -33,7 +33,7 @@ export type StockRow = {
     safetyStock: number // 적용 안전재고: 창고별 값, 없으면 부품 기본값
     safetyStockSource: SafetyStockSource // 부품 기본값이면 "기본" 표시
     status: StockStatus
-    location: string | null // 보관 위치(상세 패널에서 씀)
+    location: string | null // 보관 위치. 시드에만 있고 입력, 수정 기능이 없어 화면에 안 씀(12/20)
     lastAdjustedAt: string | null // 최근 조정 일시(서울 오프셋), 없으면 null
 }
 
