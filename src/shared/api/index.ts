@@ -93,6 +93,7 @@ export {
     ADJUST_REASONS,
     ADJUST_TYPES,
     MOVEMENT_TYPES,
+    MATCH_RATE_TARGET,
     STOCK_SORT_FIELDS,
     STOCK_STATUSES,
     stockKeys,
@@ -101,6 +102,7 @@ export {
     useStockItemDetail,
     useStockSummary,
     useStocks,
+    useStocktakeMatchRate,
     useUpdateSafetyStock,
 } from './inventory'
 export type {
@@ -118,6 +120,7 @@ export type {
     StockSortField,
     StockStatus,
     StockSummary,
+    StocktakeMatchRate,
     StockWarehouseRow,
 } from './inventory'
 export {

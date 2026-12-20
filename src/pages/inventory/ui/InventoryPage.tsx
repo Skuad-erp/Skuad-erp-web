@@ -4,10 +4,38 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
-import { stockKeys, useStockItemDetail, useStockSummary, useStocks, useWarehouseOptions, type StockRow } from '@/shared/api'
+import {
+    MATCH_RATE_TARGET,
+    stockKeys,
+    useStockItemDetail,
+    useStockSummary,
+    useStocks,
+    useStocktakeMatchRate,
+    useWarehouseOptions,
+    type StockRow,
+    type StocktakeMatchRate,
+} from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { HQ_MANAGERS, formatMonthDayTime, formatNumber, useLastPageFallback, useListParams, type Role } from '@/shared/lib'
-import { DataTable, KpiTile, MultiSelect, ResetButton, SearchInput, Select, StatusDot, type Column } from '@/shared/ui'
+import {
+    HQ_MANAGERS,
+    formatMonthDayTime,
+    formatNumber,
+    useLastPageFallback,
+    useListParams,
+    useSlidePanelValue,
+    type Role,
+} from '@/shared/lib'
+import {
+    DataTable,
+    KpiTile,
+    MultiSelect,
+    ResetButton,
+    SearchInput,
+    Select,
+    SlidePanel,
+    StatusDot,
+    type Column,
+} from '@/shared/ui'
 import type { AdjustItem, AdjustOutcome, AdjustOutcomes } from '../model/stockAdjust'
 import { STOCK_LIST, STOCK_STATUS_LABEL, STOCK_STATUS_OPTIONS, STOCK_STATUS_TONE, type StockListSort } from '../model/stockList'
 import { InventoryDetailPanel } from './InventoryDetailPanel'
@@ -33,15 +61,8 @@ export function InventoryPage() {
     const requestedWarehouse = searchParams.get('selectedWarehouse')
     const selectedRow =
         rows.find((r) => r.sku === selectedSku && r.warehouseCode === requestedWarehouse) ?? rows.find((r) => r.sku === selectedSku)
-    // 닫히는 동안에도 보던 부품을 그림(바로 비우면 빈 패널이 밀려 들어감). 다 닫히면 비워 상세 조회도 멈춤
-    const [lastSku, setLastSku] = useState(selectedSku)
-    if (selectedSku && selectedSku !== lastSku) setLastSku(selectedSku)
-    useEffect(() => {
-        if (selectedSku) return
-        const timer = setTimeout(() => setLastSku(undefined), PANEL_SLIDE_MS)
-        return () => clearTimeout(timer)
-    }, [selectedSku])
-    const panelSku = selectedSku ?? lastSku
+    // 닫히는 동안에도 보던 부품을 그림
+    const panelSku = useSlidePanelValue(selectedSku)
     const detail = useStockItemDetail(panelSku)
     // 줄을 누르면 패널을 열고, 고른 줄을 다시 누르면 닫음. replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
     const select = (row: StockRow) => {
@@ -72,6 +93,8 @@ export function InventoryPage() {
 
     // 재고 조정은 ADMIN, HQ_MANAGER만. 열 때마다 key를 올려 새로 만들고, 닫아도 남겨 둠(커서가 연 버튼으로 돌아가게)
     const canAdjust = user !== null && (HQ_MANAGERS as readonly Role[]).includes(user.role)
+    // 실재고 일치율(KPI 2)도 같은 관리 권한만(서버 AD-API-03이 관리 권한)
+    const matchRate = useStocktakeMatchRate(canAdjust)
     const [adjusting, setAdjusting] = useState<{ open: boolean; key: number; item: AdjustItem | null; warehouseCode: string | null }>({
         open: false,
         key: 0,
@@ -133,6 +156,7 @@ export function InventoryPage() {
                     valueTone={kpi && kpi.outOfStockCount > 0 ? 'danger' : undefined}
                 />
                 <KpiTile label="최근 7일 조정" value={kpi?.recentAdjustmentCount} isError={summary.isError} onRetry={refresh} />
+                {canAdjust && <MatchRateTile data={matchRate.data} isError={matchRate.isError} onRetry={() => void matchRate.refetch()} />}
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
@@ -183,28 +207,19 @@ export function InventoryPage() {
                         isRowSelected={(row) => row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode}
                     />
                 </div>
-                {/* 폭을 0과 416(간격 16 + 패널 400) 사이로 바꿔 표가 같이 줄고 늘어남. 안쪽 폭은 고정이라 패널이 오른쪽으로 밀려 나감
-                    닫힌 동안은 inert(나가는 중인 패널에 커서가 가지 않게) */}
-                <div
-                    inert={!selectedSku}
-                    className={`flex shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none ${
-                        selectedSku ? 'w-104' : 'w-0'
-                    }`}
-                >
-                    <div className="flex w-104 shrink-0 pl-4">
-                        {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
-                        {panelSku && (
-                            <InventoryDetailPanel
-                                key={panelSku}
-                                data={detail.data}
-                                selectedWarehouseCode={selectedRow?.warehouseCode}
-                                error={detail.error}
-                                onRetry={() => void detail.refetch()}
-                                onAdjust={canAdjust ? openAdjust : undefined}
-                            />
-                        )}
-                    </div>
-                </div>
+                <SlidePanel open={!!selectedSku}>
+                    {/* key: 다른 부품을 고르면 수정 중인 줄까지 처음부터(effect로 지우면 이전 부품의 수정 줄이 잠깐 보임) */}
+                    {panelSku && (
+                        <InventoryDetailPanel
+                            key={panelSku}
+                            data={detail.data}
+                            selectedWarehouseCode={selectedRow?.warehouseCode}
+                            error={detail.error}
+                            onRetry={() => void detail.refetch()}
+                            onAdjust={canAdjust ? openAdjust : undefined}
+                        />
+                    )}
+                </SlidePanel>
             </div>
             {canAdjust && (
                 <StockAdjustModal
@@ -220,9 +235,6 @@ export function InventoryPage() {
         </div>
     )
 }
-
-// 패널이 나오고 들어가는 시간(duration-300과 같게). 다 들어간 뒤 패널 내용을 비움
-const PANEL_SLIDE_MS = 300
 
 // 부품명만 너비를 비워 남은 폭을 갖고 나머지는 고정(행이 바뀌어도 열이 흔들리지 않게)
 // 고정 폭은 가장 긴 시드 값이 들어가는 만큼
@@ -275,3 +287,36 @@ const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
         render: (row) => (row.lastAdjustedAt ? formatMonthDayTime(row.lastAdjustedAt) : '—'),
     },
 ]
+
+type MatchRateTileProps = { data: StocktakeMatchRate | undefined; isError: boolean; onRetry: () => void }
+
+// 실재고 일치율(KPI 2, 12/21 팀 요청). 전체 기간. 목표 이상이면 초록, 아래면 주황
+// 실사 0건이면 일치율이 null이라 0%로 보이지 않게 '—'와 '실사 기록 없음'
+function MatchRateTile({ data, isError, onRetry }: MatchRateTileProps) {
+    const rate = data ? data.matchRate : undefined
+    return (
+        <KpiTile
+            label={`실사 일치율 (목표 ${MATCH_RATE_TARGET}%)`}
+            value={rate}
+            format={(value) => `${value.toFixed(1)}%`}
+            valueTone={typeof rate === 'number' ? (rate >= MATCH_RATE_TARGET ? 'success' : 'warning') : undefined}
+            isError={isError}
+            onRetry={onRetry}
+            aside={
+                data && (
+                    // 아래쪽 맞춤: 큰 숫자와 같은 줄에 두어 위 이름표와 떨어지게
+                    <span className="flex shrink-0 flex-col items-end gap-1 self-end text-caption text-text-secondary">
+                        {data.stocktakeCount === 0 ? (
+                            '실사 기록 없음'
+                        ) : (
+                            <>
+                                <span>실사 {formatNumber(data.stocktakeCount)}건</span>
+                                <span>일치 {formatNumber(data.matchedCount)}건</span>
+                            </>
+                        )}
+                    </span>
+                )
+            }
+        />
+    )
+}

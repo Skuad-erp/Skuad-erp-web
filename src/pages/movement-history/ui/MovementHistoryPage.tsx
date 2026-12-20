@@ -9,6 +9,7 @@ import { DataTable, MultiSelect, PeriodFilter, ResetButton, SearchInput, type Co
 import {
     MOVEMENT_LIST,
     MOVEMENT_PERIOD,
+    MOVEMENT_PERIOD_PRESETS,
     MOVEMENT_REASON_LABEL,
     MOVEMENT_TYPE_LABEL,
     MOVEMENT_TYPE_OPTIONS,
@@ -59,7 +60,8 @@ export function MovementHistoryPage() {
                 <h1 className="text-title text-text">재고 이력</h1>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            {/* 필터 한 줄(12/21). 빠른 기간 버튼까지 1440에 넣으려고 검색칸만 줄어들고(최소 160) 나머지는 폭 고정 */}
+            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 필터 초기화 때 적용 전 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
@@ -78,7 +80,7 @@ export function MovementHistoryPage() {
                     selectAll // 창고가 많아 '전체'에서 몇 곳만 빼기 쉽게(12/20)
                     searchable // 창고가 80곳이 넘어 이름으로 찾게(12/20)
                     disabled={isBranch}
-                    className="w-50"
+                    className="w-50 shrink-0"
                 />
                 <MultiSelect
                     label="유형"
@@ -86,9 +88,15 @@ export function MovementHistoryPage() {
                     values={types ?? []}
                     options={MOVEMENT_TYPE_OPTIONS}
                     onChange={(values) => list.setFilter('types', values)}
-                    className="w-44"
+                    className="w-40 shrink-0" // '현장 사용', '입고 외 1'까지 들어감
                 />
-                <PeriodFilter label="일시" rule={MOVEMENT_PERIOD} period={period} onChange={list.setFilters} />
+                <PeriodFilter
+                    label="일시"
+                    rule={MOVEMENT_PERIOD}
+                    period={period}
+                    onChange={list.setFilters}
+                    presets={MOVEMENT_PERIOD_PRESETS}
+                />
                 {/* 초기화: 검색, 필터를 모두 풀고 정렬은 둠. 기간은 기본 기간으로 */}
                 <ResetButton onClick={() => list.resetFilters()} />
             </div>

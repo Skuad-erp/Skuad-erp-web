@@ -1,24 +1,25 @@
 // US-03 사용자 상세 패널(ADMIN). 목록 줄 값이 아니라 상세 응답을 씀
-// 아래 버튼은 다시 받은 상세의 상태로만 그림. 모달은 페이지가 가짐(onAction, onEdit)
+// 아래 버튼은 비밀번호 초기화만(12/21). 정지, 정지 해제는 목록 상태 버튼, 정보 수정은 목록 줄 끝 [수정]
+// 확인 모달은 페이지가 가짐(onReset)
 import { IconX } from '@tabler/icons-react'
 import { ApiError, useTenancyName, useUser, type UserDetail } from '@/shared/api'
 import { ROLE_LABEL } from '@/shared/lib'
 import { Button, DetailLoadFailed, DetailPanel, StateMessage, StatusDot } from '@/shared/ui'
 import { USER_STATUS_VIEW } from '../model/userList'
-import type { UserActionKind } from './UserActionDialogs'
 
 type UserDetailPanelProps = {
     employeeNumber: string // 주소 ?selected=의 사번(지금 페이지에 없어도 상세를 따로 불러 엶)
-    onClose: () => void
-    onAction: (kind: UserActionKind, user: UserDetail) => void
-    onEdit: (user: UserDetail) => void
+    // 닫기(X). 고른 줄을 다시 누르면 닫히니 평소엔 없음(재고 조회와 같게, 12/21)
+    // 고른 사용자가 지금 표에 없을 때만 줌(주소로 연 없는 사번, 검색으로 빠진 사용자). 다시 누를 줄이 없어 못 닫는 일을 막으려고
+    onClose?: () => void
+    onReset: (user: UserDetail) => void
 }
 
-export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: UserDetailPanelProps) {
+export function UserDetailPanel({ employeeNumber, onClose, onReset }: UserDetailPanelProps) {
     const user = useUser(employeeNumber)
     // 소속 이름은 목록 표와 같은 캐시라 요청이 늘지 않음
     const tenancyName = useTenancyName(user.data?.tenancyCode ?? '')
-    const closeButton = (
+    const closeButton = onClose && (
         <button type="button" aria-label="상세 닫기" onClick={onClose} className="-m-1 shrink-0 cursor-pointer rounded p-1 text-text-secondary">
             <IconX size={20} stroke={1.6} aria-hidden />
         </button>
@@ -28,7 +29,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
     const notFound = user.error instanceof ApiError && user.error.status === 404
     if (notFound || !user.data) {
         return (
-            <DetailPanel label="사용자 상세" header={<div className="flex justify-end">{closeButton}</div>}>
+            <DetailPanel label="사용자 상세" header={closeButton && <div className="flex justify-end">{closeButton}</div>}>
                 {notFound ? (
                     <StateMessage title={(user.error as ApiError).message} />
                 ) : user.error ? (
@@ -42,7 +43,7 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
 
     const data = user.data
     const suspended = data.status === 'SUSPENDED'
-    // ADMIN 계정은 서버가 정지, 초기화를 막아서 정보 수정만
+    // ADMIN 계정은 서버가 초기화를 막아서 아래 버튼 줄이 없음
     const protectedAccount = data.role === 'ADMIN'
 
     return (
@@ -66,26 +67,11 @@ export function UserDetailPanel({ employeeNumber, onClose, onAction, onEdit }: U
                 </div>
             }
             footer={
-                <>
-                    {!protectedAccount && (
-                        <>
-                            {/* 왼쪽 글자 버튼: 정지는 빨강, 정지 계정이면 정지 해제 */}
-                            {suspended ? (
-                                <Button variant="primary-text" onClick={() => onAction('resume', data)} className="mr-auto -ml-3">
-                                    정지 해제
-                                </Button>
-                            ) : (
-                                <Button variant="danger-text" onClick={() => onAction('suspend', data)} className="mr-auto -ml-3">
-                                    정지
-                                </Button>
-                            )}
-                            <Button variant="secondary" onClick={() => onAction('reset', data)}>
-                                비밀번호 초기화
-                            </Button>
-                        </>
-                    )}
-                    <Button onClick={() => onEdit(data)}>정보 수정</Button>
-                </>
+                !protectedAccount && (
+                    <Button variant="secondary" onClick={() => onReset(data)}>
+                        비밀번호 초기화
+                    </Button>
+                )
             }
         >
             <dl className="flex flex-col px-4 py-2">

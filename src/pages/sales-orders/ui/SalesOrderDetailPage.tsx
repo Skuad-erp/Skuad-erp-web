@@ -6,15 +6,18 @@ import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, useSalesOrder, useWarehouseName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { codeMeta, formatDateTime, formatNumber, personCell } from '@/shared/lib'
-import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice } from '@/shared/ui'
+import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice, StatusDot } from '@/shared/ui'
 import { ACTION_LABEL, actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
+    formatLeadTime,
     labelOf,
     REJECT_REASON_LABEL,
     shortageRowsFromDetails,
     shortageRowsOf,
+    SHIP_TARGET_HOURS,
+    shipLeadTimeOf,
     summaryOf,
     URGENCY_LABEL,
     type ShortageRow,
@@ -255,6 +258,7 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
                 <InfoCell label="도착일" value={order.receivedDate ? formatDateWithWeekday(order.receivedDate) : '—'} meta={pendingMeta} />
                 <InfoCell label="도착 확인자" value={receiver.value} meta={receiver.meta ?? pendingMeta} />
             </InfoGrid>
+            <LeadTimeLine order={order} />
             {arrivalDifferenceReasonCode && (
                 <InfoLine label="차이 사유">
                     <span className="text-body-strong text-warning">{labelOf(DIFFERENCE_REASON_LABEL, arrivalDifferenceReasonCode)}</span>
@@ -262,6 +266,30 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
                 </InfoLine>
             )}
         </Card>
+    )
+}
+
+// KPI 1 처리 시간(요청부터 출고 처리까지)과 목표 안 여부. 출고 처리 시각은 여기서만 보임(위 격자는 업무일인 출고일)
+function LeadTimeLine({ order }: { order: SalesOrderDetail }) {
+    const { requestedAt, shippedAt } = order
+    const lead = shipLeadTimeOf(requestedAt, shippedAt)
+    return (
+        <InfoLine label="처리 시간">
+            {lead && requestedAt && shippedAt ? (
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="text-body-strong">{formatLeadTime(lead.minutes)}</span>
+                    <StatusDot tone={lead.withinTarget ? 'success' : 'warning'}>
+                        {SHIP_TARGET_HOURS}시간 {lead.withinTarget ? '이내' : '초과'}
+                    </StatusDot>
+                    <span className="text-caption text-text-secondary">
+                        요청 {formatDateTime(requestedAt)}부터 출고 처리 {formatDateTime(shippedAt)}까지
+                    </span>
+                </span>
+            ) : (
+                // 시드 주문은 날짜만 있어 KPI 표본에서 뺌(백엔드 요구사항 2.3)
+                <span className="text-text-secondary">— 요청이나 출고 처리 시각이 없는 시드 주문이라 계산에서 제외</span>
+            )}
+        </InfoLine>
     )
 }
 

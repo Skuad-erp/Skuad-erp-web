@@ -5,7 +5,10 @@ import { formatNumber } from '@/shared/lib'
 
 type KpiTileProps = {
     label: string
-    value: number | undefined // 불러오는 중이면 undefined
+    // 불러오는 중이면 undefined. null은 받았지만 낼 값이 없음(실사 0건의 일치율). 0과 구분해 긴 대시
+    value: number | null | undefined
+    format?: (value: number) => string // 기본 천 단위 쉼표. 일치율은 '96.2%'
+    aside?: ReactNode // 오른쪽 보조 글자(누를 수 없는 상자만, 실패면 '다시 시도'가 이 자리)
     isError?: boolean // 조회 실패
     onRetry?: () => void // 실패했을 때 › 자리의 다시 시도
     onClick?: () => void // 있으면 상자 전체가 버튼(필터를 걸거나 다른 목록으로 감)
@@ -26,7 +29,17 @@ const VALUE_TONE = {
 } as const
 const SELECTED_VALUE_TONE = { ...VALUE_TONE, warning: 'text-warning', success: 'text-success' } as const
 
-export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
+export function KpiTile({
+    label,
+    value,
+    format = formatNumber,
+    aside,
+    isError = false,
+    onRetry,
+    onClick,
+    selected,
+    valueTone,
+}: KpiTileProps) {
     // 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0 대신 긴 대시, 불러오는 중은 짧은 대시
     const failed = value === undefined && isError
     // 실패한 상자는 선택을 테두리로만 표시. 선택 바탕에선 빨간 '다시 시도'가 흐려서
@@ -37,8 +50,8 @@ export function KpiTile({ label, value, isError = false, onRetry, onClick, selec
     const text: ReactNode = (
         <span className="flex flex-col items-start gap-2">
             <span className={`text-caption ${selected ? 'text-primary' : 'text-text-secondary'}`}>{label}</span>
-            <span className={`text-number ${failed ? 'text-text-hint' : (tone ?? 'text-text')}`}>
-                {value !== undefined ? formatNumber(value) : failed ? '—' : '–'}
+            <span className={`text-number ${failed || value === null ? 'text-text-hint' : (tone ?? 'text-text')}`}>
+                {typeof value === 'number' ? format(value) : failed || value === null ? '—' : '–'}
             </span>
         </span>
     )
@@ -65,5 +78,10 @@ export function KpiTile({ label, value, isError = false, onRetry, onClick, selec
             </button>
         )
     }
-    return <div className={box}>{text}</div>
+    return (
+        <div className={box}>
+            {text}
+            {aside}
+        </div>
+    )
 }

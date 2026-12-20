@@ -48,6 +48,17 @@ export type StockSummary = {
     recentAdjustmentCount: number // 최근 7일 완료 조정 건수(실사 일치 포함, 초기 시드 제외)
 }
 
+// 실재고 일치율(AD-API-03, 관리 권한. KPI 2). 기간을 안 보내면 전체 기간
+export type StocktakeMatchRate = {
+    startDate: string | null
+    endDate: string | null
+    stocktakeCount: number // 완료 실사 수
+    matchedCount: number // 변동 0인 실사 수(실사 일치)
+    matchRate: number | null // 일치 ÷ 실사 × 100, 소수 첫째 자리 반올림. 실사 0건이면 null
+}
+// 화면이 보는 목표(백엔드 요구사항 7.4 프로젝트 KPI)
+export const MATCH_RATE_TARGET = 95
+
 // 부품별 재고 상세(IV-01 패널). 지점 사용자는 자기 지점 창고만, 범위 밖 부품은 404
 export type StockItemDetail = {
     sku: string
@@ -141,6 +152,8 @@ export const stockKeys = {
     all: ['stocks'] as const,
     list: (params: StockListParams) => ['stocks', 'list', params] as const,
     summary: ['stocks', 'summary'] as const,
+    // 재고 키 아래에 둬서 조정(실사 보정)과 [새로고침]이 같이 다시 받음
+    matchRate: ['stocks', 'stocktake-match-rate'] as const,
     itemDetail: (sku: string) => ['stocks', 'item-detail', sku] as const,
     single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,
 }
@@ -149,6 +162,8 @@ export const inventoryApi = {
     stocks: (params: StockListParams, signal?: AbortSignal) =>
         http.get<PageData<StockRow>>('/api/stocks', { params, signal }).then((res) => res.data),
     summary: (signal?: AbortSignal) => http.get<StockSummary>('/api/stocks/summary', { signal }).then((res) => res.data),
+    matchRate: (signal?: AbortSignal) =>
+        http.get<StocktakeMatchRate>('/api/stock-adjustments/stocktake-match-rate', { signal }).then((res) => res.data),
     // 경로에 넣는 값이라 인코딩
     itemDetail: (sku: string, signal?: AbortSignal) =>
         http.get<StockItemDetail>(`/api/stocks/items/${encodeURIComponent(sku)}`, { signal }).then((res) => res.data),
@@ -176,6 +191,16 @@ export function useStocks(params: StockListParams) {
 
 export function useStockSummary() {
     return useQuery({ queryKey: stockKeys.summary, queryFn: ({ signal }) => inventoryApi.summary(signal) })
+}
+
+// 실재고 일치율. 관리 권한만 부름(다른 권한은 403). 실패해도 화면 전체가 아니라 그 상자만 '다시 시도'
+export function useStocktakeMatchRate(enabled: boolean) {
+    return useQuery({
+        queryKey: stockKeys.matchRate,
+        queryFn: ({ signal }) => inventoryApi.matchRate(signal),
+        enabled,
+        throwOnError: false,
+    })
 }
 
 // 부품별 재고 상세. 이전 부품 숫자가 새 줄 옆에서 잘못 읽히지 않게 keepPreviousData를 쓰지 않음.
