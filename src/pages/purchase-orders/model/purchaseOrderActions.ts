@@ -1,4 +1,4 @@
-// PO-03 상세 버튼과 PO-01 행 메뉴가 같이 쓰는 '이 주문에 지금 할 수 있는 일'. 막는 건 서버이고 화면은 그리기만 함
+// PO-03 상세 버튼과 PO-01 [수정]이 같이 쓰는 '이 주문에 지금 할 수 있는 일'. 막는 건 서버이고 화면은 그리기만 함
 import type { PurchaseOrderStatus } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
@@ -65,19 +65,3 @@ export function actionNotDoneMessage(action: PurchaseOrderAction, poNumber: stri
     }
     return `${poNumber} 구매 주문이 ${ACTION_LABEL[action]}되지 않았습니다. 지금 상태를 확인한 뒤 다시 시도해 주세요.`
 }
-
-// 행 메뉴 항목: '상세' 아래 일반 항목, 구분선, 위험 항목 순. 수정은 명세의 행 메뉴에 없어 상세에서만
-export type RowAction = PurchaseOrderAction
-export const ROW_ACTION_LABEL: Record<RowAction, string> = {
-    confirm: '확정',
-    receive: '입고 처리',
-    cancel: '취소',
-}
-
-const GENERAL_ROW_ACTIONS = ['confirm', 'receive'] as const
-const DANGER_ROW_ACTIONS = ['cancel'] as const
-
-export const rowActionsOf = (actions: PurchaseOrderActions) => ({
-    general: GENERAL_ROW_ACTIONS.filter((action) => actions[action]),
-    danger: DANGER_ROW_ACTIONS.filter((action) => actions[action]), // 되돌릴 수 없는 동작: 빨간 글자, 앞에 구분선
-})

@@ -16,8 +16,8 @@ type PurchaseOrderActionDialogsProps = {
 }
 
 export function PurchaseOrderActionDialogs({ dialog, order, pending, onConfirm, onClose }: PurchaseOrderActionDialogsProps) {
-    // 대상 줄 예: 'PO-2026-0005 한라엔진부품 3개 품목, 총 ₩1,000,000'
-    const target = `${order.poNumber} ${order.vendorName} ${order.lineCount}개 품목, 총 ₩${formatNumber(order.totalAmount)}`
+    // 대상 줄 예: 'PO-2026-0005 한라엔진부품 3개 품목, 총 1,000,000원'
+    const target = `${order.poNumber} ${order.vendorName} ${order.lineCount}개 품목, 총 ${formatNumber(order.totalAmount)}원`
     return (
         <>
             <ConfirmModal

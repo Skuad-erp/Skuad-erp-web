@@ -74,11 +74,11 @@ export const summaryOf = (order: SalesOrderDetail): OrderSummary => ({
     totalAmount: order.totalAmount,
 })
 
-// 처리 모달 대상 줄. 예: 'SO-2026-0004 (서울 강남지점) 1개 품목, 총 ₩255,000'
+// 처리 모달 대상 줄. 예: 'SO-2026-0004 (서울 강남지점) 1개 품목, 총 255,000원'
 // 금액에 쉼표가 있어 지점은 괄호로 묶음. 지점 이름이 빈 값이면 그 부분만 뺌
 export const orderSummaryLine = (order: OrderSummary, branchLabel: string) => {
     const branch = branchLabel ? ` (${branchLabel})` : ''
-    return `${order.soNumber}${branch} ${order.lineCount}개 품목, 총 ₩${formatNumber(order.totalAmount)}`
+    return `${order.soNumber}${branch} ${order.lineCount}개 품목, 총 ${formatNumber(order.totalAmount)}원`
 }
 
 // 409 STOCK_INSUFFICIENT의 details.items를 부족 표 줄로. 부품명은 주문 품목에서 찾음(없으면 SKU)

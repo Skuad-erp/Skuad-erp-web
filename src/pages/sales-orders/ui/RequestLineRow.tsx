@@ -89,19 +89,21 @@ export function RequestLineRow({ index, control, warehouseCode, pickedSkus, onRe
                     )}
                 />
             </td>
-            <td className={`text-left text-body ${!known ? 'text-text-hint' : low ? 'text-warning' : 'text-text'}`}>
+            <td className={`pl-6 text-left text-body ${!known ? 'text-text-hint' : low ? 'text-warning' : 'text-text'}`}>
                 {known ? formatNumber(current) : '—'}
             </td>
-            <td className={`text-left text-body ${known ? 'text-text' : 'text-text-hint'}`}>{known ? formatNumber(safety) : '—'}</td>
-            <td className="pl-7 text-caption whitespace-nowrap text-text-hint">{recover && '안전재고 회복 권장'}</td>
+            <td className={`pl-6 text-left text-body ${known ? 'text-text' : 'text-text-hint'}`}>{known ? formatNumber(safety) : '—'}</td>
+            <td className="pl-6 text-caption whitespace-nowrap text-text-hint">{recover && '안전재고 회복 권장'}</td>
             {/* 고른 순간의 단가라 예상 값이고 확정은 제출 때 서버가 함 */}
-            <td className={`text-left text-body ${item ? 'text-text' : 'text-text-hint'}`}>{item ? formatNumber(item.unitPrice) : '—'}</td>
+            <td className={`pl-6 text-left text-body ${item ? 'text-text' : 'text-text-hint'}`}>
+                {item ? formatNumber(item.unitPrice) : '—'}
+            </td>
             {/* 아주 큰 금액이 삭제 버튼과 겹치지 않게 말줄임(화면 읽기 프로그램은 전체를 읽음) */}
-            <td className="truncate pr-4 text-left">
+            <td className="truncate pr-4 pl-6 text-left">
                 {amount === null ? (
                     <span className="text-body text-text-hint">—</span>
                 ) : (
-                    <span className="text-body-strong text-text">₩{formatNumber(amount)}</span>
+                    <span className="text-body-strong text-text">{formatNumber(amount)}</span>
                 )}
             </td>
             <td className="pr-6 text-right">

@@ -157,11 +157,11 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
         <form noValidate onSubmit={(e) => void handleSubmit(openConfirm, onInvalid)(e)} className="flex flex-col gap-4 px-8 pt-7 pb-8">
             <div className="flex h-10 items-center justify-between">
                 <h1 className="text-title text-text">발주 요청 등록</h1>
-                <div className="flex items-center gap-4">
-                    {/* 입력 중이어도 확인 모달 없음(명세에 없음) */}
-                    <button type="button" onClick={() => navigate('/sales-orders')} className="h-10 cursor-pointer px-3 text-body text-text-secondary">
+                {/* [취소]는 흰 네모(PO-02, SO-03, SO-06 머리와 같은 모양). 입력 중이어도 확인 모달 없음(명세에 없음) */}
+                <div className="flex items-center gap-2">
+                    <Button variant="secondary" onClick={() => navigate('/sales-orders')} className="w-24">
                         취소
-                    </button>
+                    </Button>
                     <Button type="submit" className="w-35">요청 제출</Button>
                 </div>
             </div>
@@ -276,22 +276,23 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                         <col className="w-36" />
                         <col className="w-20" />
                         <col className="w-20" />
-                        <col className="w-40" />
-                        <col className="w-22" />
-                        <col className="w-30" />
+                        {/* 안내(글자 96 + 여백 24)에서 덜어 단가는 9,999,999, 금액은 999,999,999까지 들어가게 */}
+                        <col className="w-32" />
+                        <col className="w-24" />
+                        <col className="w-36" />
                         <col className="w-14" />
                     </colgroup>
                     <thead className="bg-surface-subtle text-caption text-text-secondary">
                         <tr className="h-9">
                             <th scope="col" className="pl-6 text-left font-normal">부품</th>
-                            {/* pl-6: 칸의 단위 표시 왼쪽 끝과 맞춤 */}
+                            {/* 단위 열부터 머리칸과 칸 모두 왼쪽 여백 24(pl-6): 칸 내용이 머리 글자 자리에서 시작하고 열 사이가 24(PO-02와 같음) */}
                             <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-left">단위</span></th>
-                            <th scope="col" className="text-left font-normal">요청 수량</th>
-                            <th scope="col" className="text-left font-normal">현재고</th>
-                            <th scope="col" className="text-left font-normal">안전재고</th>
+                            <th scope="col" className="pl-6 text-left font-normal">요청 수량</th>
+                            <th scope="col" className="pl-6 text-left font-normal">현재고</th>
+                            <th scope="col" className="pl-6 text-left font-normal">안전재고</th>
                             <th scope="col"><span className="sr-only">안내</span></th>
-                            <th scope="col" className="text-left font-normal">단가 (원)</th>
-                            <th scope="col" className="pr-4 text-left font-normal">금액 (원)</th>
+                            <th scope="col" className="pl-6 text-left font-normal">단가 (원)</th>
+                            <th scope="col" className="pr-4 pl-6 text-left font-normal">금액 (원)</th>
                             <th scope="col"><span className="sr-only">삭제</span></th>
                         </tr>
                     </thead>
@@ -334,8 +335,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                     </div>
                     {/* 고른 순간의 단가라 '예상'이고 확정은 서버가 함. 요청 본문에는 단가를 넣지 않음 */}
                     <div className="flex flex-col items-end gap-1">
-                        <span className="text-caption text-text-secondary">예상 금액</span>
-                        <strong className="text-title text-text">{amount === null ? '—' : `₩${formatNumber(amount)}`}</strong>
+                        <span className="text-caption text-text-secondary">예상 금액 (원)</span>
+                        <strong className="text-title text-text">{amount === null ? '—' : formatNumber(amount)}</strong>
                         <span className="text-caption text-text-hint">제출 시 단가 확정</span>
                     </div>
                 </div>

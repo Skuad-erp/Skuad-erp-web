@@ -11,11 +11,17 @@ type KpiTileProps = {
     onClick?: () => void // 있으면 상자 전체가 버튼(필터를 걸거나 다른 목록으로 감)
     // 주지 않으면 aria-pressed를 안 닮(켜고 끄는 버튼이 아닌 상자가 '안 눌림'으로 읽히지 않게)
     selected?: boolean
-    valueTone?: 'primary' | 'warning' | 'danger' // 숫자 강조(조건은 화면이 정함)
+    // 숫자 강조(조건은 화면이 정함). primary-vivid는 목록 상태 점(확정 등)과 같은 파랑
+    valueTone?: 'primary' | 'primary-vivid' | 'warning' | 'danger'
 }
 
 // 큰 숫자라 흰 바탕에선 밝은 경고색도 읽힘. 선택된 바탕에선 대비가 모자라 원래 경고색
-const VALUE_TONE = { primary: 'text-primary', warning: 'text-warning-vivid', danger: 'text-danger' } as const
+const VALUE_TONE = {
+    primary: 'text-primary',
+    'primary-vivid': 'text-primary-vivid',
+    warning: 'text-warning-vivid',
+    danger: 'text-danger',
+} as const
 const SELECTED_VALUE_TONE = { ...VALUE_TONE, warning: 'text-warning' } as const
 
 export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
