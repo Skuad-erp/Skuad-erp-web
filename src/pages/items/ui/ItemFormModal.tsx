@@ -192,9 +192,17 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
     return (
         // noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구
         <form id={formId} noValidate onSubmit={(e) => void handleSubmit((values) => onSubmit(values, form))(e)} className="flex flex-col gap-4">
-            {/* SKU와 단위는 바꿀 수 없어 수정에서는 읽기 전용 */}
+            {/* SKU와 단위는 바꿀 수 없어 수정에서는 맨 위 한 줄에 반씩 모아 읽기 전용으로, 안내는 한 번만(12/21) */}
             {editing ? (
-                <TextField label="SKU" readOnly {...sku} />
+                <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-4">
+                        <TextField label="SKU" readOnly aria-describedby={`${fieldId}-fixed`} {...sku} />
+                        <TextField label="단위" readOnly aria-describedby={`${fieldId}-fixed`} value={saved.unit} />
+                    </div>
+                    <p id={`${fieldId}-fixed`} className="text-caption text-text-hint">
+                        SKU와 단위는 변경 불가
+                    </p>
+                </div>
             ) : (
                 <TextField
                     label="SKU"
@@ -222,9 +230,7 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                 {...register('name')}
             />
             <CategoryField id={`${fieldId}-category`} error={errors.category?.message} control={control} />
-            {editing ? (
-                <TextField label="단위" readOnly value={saved.unit} />
-            ) : (
+            {!editing && (
                 // 라디오 묶음이라 fieldset + legend
                 <fieldset className="min-w-0">
                     <legend className="mb-1.5 text-caption-strong text-text-secondary">
