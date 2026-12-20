@@ -1,4 +1,5 @@
-// PO-01 구매 주문 목록(본사 세 역할). 줄을 누르면 상세, 확정, 취소, 입고는 상세에서(12/20)
+// PO-01 구매 주문 목록(본사 세 역할). 줄을 누르면 상세, 확정, 취소, 입고는 상세에서(12/20).
+// 상세에서 결과를 모른 처리는 목록에도 띠로 보여 주고, 열 때 결과 확인을 다시 시작함
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -12,6 +13,7 @@ import {
     type PurchaseOrderSortField,
     type PurchaseOrderStatus,
 } from '@/shared/api'
+import { RecoveryNotice } from '@/features/order-recovery'
 import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
@@ -37,7 +39,8 @@ import {
     PURCHASE_ORDER_STATUS_OPTIONS,
     statusesOf,
 } from '../model/purchaseOrderList'
-import { actionsFor } from '../model/purchaseOrderActions'
+import { usePurchaseOrderRecovery } from '../model/orderRecovery'
+import { ACTION_LABEL, actionsFor } from '../model/purchaseOrderActions'
 
 export function PurchaseOrderListPage() {
     const navigate = useNavigate()
@@ -96,6 +99,14 @@ export function PurchaseOrderListPage() {
         else list.setFilters({ statuses: values.filter((value) => value !== DELAYED), delayed: undefined })
     }
 
+    const recovery = usePurchaseOrderRecovery({
+        dataUpdatedAt: orders.dataUpdatedAt,
+        isError: orders.isError,
+        isFetching: orders.isFetching,
+        refetch: orders.refetch,
+    })
+    // 결과를 모르는 주문은 [수정]도 숨김(수정 화면도 같은 잠금으로 막음)
+    const canEdit = (row: PurchaseOrderRow) => user !== null && actionsFor(row.status, user).edit && !recovery.lockOf(row.poNumber)
     const goCreate = () => navigate('/purchase-orders/new')
 
     return (
@@ -174,9 +185,27 @@ export function PurchaseOrderListPage() {
                 <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
+            {/* 여러 개면 높이를 막고 안에서 스크롤(막지 않으면 띠가 늘수록 표만 줄어듦) */}
+            {recovery.notices.length > 0 && (
+                <div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto">
+                    {recovery.notices.map(({ orderNumber, lock }) => (
+                        <RecoveryNotice
+                            key={orderNumber}
+                            lock={lock}
+                            actionLabel={ACTION_LABEL[lock.action]}
+                            subject="구매 주문"
+                            orderNumber={orderNumber}
+                            lockNote="확인될 때까지 이 주문의 [수정]과 처리 버튼을 잠급니다."
+                            retrying={orders.isFetching}
+                            onRetry={() => recovery.retry(orderNumber)}
+                        />
+                    ))}
+                </div>
+            )}
             <DataTable
                 label="구매 주문 목록"
-                columns={makeColumns((row) => user !== null && actionsFor(row.status, user).edit)}
+                // 렌더마다 만듦: [수정]이 주문별 잠금을 읽어서(한 페이지 20줄이라 비용 작음)
+                columns={makeColumns(canEdit)}
                 rowKey={(row) => row.poNumber}
                 data={orders.data}
                 isError={orders.isError}
