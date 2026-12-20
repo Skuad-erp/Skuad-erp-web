@@ -263,7 +263,7 @@ function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Colu
             key: 'edit',
             header: '',
             align: 'right',
-            width: 72,
+            width: 80,
             render: (row) =>
                 canEdit(row) && (
                     <TextAction to={`/purchase-orders/${row.poNumber}/edit`} state={{ from: 'list' }} label={`${row.poNumber} 수정`}>

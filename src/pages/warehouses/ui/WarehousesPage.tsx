@@ -247,7 +247,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
             key: 'edit',
             header: '',
             align: 'right',
-            width: 64,
+            width: 80,
             render: (row) => (
                 <TextAction label={`${row.code} 수정`} onClick={() => manage.edit(row)}>
                     수정

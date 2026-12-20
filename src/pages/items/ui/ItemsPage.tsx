@@ -259,7 +259,7 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             key: 'edit',
             header: '',
             align: 'right',
-            width: 64,
+            width: 80,
             render: (row) =>
                 row.active && (
                     <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>

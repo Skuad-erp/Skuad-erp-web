@@ -118,7 +118,7 @@ function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'
             key: 'edit',
             header: '',
             align: 'right',
-            width: 64,
+            width: 80,
             render: (row) => (
                 <TextAction label={`${row.vendorCode} 수정`} onClick={() => manage.edit(row)}>
                     수정
