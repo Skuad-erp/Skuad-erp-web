@@ -23,9 +23,12 @@ export function PeriodFilter({ label, rule, period, onChange, presets }: PeriodF
         onChange({ startDate: from === defaultFrom(to, rule) ? undefined : from, endDate: to === today ? undefined : to })
     }
     // 빠른 기간은 끝이 오늘이라 지금 칸의 범위와 상관없이 최대 기간만 봄
-    const pick = (from: string) => {
-        if (from < addDays(today, -(rule.maxDays - 1))) return
-        onChange({ startDate: from === defaultFrom(today, rule) ? undefined : from, endDate: undefined })
+    // 오늘은 누른 때 다시 읽음. 화면을 그린 뒤 자정을 넘기면 그린 때의 오늘로는 하루가 어긋남
+    const pick = (preset: PeriodPreset) => {
+        const now = seoulToday()
+        const from = preset.startOf(now)
+        if (from < addDays(now, -(rule.maxDays - 1))) return
+        onChange({ startDate: from === defaultFrom(now, rule) ? undefined : from, endDate: undefined })
     }
 
     return (
@@ -53,14 +56,13 @@ export function PeriodFilter({ label, rule, period, onChange, presets }: PeriodF
                 // 붙은 버튼 묶음. 지금 기간과 같은 버튼만 눌림(날짜를 직접 고르면 다 풀림)
                 <div role="group" aria-label={`${label} 빠른 기간`} className={PRESET_GROUP}>
                     {presets.map((preset, index) => {
-                        const from = preset.startOf(today)
-                        const active = period.from === from && period.to === today
+                        const active = period.from === preset.startOf(today) && period.to === today
                         return (
                             <button
                                 key={preset.label}
                                 type="button"
                                 aria-pressed={active}
-                                onClick={() => pick(from)}
+                                onClick={() => pick(preset)}
                                 className={`${PRESET_BUTTON} ${index > 0 ? 'border-l border-border-input' : ''} ${
                                     active ? 'bg-nav-selected text-body-strong text-primary' : 'bg-white text-text'
                                 }`}
