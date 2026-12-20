@@ -2,8 +2,8 @@
 // [확정]은 확인 모달 뒤 저장과 확정을 이어 부름. 저장 뒤 확정만 실패하면 임시저장으로 남아 상세로 가서 안내
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router'
-import { Controller, useFieldArray, useForm, useWatch, type ControllerRenderProps } from 'react-hook-form'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { Controller, useFieldArray, useForm, useWatch, type ControllerRenderProps, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { IconChevronDown, IconPlus } from '@tabler/icons-react'
 import { failureOf, refusalMessage, type RecoveryView } from '@/features/order-recovery'
@@ -63,6 +63,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     const goBack = useGoBack('/purchase-orders') // 등록 [취소]: 온 곳으로(보통 PO-01), 기록이 없으면 목록
     // 수정 [취소]와 저장 뒤: 상세의 [수정]으로 왔으면 뒤로, 아니면 상세로 바꿔 열기(기록에 상세가 두 번 남지 않게)
     const returnToDetail = useReturnToDetail(`/purchase-orders/${order?.poNumber ?? ''}`)
+    // 목록의 [수정]으로 왔으면 수정 [취소]도 목록으로(목록 조건 유지). 저장 뒤에는 그대로 상세
+    const fromList = (useLocation().state as { from?: unknown } | null)?.from === 'list'
+    const cancel = order && !fromList ? returnToDetail : goBack
     const leave = (poNumber: string) => (order ? returnToDetail() : navigate(`/purchase-orders/${poNumber}`, { replace: true }))
 
     const {
@@ -103,8 +106,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     const savedDate = order?.expectedArrivalDate ?? null
     const dateMessage =
         errors.expectedArrivalDate?.message ?? (savedDate !== null && savedDate < today && expectedArrivalDate === savedDate ? PAST_SAVED_DATE : undefined)
-    // 줄 묶음 오류. 확정 조건 '품목 1개 이상'은 부품을 고르면 바로 숨김(RHF는 바뀐 칸만 다시 검사해 다음 제출까지 남아서)
-    const linesError = errors.lines?.type === 'confirm' && pickedSkus.length > 0 ? undefined : errors.lines?.message
+    // 줄 묶음 오류(SO-05와 같음). 화면 검증은 errors.lines.root, 서버 오류는 errors.lines에 옴.
+    // root 오류는 RHF가 다음 제출까지 남겨서 부품을 고르면 바로 숨김
+    const linesError = errors.lines?.message ?? (pickedSkus.length === 0 ? errors.lines?.root?.message : undefined)
 
     const saving = createOrder.isPending || updateOrder.isPending
     // 확인 모달에 띄운 확정: 화면 검증과 확정 조건을 통과한 순간의 값(모달이 열린 동안 뒤 양식은 잠겨 바뀌지 않음)
@@ -159,11 +163,10 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
     // [확정]: 스키마를 통과한 뒤 확정 조건을 더 봄. 걸리면 칸 아래 오류, 커서는 위 칸부터
     const openConfirm = (values: PurchaseOrderForm) => {
         const problems = confirmProblems(values)
-        if (problems.expectedArrivalDate) setError('expectedArrivalDate', { type: 'confirm', message: problems.expectedArrivalDate })
-        if (problems.lines) setError('lines', { type: 'confirm', message: problems.lines })
-        if (problems.expectedArrivalDate) setFocus('expectedArrivalDate')
-        else if (problems.lines) setFocus('lines.0.item')
-        else setConfirming(values)
+        if (problems.expectedArrivalDate) {
+            setError('expectedArrivalDate', { type: 'confirm', message: problems.expectedArrivalDate })
+            setFocus('expectedArrivalDate')
+        } else setConfirming(values)
     }
 
     // 모달의 [확정]: 저장 → 확정. 토스트와 상세 이동은 확정 보내기가 함
@@ -175,8 +178,11 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
         })
     }
 
-    // 화면 검증 실패: 칸 오류는 RHF가 첫 칸으로 커서를 옮김. 수량 상한을 넘은 줄은 이유가 안 보여 토스트로
-    const onInvalid = () => {
+    // 화면 검증 실패: 칸 오류는 RHF가 첫 칸으로 커서를 옮김. 품목이 없으면 칸이 없어 위 칸이 다 맞을 때만 첫 줄 부품 칸으로.
+    // 수량 상한을 넘은 줄은 이유가 안 보여 토스트로
+    const onInvalid = (invalid: FieldErrors<PurchaseOrderForm>) => {
+        if (invalid.lines?.root && !invalid.vendorCode && !invalid.targetWarehouseCode && !invalid.expectedArrivalDate && !invalid.note)
+            setFocus('lines.0.item')
         const tooLarge = tooLargeQuantityMessage(lines)
         if (tooLarge) showToast({ message: tooLarge })
     }
@@ -249,18 +255,18 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
         const vendorName = vendor.options?.find((option) => option.value === values.vendorCode)?.label ?? values.vendorCode
         const lineCount = values.lines.filter((line) => line.item !== null).length
         const total = estimatedAmount(values.lines.map(toPricedLine))
-        return `${order ? `${order.poNumber} ` : ''}${vendorName} ${lineCount}개 품목${total === null ? '' : `, 예상 ₩${formatNumber(total)}`}`
+        return `${order ? `${order.poNumber} ` : ''}${vendorName} ${lineCount}개 품목${total === null ? '' : `, 예상 ${formatNumber(total)}원`}`
     }
 
     // 머리 오른쪽 버튼. [확정]은 저장 중에, [임시저장]은 확정 중에 잠금
     const buttons = (
         <>
-            {/* 입력 중이어도 확인 모달 없음 */}
-            <button type="button" onClick={order ? returnToDetail : goBack} className="h-10 cursor-pointer px-3 text-body text-text-secondary">
+            {/* 세 버튼 같은 폭(SO-03, SO-06 머리와 같은 모양). 입력 중이어도 취소 확인 모달 없음 */}
+            <Button variant="secondary" onClick={cancel} className="w-24">
                 취소
-            </button>
+            </Button>
             {/* 임시저장은 확정 전까지 고칠 수 있어 확인 모달 없이 바로 저장 */}
-            <Button type="submit" variant="secondary" pending={saving && confirming === null} locked={pending.confirm} className="w-28">
+            <Button type="submit" variant="secondary" pending={saving && confirming === null} locked={pending.confirm} className="w-24">
                 임시저장
             </Button>
             {/* handleSubmit을 누를 때 부름: 그리는 중에 부르면 react-hooks/refs에 걸림 */}
@@ -370,18 +376,16 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
 
                 <Card
                     title="주문 품목"
+                    required
                     badge={`${fields.length} / ${MAX_LINES} 품목`}
+                    // 줄 묶음 오류: 칸이 없어 제목 줄에
+                    error={linesError}
                     // 수정: 이미 담긴 품목은 담을 때 단가, 새로 담는 품목만 지금 단가
                     hint={order ? '담은 품목은 담을 때 단가 유지' : '단가는 부품 단가로 고정'}
                 >
-                    {/* 줄 묶음 오류: 칸이 없어 표 위에 */}
-                    {linesError && (
-                        <p role="alert" className="px-6 pt-4 text-caption text-danger">
-                            {linesError}
-                        </p>
-                    )}
                     <table className="w-full table-fixed">
-                        {/* 부품 열이 남은 폭(검색칸 440 + 왼쪽 여백). 수량 칸은 왼쪽 여백 24 + 칸 120 */}
+                        {/* 부품 열이 남은 폭(검색칸 440 + 왼쪽 여백). 단위 열부터 머리칸과 칸 모두 왼쪽 여백 24(pl-6)라
+                            칸 내용이 머리 글자와 같은 자리에서 시작하고 열 사이가 24. 수량 칸은 여백 24 + 칸 120 */}
                         <colgroup>
                             <col />
                             <col className="w-20" />
@@ -394,9 +398,9 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                             <tr className="h-9">
                                 <th scope="col" className="pl-6 text-left font-normal">부품</th>
                                 <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-left">단위</span></th>
-                                <th scope="col" className="text-left font-normal">주문 수량</th>
-                                <th scope="col" className="text-left font-normal">단가 (원)</th>
-                                <th scope="col" className="pr-4 text-left font-normal">금액 (원)</th>
+                                <th scope="col" className="pl-6 text-left font-normal">주문 수량</th>
+                                <th scope="col" className="pl-6 text-left font-normal">단가 (원)</th>
+                                <th scope="col" className="pr-4 pl-6 text-left font-normal">금액 (원)</th>
                                 <th scope="col"><span className="sr-only">삭제</span></th>
                             </tr>
                         </thead>
@@ -429,12 +433,12 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
 
                 <section aria-label="예상 총금액" className="flex items-center justify-between gap-8 rounded-lg border border-divider px-6 py-5">
                     <p className="text-body text-text-secondary">
-                        확정 전까지 고칠 수 있습니다. 확정하려면 품목 1개 이상과 도착 예정일이 필요합니다.
+                        확정 전까지 고칠 수 있습니다. 확정하려면 도착 예정일이 필요합니다.
                     </p>
                     {/* 새로 담은 줄은 고른 순간의 부품 단가라 '예상'. 단가는 서버가 저장할 때 정해서 본문에 넣지 않음 */}
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-caption text-text-secondary">예상 총금액</span>
-                        <strong className="text-title text-text">{amount === null ? '—' : `₩${formatNumber(amount)}`}</strong>
+                        <span className="text-caption text-text-secondary">예상 총금액 (원)</span>
+                        <strong className="text-title text-text">{amount === null ? '—' : formatNumber(amount)}</strong>
                         <span className="text-caption text-text-hint">저장 시 부품 단가로 확정</span>
                     </div>
                 </section>

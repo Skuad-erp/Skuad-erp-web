@@ -62,6 +62,7 @@ export const toPricedLine = ({ item, orderedQuantity }: PurchaseLine): PricedLin
 
 // 화면 검증(초안 기준): 빨리 알려 주려는 것이고 최종 판단은 서버
 
+const LINES_REQUIRED = '품목을 1개 이상 담아 주세요.'
 const QUANTITY_INVALID = '주문 수량을 1 이상 입력해 주세요.' // 칸 아래 문구 자리가 없어 화면 읽기 프로그램만 읽음
 const QUANTITY_TOO_LARGE = `주문 수량은 ${INT_MAX.toLocaleString('ko-KR')} 이하로 입력해 주세요.` // 서버 Integer 상한
 
@@ -78,7 +79,7 @@ export const purchaseOrderFormSchema = z.object({
         .string()
         .refine((v) => v === '' || (v >= seoulToday() && v <= oneYearLater(seoulToday())), '도착 예정일은 오늘부터 1년 뒤까지 고를 수 있습니다.'),
     note: z.string().max(NOTE_MAX, `메모는 ${NOTE_MAX}자까지 쓸 수 있습니다.`),
-    // 임시저장은 품목 0줄도 됨(확정할 때 1줄 이상). 고른 줄만 수량을 봄
+    // 임시저장도 품목 1줄 이상(12/20 웹 결정, API는 품목 없는 초안도 받음). 고른 줄만 수량을 봄
     lines: z
         .array(
             z.object({
@@ -87,6 +88,8 @@ export const purchaseOrderFormSchema = z.object({
             }),
         )
         .superRefine((lines, ctx) => {
+            // 줄 묶음 오류라 RHF에서는 errors.lines.root
+            if (!lines.some(isPicked)) ctx.addIssue({ code: 'custom', message: LINES_REQUIRED })
             lines.forEach((line, i) => {
                 if (!isPicked(line)) return
                 if (!isQuantity(line.orderedQuantity)) ctx.addIssue({ code: 'custom', message: QUANTITY_INVALID, path: [i, 'orderedQuantity'] })
@@ -130,15 +133,9 @@ export function toUpdateBody(values: PurchaseOrderForm, version: number): { body
     return { body: { version, ...body }, formIndexes }
 }
 
-// 확정 조건: 스키마는 초안 기준이고, [확정]일 때만 품목 1줄 이상과 예정일을 더 봄
-
-export const CONFIRM_LINES_REQUIRED = '확정하려면 품목을 1개 이상 담아 주세요.'
-
-export function confirmProblems(values: PurchaseOrderForm): { expectedArrivalDate?: string; lines?: string } {
-    return {
-        expectedArrivalDate: values.expectedArrivalDate === '' ? '확정하려면 도착 예정일을 선택해 주세요.' : undefined,
-        lines: values.lines.some(isPicked) ? undefined : CONFIRM_LINES_REQUIRED,
-    }
+// 확정 조건: 스키마는 초안 기준이고, [확정]일 때만 예정일을 더 봄
+export function confirmProblems(values: PurchaseOrderForm): { expectedArrivalDate?: string } {
+    return { expectedArrivalDate: values.expectedArrivalDate === '' ? '확정하려면 도착 예정일을 선택해 주세요.' : undefined }
 }
 
 // 저장된 공급사나 창고가 선택지(활성만)에 없으면 그사이 비활성이 된 것. '(비활성)' 줄로 더해 무엇이 저장돼 있었는지 보임.
