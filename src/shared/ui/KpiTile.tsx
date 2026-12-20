@@ -11,18 +11,20 @@ type KpiTileProps = {
     onClick?: () => void // 있으면 상자 전체가 버튼(필터를 걸거나 다른 목록으로 감)
     // 주지 않으면 aria-pressed를 안 닮(켜고 끄는 버튼이 아닌 상자가 '안 눌림'으로 읽히지 않게)
     selected?: boolean
-    // 숫자 강조(조건은 화면이 정함). primary-vivid는 목록 상태 점(확정 등)과 같은 파랑
-    valueTone?: 'primary' | 'primary-vivid' | 'warning' | 'danger'
+    // 숫자 강조(조건은 화면이 정함). primary-vivid, success, muted는 목록 상태 점(확정, 활성, 비활성)과 같은 색
+    valueTone?: 'primary' | 'primary-vivid' | 'warning' | 'danger' | 'success' | 'muted'
 }
 
-// 큰 숫자라 흰 바탕에선 밝은 경고색도 읽힘. 선택된 바탕에선 대비가 모자라 원래 경고색
+// 큰 숫자라 흰 바탕에선 밝은 경고색, 초록도 읽힘. 선택된 바탕에선 대비가 모자라 진한 색
 const VALUE_TONE = {
     primary: 'text-primary',
     'primary-vivid': 'text-primary-vivid',
     warning: 'text-warning-vivid',
     danger: 'text-danger',
+    success: 'text-success-vivid',
+    muted: 'text-text-hint',
 } as const
-const SELECTED_VALUE_TONE = { ...VALUE_TONE, warning: 'text-warning' } as const
+const SELECTED_VALUE_TONE = { ...VALUE_TONE, warning: 'text-warning', success: 'text-success' } as const
 
 export function KpiTile({ label, value, isError = false, onRetry, onClick, selected, valueTone }: KpiTileProps) {
     // 다시 불러오기가 실패해도 보던 숫자를 둠. 처음 실패면 0 대신 긴 대시, 불러오는 중은 짧은 대시
