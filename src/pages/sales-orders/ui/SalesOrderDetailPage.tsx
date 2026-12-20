@@ -5,14 +5,13 @@ import { useNavigate, useParams } from 'react-router'
 import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatDateTime, formatNumber } from '@/shared/lib'
+import { formatDateTime, formatNumber, personCell } from '@/shared/lib'
 import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice } from '@/shared/ui'
 import { ACTION_LABEL, actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
     DIFFERENCE_REASON_LABEL,
     formatDateWithWeekday,
     labelOf,
-    personCell,
     REJECT_REASON_LABEL,
     shortageRowsFromDetails,
     shortageRowsOf,
@@ -209,8 +208,8 @@ function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
     const branchName = useTenancyName(order.toWarehouseCode)
     // 승인자는 승인일을 덧붙임
-    const requester = personCell(order.requestedBy)
-    const approver = personCell(order.approvedBy, [order.approvedDate])
+    const requester = personCell(order.requestedBy, order.requesterName)
+    const approver = personCell(order.approvedBy, order.approvedByName, [order.approvedDate])
     return (
         <Card title="요청 정보">
             <InfoGrid>
@@ -246,8 +245,8 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
 // 출고와 도착 카드(출고됨부터). 차이가 있으면 차이 사유와 메모 줄을 더함
 function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
     const pendingMeta = order.status === 'SHIPPED' ? '도착 확인하면 기록' : undefined
-    const shipper = personCell(order.shippedBy)
-    const receiver = personCell(order.receivedBy)
+    const shipper = personCell(order.shippedBy, order.shippedByName)
+    const receiver = personCell(order.receivedBy, order.receivedByName)
     const { arrivalDifferenceReasonCode, arrivalDifferenceNote } = order
     return (
         <Card title="출고 · 도착" hint={shipmentHint(order, isHq)}>

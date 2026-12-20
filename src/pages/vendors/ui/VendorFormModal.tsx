@@ -153,12 +153,12 @@ function VendorFields({ formId, editing, defaults, codeRef, onSubmit }: VendorFi
     return (
         // noValidate: 브라우저 기본 검사 말풍선 대신 칸 아래 문구
         <form id={formId} noValidate onSubmit={(e) => void handleSubmit((values) => onSubmit(values, form))(e)} className="flex flex-col gap-4">
-            {/* 예시와 안내(12/20). 예시는 시드에 없는 값, 서버에 길이와 형식 규칙이 없어 형식은 적지 않음 */}
+            {/* 예시는 시드에 없는 값. 형식은 서버 규칙(12/21 반영, Procurement #23) */}
             <TextField
                 label="공급사 코드"
                 required
                 placeholder="예: VD-000"
-                hint="다른 공급사와 같은 코드 불가"
+                hint="VD- 뒤에 숫자 3자리 이상, 다른 공급사와 같은 코드 불가"
                 error={errors.vendorCode?.message}
                 {...code}
                 ref={(el) => {

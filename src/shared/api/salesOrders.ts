@@ -104,7 +104,8 @@ export type SalesOrderLine = {
     lineAmount: number // 금액(원) = 단가 x 요청 수량
 }
 
-// 발주 상세. 담당자는 이름 없이 사번, 출고 창고는 이름 없이 코드만 옴. 시드 주문은 없는 값이 null. 일시는 오프셋 없는 서울 시각
+// 발주 상세. 담당자는 사번과 처리할 때 저장한 이름(12/21 반영, Sales #18. 그 전 주문과 시드는 이름이 null), 출고 창고는 코드만 옴.
+// 시드 주문은 없는 값이 null. 일시는 오프셋 없는 서울 시각
 export type SalesOrderDetail = {
     soNumber: string
     fromWarehouseCode: string // 출고 창고: 요청 때 지점의 담당 본사 창고(주문에 고정)
@@ -112,21 +113,26 @@ export type SalesOrderDetail = {
     status: SalesOrderStatus
     urgency: SalesOrderUrgency
     requestedBy: string // 요청자 사번. 지점 직원의 취소 권한(본인 작성 건)을 이 값으로 봄
+    requesterName: string | null
     requestedDate: string // 요청일 yyyy-MM-dd
     requestedAt: string | null // 요청 일시. 시드 주문은 null
     requestedDeliveryDate: string | null // 도착 희망일, 시드 주문은 없음
     note: string | null // 요청 메모
     approvedBy: string | null // 승인자 사번. 거절된 주문은 null
+    approvedByName: string | null
     approvedDate: string | null // 승인일 yyyy-MM-dd
     approvedAt: string | null
     rejectionReasonCode: SalesOrderRejectReason | null // 거절됨만
     rejectionNote: string | null
     canceledBy: string | null // 취소한 사람과 시각: 아직 화면에 표시 안 함
+    canceledByName: string | null
     canceledAt: string | null
     shippedBy: string | null // 출고 담당 사번, 시드 주문은 없음
+    shippedByName: string | null
     shippedDate: string | null // 실제 출고일(업무일 yyyy-MM-dd), 출고됨부터
     shippedAt: string | null // 출고 처리 시각, 화면에는 아직 안 씀
     receivedBy: string | null // 도착 확인자 사번, 시드 주문은 없음
+    receivedByName: string | null
     receivedDate: string | null // 실제 도착일(업무일), 도착완료만
     receivedAt: string | null
     arrivalDifferenceReasonCode: SalesOrderDifferenceReason | null // 도착 차이가 있을 때만

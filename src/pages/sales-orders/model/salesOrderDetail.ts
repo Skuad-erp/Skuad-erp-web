@@ -32,13 +32,6 @@ export const labelOf = <T extends string>(labels: Record<T, string>, code: T) =>
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 export const formatDateWithWeekday = (date: string) => `${date} (${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]})`
 
-// 담당자 칸. 값은 사번, 보조 글자는 덧붙일 값. 사번이 없으면(시드 주문) 빈 표시
-export function personCell(employeeNumber: string | null, extra: readonly (string | null | undefined)[] = []) {
-    if (!employeeNumber) return { value: '—', meta: undefined }
-    const meta = extra.filter(Boolean).join(' · ')
-    return { value: employeeNumber, meta: meta || undefined }
-}
-
 // 단위별 합계('EA 30'). 다른 단위는 더하지 않고 단위마다 따로 적음, 처음 나온 단위 순서
 export function quantityByUnit(
     lines: readonly SalesOrderLine[],

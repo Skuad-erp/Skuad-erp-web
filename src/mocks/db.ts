@@ -217,21 +217,26 @@ export type MockSalesOrder = {
     status: MockSalesOrderStatus
     urgency: 'NORMAL' | 'URGENT'
     requestedBy: string // 사번
+    requesterName: string | null // 처리할 때 저장한 이름(서버 스냅샷). 시드는 null
     requestedDate: string // 요청일 yyyy-MM-dd
     requestedAt: string | null // 시드는 날짜만이라 null(시각을 지어내지 않음)
     requestedDeliveryDate: string | null // 도착 희망일. 시드는 칸이 없어 null(대시보드 지연에서 빠짐)
     note: string | null
     approvedBy: string | null // 사번
+    approvedByName: string | null
     approvedDate: string | null // 시드에 승인일, 승인 시각이 없음
     approvedAt: string | null
     rejectionReasonCode: SalesOrderRejectReason | null // 거절됨만
     rejectionNote: string | null
     canceledBy: string | null // 취소됨만
+    canceledByName: string | null
     canceledAt: string | null
     shippedBy: string | null // 출고 담당 사번, 시드에 없음
+    shippedByName: string | null
     shippedDate: string | null // 실제 출고일(업무일)
     shippedAt: string | null // 출고 처리 시각, 시드에 없음
     receivedBy: string | null // 도착 확인자 사번, 시드에 없음
+    receivedByName: string | null
     receivedDate: string | null // 실제 도착일(업무일)
     receivedAt: string | null
     arrivalDifferenceReasonCode: SalesOrderDifferenceReason | null // 도착 차이가 있을 때만
@@ -263,22 +268,27 @@ const salesOrders: MockSalesOrder[] = seed.salesOrders.map((row) => {
         status,
         urgency: 'NORMAL', // 시드에 칸이 없음
         requestedBy: row.requested_by,
+        requesterName: null, // 서버처럼 이름 스냅샷 전 주문은 이름이 없음
         requestedDate: row.requested_at, // 시드 requested_at은 날짜만
         requestedAt: null,
         requestedDeliveryDate: null,
         note: null, // 시드 note는 시연 설명이라 주문 메모로 안 씀(목 가정)
         approvedBy: row.approved_by || null,
+        approvedByName: null,
         // 시드에 없는 처리 정보는 채우지 않음
         approvedDate: null,
         approvedAt: null,
         rejectionReasonCode: null,
         rejectionNote: null,
         canceledBy: null,
+        canceledByName: null,
         canceledAt: null,
         shippedBy: null,
+        shippedByName: null,
         shippedDate: loadedAsApproved ? null : row.shipped_at || null,
         shippedAt: null,
         receivedBy: null,
+        receivedByName: null,
         receivedDate: loadedAsApproved ? null : row.delivered_at || null,
         receivedAt: null,
         arrivalDifferenceReasonCode: null,
@@ -342,11 +352,14 @@ export type MockPurchaseOrder = {
     expectedArrivalDate: string | null
     note: string | null
     createdBy: string // 사번
+    createdByName: string | null // 처리할 때 저장한 이름(서버 스냅샷). 시드는 null
     createdAt: string | null // 'yyyy-MM-ddTHH:mm:ss'(서울)
     confirmedBy: string | null
+    confirmedByName: string | null
     confirmedDate: string | null
     confirmedAt: string | null
     receivedBy: string | null
+    receivedByName: string | null
     receivedDate: string | null
     receivedAt: string | null
     lines: MockPurchaseOrderLine[]
@@ -378,14 +391,17 @@ const purchaseOrders: MockPurchaseOrder[] = seed.purchaseOrders.map((row, index)
         expectedArrivalDate: draft ? null : row.expected_arrival,
         note: draft ? row.note.replace('승인 대기', '작성 중') : row.note,
         createdBy: row.created_by,
+        createdByName: null,
         // 서버 시드는 등록 일시가 null이라 목록에 안 나옴. 목은 화면 확인용으로 적재 시각에 1분씩 더해 넣음
         // TODO: 서버 시드도 등록 일시를 채울지 확인
         createdAt: `${SEED_LOADED_AT.slice(0, 10)}T09:${String(index).padStart(2, '0')}:00`,
         confirmedBy: draft ? null : row.approved_by,
+        confirmedByName: null,
         confirmedDate: draft ? null : row.ordered_at, // 백엔드 적재는 발주일(ordered_at)을 확정일로 씀
         // 시드에 없는 처리 정보는 채우지 않음
         confirmedAt: null,
         receivedBy: null,
+        receivedByName: null,
         receivedDate: row.received_at || null,
         receivedAt: null,
         lines: seed.purchaseOrderLines
