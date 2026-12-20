@@ -96,22 +96,26 @@ export function ItemsPage() {
         )
     }
 
-    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 부품은 재활성만(수정은 재활성한 뒤에)
-    const rowActions = (row: ItemRow): ReactNode =>
-        row.active ? (
-            <>
+    // 줄 끝 글자 버튼(행 메뉴 대신, 12/20). 비활성 부품은 재활성만(수정은 재활성한 뒤에).
+    // [비활성]과 [재활성]을 같은 자리에 둬서 바뀌어도 버튼이 새로 만들어지지 않음(키보드 커서가 남음)
+    const rowActions = (row: ItemRow): ReactNode => (
+        <>
+            {row.active && (
                 <TextAction label={`${row.sku} 수정`} onClick={() => openForm({ mode: 'edit', sku: row.sku })}>
                     수정
                 </TextAction>
+            )}
+            {row.active ? (
                 <TextAction label={`${row.sku} 비활성`} tone="danger" onClick={() => setDeactivating(row)}>
                     비활성
                 </TextAction>
-            </>
-        ) : (
-            <TextAction label={`${row.sku} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
-                재활성
-            </TextAction>
-        )
+            ) : (
+                <TextAction label={`${row.sku} 재활성`} onClick={() => changeActive(reactivate, row, true)}>
+                    재활성
+                </TextAction>
+            )}
+        </>
+    )
 
     // [새로고침], [다시 시도]: 목록과 숫자 상자(둘 다 목록 키), 분류 후보를 함께
     const refresh = () => {
