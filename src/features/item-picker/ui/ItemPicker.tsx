@@ -6,6 +6,36 @@ import { useItemSearch, type ItemRow } from '@/shared/api'
 import { DROPDOWN_ROW_ACTIVE, DROPDOWN_SURFACE } from '@/shared/ui'
 
 const DEBOUNCE_MS = 300
+// 목록 높이. 최대는 전에 쓰던 max-h-80(320), 최소는 줄 3개(줄 하나 최소 44)
+const LIST_MAX = 320
+const LIST_MIN = 132
+// 아래에 줄 5개가 들어가면 조금 줄여서라도 아래로(위로 펼치면 위 칸을 가려서)
+const DOWN_ENOUGH = 220
+// 상자에서 목록 말고 차지하는 높이(칸과의 틈, 테두리, '검색 결과 N건' 줄, 아래 여백)와 본문 끝과의 여유
+const PANEL_CHROME = 52
+
+type Placement = { up: boolean; listMax: number }
+
+// 칸이 보이는 영역: 가장 가까운 스크롤 상자(본문 main, 모달 본문)와 창이 겹치는 곳
+function visibleArea(el: HTMLElement) {
+    for (let a = el.parentElement; a; a = a.parentElement) {
+        if (!/(auto|scroll)/.test(getComputedStyle(a).overflowY)) continue
+        const r = a.getBoundingClientRect()
+        return { top: Math.max(0, r.top), bottom: Math.min(window.innerHeight, r.bottom) }
+    }
+    return { top: 0, bottom: window.innerHeight }
+}
+
+// 펼칠 자리. 아래가 줄 5개보다 좁고 위가 더 넓으면 위로, 목록 높이는 그쪽 남은 높이에 맞춤(12/21)
+// 늘 아래로 펼치면 아래쪽 줄에서 상자가 본문 밖으로 나가 본문이 길어지고 스크롤 막대가 생겼음
+function placeOf(box: HTMLElement): Placement {
+    const r = box.getBoundingClientRect()
+    const area = visibleArea(box)
+    const below = area.bottom - r.bottom - PANEL_CHROME
+    const above = r.top - area.top - PANEL_CHROME
+    const up = below < DOWN_ENOUGH && above > below
+    return { up, listMax: Math.min(LIST_MAX, Math.max(LIST_MIN, up ? above : below)) }
+}
 
 // 고른 부품. 단가는 고른 순간의 값이라 예상 금액에만 씀(확정은 서버)
 export type PickedItem = Pick<ItemRow, 'sku' | 'name' | 'unit' | 'unitPrice'>
@@ -31,6 +61,12 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     const listId = useId()
     const chosenId = useId()
     const inputRef = useRef<HTMLInputElement>(null)
+    const rootRef = useRef<HTMLDivElement>(null)
+    const [placement, setPlacement] = useState<Placement>({ up: false, listMax: LIST_MAX })
+    // 펼치는 순간 남은 높이를 잼(열린 동안 본문을 굴리면 상자는 칸을 따라 같이 움직임)
+    const fit = () => {
+        if (rootRef.current) setPlacement(placeOf(rootRef.current))
+    }
     // 바깥 ref에도 같은 입력칸을 줌
     useImperativeHandle(ref, () => inputRef.current as HTMLInputElement, [])
 
@@ -87,6 +123,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
     const openList = () => {
         if (open) return
         setActive(0)
+        fit()
         setOpen(true)
     }
     const choose = (index: number) => {
@@ -129,6 +166,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
 
     return (
         <div
+            ref={rootRef}
             className={`relative ${className}`}
             onBlur={(e) => {
                 // 커서가 상자 밖으로 나가면 닫음
@@ -161,6 +199,7 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                         onChange={(e) => {
                             setQuery(e.target.value)
                             setActive(0)
+                            if (!open) fit()
                             setOpen(true)
                         }}
                         onClick={openList}
@@ -188,7 +227,9 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                 // 640 이상에서만 최소 폭 320: 좁은 칸에서 줄이 덜 접히고, 작은 창 모달에 가로 스크롤이 안 생기게
                 <div
                     onMouseDown={(e) => e.preventDefault()}
-                    className={`absolute top-full left-0 z-10 mt-1 w-full pb-2 sm:min-w-80 ${DROPDOWN_SURFACE}`}
+                    className={`absolute left-0 z-10 w-full pb-2 sm:min-w-80 ${DROPDOWN_SURFACE} ${
+                        placement.up ? 'bottom-full mb-1' : 'top-full mt-1'
+                    }`}
                 >
                     {search.isError && !search.isFetching ? (
                         // 조회 실패. Enter로도 다시 시도
@@ -213,7 +254,14 @@ export function ItemPicker({ value, onChange, pickedSkus = [], label = '부품 �
                                 <p className="px-3 py-2 text-body text-text-secondary">일치하는 부품이 없습니다</p>
                             ) : (
                                 // tabIndex -1: 크롬은 스크롤 상자도 Tab 커서를 받아 상자 안에 머물러 안 닫혀서
-                                <ul id={listId} role="listbox" aria-label="부품" tabIndex={-1} className="max-h-80 overflow-y-auto">
+                                <ul
+                                    id={listId}
+                                    role="listbox"
+                                    aria-label="부품"
+                                    tabIndex={-1}
+                                    style={{ maxHeight: placement.listMax }}
+                                    className="overflow-y-auto"
+                                >
                                     {rows.map((row, index) => {
                                         const disabled = isPickedElsewhere(row.sku)
                                         const selected = row.sku === value?.sku
