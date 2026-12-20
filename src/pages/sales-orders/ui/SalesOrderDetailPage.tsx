@@ -3,9 +3,9 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { RecoveryNotice } from '@/features/order-recovery'
-import { ApiError, useSalesOrder, useTenancyName, type SalesOrderDetail } from '@/shared/api'
+import { ApiError, useSalesOrder, useWarehouseName, type SalesOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatDateTime, formatNumber, personCell } from '@/shared/lib'
+import { codeMeta, formatDateTime, formatNumber, personCell } from '@/shared/lib'
 import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, Notice } from '@/shared/ui'
 import { ACTION_LABEL, actionsFor, actionTargetOf, type DetailAction } from '../model/salesOrderActions'
 import {
@@ -50,7 +50,7 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
     const [dialog, setDialog] = useState<DetailAction | null>(null)
     // 열 때마다 바꿔 새 양식으로 시작(그때의 부족 여부로 사유를 미리 고름)
     const [rejectKey, setRejectKey] = useState(0)
-    const tenancyName = useTenancyName(order.data?.toWarehouseCode ?? '')
+    const warehouseName = useWarehouseName()
 
     // 승인 직전 재고 부족이면 다시 받은 상세로 띠와 잠금을 그림. 다시 받기가 실패하면 서버가 준 부족 목록으로
     const { run, pending } = useRunOrderAction(recovery, {
@@ -87,8 +87,8 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
         setDialog('reject')
     }
 
-    // 소속 목록을 못 받으면 지점 이름 대신 코드
-    const branchLabel = order.data && tenancyName && tenancyName !== '—' ? tenancyName : (order.data?.toWarehouseCode ?? '')
+    // 창고 목록을 못 받으면 지점 이름 대신 코드
+    const branchLabel = order.data ? warehouseName(order.data.toWarehouseCode) : ''
 
     return (
         <div className="flex flex-col gap-4 px-8 pt-7 pb-8">
@@ -206,19 +206,17 @@ function StatusNotice({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 
 // 요청, 승인 담당자와 일시는 여기에 둠(처리 이력 카드 없음)
 function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
-    const branchName = useTenancyName(order.toWarehouseCode)
+    // 지점과 출고 창고 모두 창고 코드라 같은 창고 목록에서 이름을 찾음(못 찾으면 코드)
+    const warehouseName = useWarehouseName()
+    const branchName = warehouseName(order.toWarehouseCode)
+    const fromName = warehouseName(order.fromWarehouseCode)
     // 승인자는 승인일을 덧붙임
     const requester = personCell(order.requestedBy, order.requesterName)
     const approver = personCell(order.approvedBy, order.approvedByName, [order.approvedDate])
     return (
         <Card title="요청 정보">
             <InfoGrid>
-                {/* 소속 목록을 못 받으면 이름 대신 코드 */}
-                <InfoCell
-                    label="요청 지점"
-                    value={branchName && branchName !== '—' ? branchName : order.toWarehouseCode}
-                    meta={order.toWarehouseCode}
-                />
+                <InfoCell label="요청 지점" value={branchName} meta={codeMeta(branchName, order.toWarehouseCode)} />
                 <InfoCell label="요청자" value={requester.value} meta={requester.meta} />
                 {/* 시드 주문은 날짜만(시각을 지어내지 않음) */}
                 <InfoCell
@@ -232,7 +230,7 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
                     meta={order.requestedDeliveryDate ? undefined : '시드 주문은 희망일 없음'}
                 />
                 <InfoCell label="긴급도" value={URGENCY_LABEL[order.urgency]} />
-                <InfoCell label="출고 창고 · 지점 담당 창고" value={order.fromWarehouseCode} />
+                <InfoCell label="출고 창고 · 지점 담당 창고" value={fromName} meta={codeMeta(fromName, order.fromWarehouseCode)} />
                 {/* 거절됨은 승인자 없음, 취소됨은 승인한 사람 그대로 */}
                 <InfoCell label="승인자" value={approver.value} meta={approver.meta} />
                 <InfoCell label="총 금액 (원)" value={<span className="text-heading">{formatNumber(order.totalAmount)}</span>} />
@@ -244,12 +242,13 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
 
 // 출고와 도착 카드(출고됨부터). 차이가 있으면 차이 사유와 메모 줄을 더함
 function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
+    const fromName = useWarehouseName()(order.fromWarehouseCode)
     const pendingMeta = order.status === 'SHIPPED' ? '도착 확인하면 기록' : undefined
     const shipper = personCell(order.shippedBy, order.shippedByName)
     const receiver = personCell(order.receivedBy, order.receivedByName)
     const { arrivalDifferenceReasonCode, arrivalDifferenceNote } = order
     return (
-        <Card title="출고 · 도착" hint={shipmentHint(order, isHq)}>
+        <Card title="출고 · 도착" hint={shipmentHint(order, isHq, fromName)}>
             <InfoGrid>
                 <InfoCell label="출고일" value={order.shippedDate ? formatDateWithWeekday(order.shippedDate) : '—'} />
                 <InfoCell label="출고 담당" value={shipper.value} meta={shipper.meta} />
@@ -267,10 +266,10 @@ function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean 
 }
 
 // 카드 오른쪽 안내. 단위가 섞이면 합이 안 돼서 수량은 넣지 않음
-function shipmentHint(order: SalesOrderDetail, isHq: boolean) {
+function shipmentHint(order: SalesOrderDetail, isHq: boolean, fromName: string) {
     if (order.status === 'SHIPPED') {
         return isHq
-            ? `출고 시 ${order.fromWarehouseCode} 재고에서 차감`
+            ? `출고 시 ${fromName} 재고에서 차감`
             : '도착 확인 시 받은 수량만 지점 재고에 반영'
     }
     return isHq ? '도착 차이는 본사 재고로 돌아오지 않음' : '받은 수량만 지점 재고에 반영'

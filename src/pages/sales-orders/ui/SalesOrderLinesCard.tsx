@@ -1,6 +1,6 @@
 // SO-02 '요청 품목' 카드. 열은 상태에 따라 바뀌고, 가용 재고 열만 본사용(승인 판단)
 import type { ReactNode } from 'react'
-import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
+import { useWarehouseName, type SalesOrderDetail, type SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { UnitChip } from '@/shared/ui'
 import { differenceOf, quantityByUnit } from '../model/salesOrderDetail'
@@ -13,6 +13,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
     const received = status === 'RECEIVED'
     const open = status === 'REQUESTED' || status === 'APPROVED'
     const showAvailable = isHq && open
+    const fromName = useWarehouseName()(order.fromWarehouseCode) // 안내 글의 출고 창고 이름
     const differenceCount = received ? lines.filter((line) => differenceOf(line) !== 0).length : 0
 
     const columns: Column[] = [
@@ -81,7 +82,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                 {differenceCount > 0 && (
                     <span className="rounded border border-warning px-2 py-px text-label text-warning">차이 {differenceCount}품목</span>
                 )}
-                <p className="ml-auto text-caption text-text-secondary">{linesHint(order, showAvailable)}</p>
+                <p className="ml-auto text-caption text-text-secondary">{linesHint(order, showAvailable, fromName)}</p>
             </div>
 
             <table className="w-full table-fixed border-collapse">
@@ -147,8 +148,8 @@ export function DifferenceText({ value }: { value: number }) {
 }
 
 // 카드 오른쪽 안내
-function linesHint(order: SalesOrderDetail, showAvailable: boolean) {
-    if (showAvailable) return `가용 재고는 ${order.fromWarehouseCode} 현재고 기준`
+function linesHint(order: SalesOrderDetail, showAvailable: boolean, fromName: string) {
+    if (showAvailable) return `가용 재고는 ${fromName} 현재고 기준`
     switch (order.status) {
         case 'REQUESTED':
         case 'APPROVED':

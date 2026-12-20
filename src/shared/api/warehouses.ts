@@ -126,6 +126,18 @@ export function useEveryWarehouse() {
     return useQuery({ queryKey: warehouseKeys.everyStatus, queryFn: ({ signal }) => warehousesApi.everyStatus(signal) })
 }
 
+// 창고 코드 → 이름(구매 주문, 발주, 대시보드 공통, 12/21). 비활성 창고도 찾게 위와 같은 상태 전체 목록으로 봄.
+// 선택 목록(options)은 활성만이라 비활성 창고가 코드로 보였음. 못 찾거나 조회가 실패하면 코드.
+// 이름 표시만 하므로 403이어도 화면을 CM-01로 바꾸지 않음
+export function useWarehouseName() {
+    const { data } = useQuery({
+        queryKey: warehouseKeys.everyStatus,
+        queryFn: ({ signal }) => warehousesApi.everyStatus(signal),
+        throwOnError: false,
+    })
+    return (code: string) => data?.find((w) => w.code === code)?.name ?? code
+}
+
 // 관리 목록: 조건을 바꾸는 동안 이전 목록을 보여 줌
 export function useWarehouses(params: WarehouseListParams) {
     return useQuery({

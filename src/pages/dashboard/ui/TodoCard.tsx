@@ -1,14 +1,14 @@
 // DA-01 할 일 카드: 승인 대기, 출고 대기 탭마다 최신 7건. 숫자 상자와 같은 키라 요청은 한 번만 감
 // 제목 줄 자리를 탭이 차지해서 Card(제목 줄이 있는 카드)를 안 씀
 import { useState } from 'react'
-import { useSalesDashboard, type SalesOrderWaiting } from '@/shared/api'
+import { useSalesDashboard, useWarehouseName, type SalesOrderWaiting } from '@/shared/api'
 import { Tabs } from '@/shared/ui'
-import { TODO_TAB_TEXT, TODO_TABS, useBranchName, type TodoTab } from '../model/dashboard'
+import { TODO_TAB_TEXT, TODO_TABS, type TodoTab } from '../model/dashboard'
 import { DashboardTable, type DashboardColumn } from './DashboardTable'
 
 export function TodoCard() {
     const sales = useSalesDashboard()
-    const branchName = useBranchName()
+    const warehouseName = useWarehouseName()
     const [tab, setTab] = useState<TodoTab>('REQUESTED')
     const text = TODO_TAB_TEXT[tab]
 
@@ -26,7 +26,7 @@ export function TodoCard() {
             width: 136,
             render: (row) => row.soNumber,
         },
-        { key: 'branch', header: '요청 지점', width: 120, render: (row) => branchName(row.toWarehouseCode) },
+        { key: 'branch', header: '요청 지점', width: 120, render: (row) => warehouseName(row.toWarehouseCode) },
         { key: 'items', header: '품목', render: (row) => row.itemSummary },
         // 승인일 없는 시드는 null
         { key: 'date', header: text.dateHeader, tone: 'muted', width: 112, render: (row) => row.referenceDate ?? '—' },

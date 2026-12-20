@@ -1,6 +1,6 @@
 // SO-03 '출고 품목' 카드. 현재고는 상세의 출고 창고 가용 재고
 // 출고 뒤 상세는 이미 줄어든 값이라 다시 빼면 틀려서, 승인됨일 때만 이 카드를 그림
-import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
+import { useWarehouseName, type SalesOrderDetail, type SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
 import { Card, UnitChip } from '@/shared/ui'
 
@@ -8,11 +8,12 @@ import { Card, UnitChip } from '@/shared/ui'
 const signed = (value: number) => (value < 0 ? `−${formatNumber(-value)}` : formatNumber(value))
 
 export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
+    const fromName = useWarehouseName()(order.fromWarehouseCode)
     return (
         <Card
             title="출고 품목"
             badge={`${order.lines.length}품목`}
-            hint={`요청 수량 전량 출고, 현재고는 ${order.fromWarehouseCode} 기준`}
+            hint={`요청 수량 전량 출고, 현재고는 ${fromName} 기준`}
         >
             <table className="w-full table-fixed border-collapse">
                 <colgroup>

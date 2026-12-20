@@ -1,14 +1,13 @@
 // DA-01 도착 지연 카드: 구매와 판매의 지연 줄을 합친 표. 한쪽만 실패하면 받은 쪽 줄과 실패 안내
-import { useProcurementDashboard, useSalesDashboard } from '@/shared/api'
+import { useProcurementDashboard, useSalesDashboard, useWarehouseName } from '@/shared/api'
 import { Card } from '@/shared/ui'
-import { mergeDelayedOrders, useBranchName, useWarehouseName, type DelayedRow } from '../model/dashboard'
+import { mergeDelayedOrders, type DelayedRow } from '../model/dashboard'
 import { DashboardTable, type DashboardColumn } from './DashboardTable'
 
 export function DelayedOrdersCard() {
     const procurement = useProcurementDashboard()
     const sales = useSalesDashboard()
     const warehouseName = useWarehouseName()
-    const branchName = useBranchName()
 
     // 실패는 데이터 없이 실패한 것만(다시 받기가 실패하면 보던 줄을 둠)
     const purchaseFailed = !procurement.data && procurement.isError
@@ -31,12 +30,12 @@ export function DelayedOrdersCard() {
             width: 128,
             render: (row) => row.orderNumber,
         },
-        // PO는 납품 창고, SO는 요청 지점. 이름은 서로 다른 목록에서 찾음
+        // PO는 납품 창고, SO는 요청 지점(지점 창고). 둘 다 창고 코드라 같은 창고 목록에서 이름을 찾음
         {
             key: 'warehouse',
             header: '창고',
             width: 112,
-            render: (row) => (row.orderType === 'PO' ? warehouseName(row.warehouseCode) : branchName(row.warehouseCode)),
+            render: (row) => warehouseName(row.warehouseCode),
         },
         // PO는 도착 예정일, SO는 도착 희망일
         { key: 'due', header: '예정일', tone: 'muted', width: 96, render: (row) => row.dueDate },

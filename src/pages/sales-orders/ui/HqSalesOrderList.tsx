@@ -8,6 +8,7 @@ import {
     useSalesOrders,
     useSalesOrderSummary,
     useTenancies,
+    useWarehouseName,
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
@@ -49,8 +50,9 @@ export function HqSalesOrderList() {
     }, [tenancies.data, urlWarehouseCode])
     const branchNames = useMemo(() => new Map(branchOptions.map((o) => [o.value, o.label])), [branchOptions])
     const warehouseCode = tenancies.data && urlWarehouseCode && !branchNames.has(urlWarehouseCode) ? undefined : urlWarehouseCode
-    // 소속 목록을 못 받으면 코드
-    const branchLabelOf = (row: SalesOrderRow) => branchNames.get(row.branchCode) ?? row.branchCode
+    // 줄의 지점 이름은 다른 화면과 같은 창고 목록에서 찾음(못 받으면 코드)
+    const warehouseName = useWarehouseName()
+    const branchLabelOf = (row: SalesOrderRow) => warehouseName(row.branchCode)
 
     const orders = useSalesOrders({
         page,

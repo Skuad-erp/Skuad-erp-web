@@ -6,7 +6,7 @@ import {
     salesOrderKeys,
     useSalesOrders,
     useSalesOrderSummary,
-    useTenancyName,
+    useWarehouseName,
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
@@ -39,7 +39,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const orders = useSalesOrders({ page, size, sort, direction, keyword, statuses, ...period.query })
     const summary = useSalesOrderSummary()
     useLastPageFallback(list, orders)
-    const branchName = useTenancyName(branchCode)
+    const warehouseName = useWarehouseName()
 
     // 목록과 숫자 상자를 함께 다시 받음. 발주 키 전체라 다른 페이지 캐시도 오래된 것으로 표시
     const queryClient = useQueryClient()
@@ -53,7 +53,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const kpi = summary.data
 
-    const branchLabel = branchName && branchName !== '—' ? branchName : branchCode
+    const branchLabel = warehouseName(branchCode) // 창고 목록을 못 받으면 코드
     const rowActions = useOrderRowActions({
         view: {
             dataUpdatedAt: orders.dataUpdatedAt,

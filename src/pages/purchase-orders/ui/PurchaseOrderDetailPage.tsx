@@ -2,13 +2,13 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { RecoveryNotice } from '@/features/order-recovery'
-import { ApiError, usePurchaseOrder, type PurchaseOrderDetail } from '@/shared/api'
+import { ApiError, usePurchaseOrder, useWarehouseName, type PurchaseOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { formatDateTime, formatNumber, personCell, seoulToday } from '@/shared/lib'
+import { codeMeta, formatDateTime, formatNumber, personCell, seoulToday } from '@/shared/lib'
 import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip } from '@/shared/ui'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionsFor, type PurchaseOrderAction } from '../model/purchaseOrderActions'
-import { delayedDaysOf, useWarehouseName } from '../model/purchaseOrderDetail'
+import { delayedDaysOf } from '../model/purchaseOrderDetail'
 import { useRunPurchaseOrderAction } from '../model/useRunPurchaseOrderAction'
 import { PurchaseOrderHeader, PurchaseOrderLoadFailed, PurchaseOrderNotFound } from './detailParts'
 import { PurchaseOrderActionDialogs } from './PurchaseOrderActionDialogs'
@@ -135,7 +135,8 @@ function DetailBody({ order }: { order: PurchaseOrderDetail }) {
 
 // '주문 정보' 카드. 작성, 확정, 입고 담당자와 일시도 여기에(처리 이력 카드 없음)
 function OrderInfoCard({ order }: { order: PurchaseOrderDetail }) {
-    const warehouseName = useWarehouseName(order.targetWarehouseCode)
+    // 상세에 코드만 와서 창고 목록에서 이름을 찾음
+    const warehouseName = useWarehouseName()(order.targetWarehouseCode)
     const delayedDays = delayedDaysOf(order, seoulToday())
     // 담당자 뒤에 처리 일시. 시드 주문은 일시가 없고, 확정은 시각 없이 확정일만 있어 그 날짜를 씀
     const creator = personCell(order.createdBy, order.createdByName, [order.createdAt && formatDateTime(order.createdAt)])
@@ -150,8 +151,8 @@ function OrderInfoCard({ order }: { order: PurchaseOrderDetail }) {
                 <InfoCell label="공급사" value={order.vendorName} meta={order.vendorCode} />
                 <InfoCell
                     label="납품 창고"
-                    value={warehouseName ?? order.targetWarehouseCode}
-                    meta={warehouseName ? order.targetWarehouseCode : undefined}
+                    value={warehouseName}
+                    meta={codeMeta(warehouseName, order.targetWarehouseCode)}
                 />
                 {/* 지연이면 빨간 글자와 지난 일수 */}
                 <InfoCell

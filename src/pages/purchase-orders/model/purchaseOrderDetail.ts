@@ -1,11 +1,5 @@
 // PO-03 구매 상세 표시 계산. 화면(ui)은 여기서 만든 값만 그림
-import { useWarehouseOptions, type PurchaseOrderDetail } from '@/shared/api'
-
-// 납품 창고 이름: 상세에 코드만 와서 활성 창고 선택지에서 찾음. 못 찾으면 undefined라 화면이 코드를 씀
-export function useWarehouseName(warehouseCode: string) {
-    const warehouses = useWarehouseOptions()
-    return warehouses.data?.find((w) => w.code === warehouseCode)?.name
-}
+import type { PurchaseOrderDetail } from '@/shared/api'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

@@ -9,13 +9,13 @@ import {
     ApiError,
     useSalesOrder,
     useShipSalesOrder,
-    useTenancyName,
+    useWarehouseName,
     type SalesOrderDetail,
     type SalesOrderStatus,
     type ShipSalesOrderBody,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
-import { seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
+import { codeMeta, seoulToday, useGoBack, useReturnToDetail } from '@/shared/lib'
 import { Button, Card, ConfirmModal, DateInput, DetailLoading, InfoCell, InfoGrid, Notice, StateMessage, useToast } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionDoneMessage, actionsFor, actionTargetOf } from '../model/salesOrderActions'
@@ -59,7 +59,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     const showToast = useToast()
     const goBack = useGoBack(`/sales-orders/${soNumber}`)
     const returnToDetail = useReturnToDetail(`/sales-orders/${soNumber}`)
-    const branchName = useTenancyName(order.data?.toWarehouseCode ?? '')
+    const warehouseName = useWarehouseName()
     // 결과를 모른 출고의 날짜(도착 본문은 이 화면에 오지 않음)
     const fixed = recovery.fixedBodyOf(soNumber)
     const fixedDate = fixed?.action === 'ship' ? fixed.body.shippedDate : null
@@ -101,7 +101,7 @@ function ShipView({ soNumber }: { soNumber: string }) {
     if (!user) return null // RequireAuth 안쪽이라 오지 않음
 
     const drawn = (ship.isPending || ship.isSuccess) && sent ? sent : order.data
-    const branchLabel = drawn && branchName && branchName !== '—' ? branchName : (drawn?.toWarehouseCode ?? '') // 소속 목록을 못 받으면 코드
+    const branchLabel = drawn ? warehouseName(drawn.toWarehouseCode) : '' // 창고 목록을 못 받으면 코드
     const shippable = drawn ? actionsFor(actionTargetOf(drawn), user).ship : false
 
     // 부족 줄은 다시 받은 상세로 그리고, 그것도 실패했을 때만 서버가 준 부족 목록을 씀
@@ -236,7 +236,8 @@ function ShipView({ soNumber }: { soNumber: string }) {
                 target={confirming ? orderSummaryLine(summaryOf(confirming.order), branchLabel) : ''}
                 result={
                     confirming
-                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ${confirming.order.fromWarehouseCode} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
+                        ? `출고일 ${formatDateWithWeekday(confirming.body.shippedDate)}로 처리하면 ` +
+                          `${warehouseName(confirming.order.fromWarehouseCode)} 재고에서 바로 빠집니다. 출고한 뒤에는 취소할 수 없습니다.`
                         : ''
                 }
                 confirmLabel="출고 확정"
@@ -257,6 +258,7 @@ type ShipBodyProps = {
 }
 
 function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBodyProps) {
+    const fromName = useWarehouseName()(order.fromWarehouseCode)
     return (
         <>
             {shortages.length > 0 && (
@@ -276,8 +278,8 @@ function ShipBody({ order, branchLabel, shortages, reloading, onReload }: ShipBo
             {/* 명세에 있는 두 칸만 둠 */}
             <Card title="발주 요약">
                 <InfoGrid columns={2}>
-                    <InfoCell label="수령 지점" value={branchLabel} meta={order.toWarehouseCode} />
-                    <InfoCell label="출고 창고 (주문에 고정)" value={order.fromWarehouseCode} />
+                    <InfoCell label="수령 지점" value={branchLabel} meta={codeMeta(branchLabel, order.toWarehouseCode)} />
+                    <InfoCell label="출고 창고 (주문에 고정)" value={fromName} meta={codeMeta(fromName, order.fromWarehouseCode)} />
                 </InfoGrid>
             </Card>
             <ShipLinesCard order={order} />

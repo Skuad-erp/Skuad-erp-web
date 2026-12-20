@@ -15,5 +15,8 @@ export function personCell(employeeNumber: string | null, name: string | null, e
     return { value: name || employeeNumber, meta: meta || undefined }
 }
 
+// 이름 칸의 보조 글자. 이름을 못 찾아 값이 코드면 같은 코드를 또 쓰지 않음
+export const codeMeta = (name: string, code: string) => (name === code ? undefined : code)
+
 // 부호 붙은 수량. 빼기는 하이픈 대신 '+'와 폭이 같은 U+2212
 export const formatSignedNumber = (value: number) => `${value > 0 ? '+' : '−'}${formatNumber(Math.abs(value))}`
