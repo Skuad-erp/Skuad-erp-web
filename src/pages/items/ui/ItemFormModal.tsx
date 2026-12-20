@@ -201,10 +201,11 @@ function ItemFields({ formId, saved, defaults, skuRef, onSubmit }: ItemFieldsPro
                 <TextField label="SKU" readOnly {...sku} />
             ) : (
                 <TextField
-                    label="SKU (소문자는 대문자로 저장)"
+                    label="SKU"
                     required
                     maxLength={ITEM_SKU_MAX}
-                    hint="영문, 숫자, 하이픈 입력. 저장 후 SKU, 단위 변경 불가"
+                    // 칸이 입력하는 대로 대문자로 보여 줘서 라벨 대신 안내에 한 번만 적음(12/20)
+                    hint="영문, 숫자, 하이픈 입력(소문자도 대문자로 저장). 저장 후 SKU, 단위 변경 불가"
                     error={errors.sku?.message}
                     // 대문자로 보이게만 함. 값을 바꾸면 커서 위치를 따로 챙겨야 해서 검사와 본문에서 바꿈
                     style={{ textTransform: 'uppercase' }}
