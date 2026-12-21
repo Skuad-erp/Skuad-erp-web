@@ -42,7 +42,7 @@
 | KPI | 화면 |
 | --- | --- |
 | 지점 발주 처리 4시간 이내 | SO-02 상세의 처리 시간(요청부터 출고 처리까지)과 목표 안 여부 |
-| 시스템과 실재고 일치율 95% 이상 | IV-01 위 실사 일치율 상자 |
+| 시스템과 실재고 일치율 95% 이상 | IV-01 위 실사 일치율 상자(ADMIN, HQ_MANAGER에게만 보임) |
 | 임의 부품 6개월 이동 이력 즉시 조회 | IV-03 빠른 기간 '6개월' |
 
 ## 기술 스택
@@ -50,7 +50,7 @@
 | 분야 | 쓰는 것 | 고른 이유 |
 | --- | --- | --- |
 | 화면 | React 19, TypeScript 6 | |
-| 빌드 | Vite 8 (Node 22.12 이상) | 개발 서버 프록시로 `/api`를 Gateway에 붙인다 |
+| 빌드 | Vite 8 | 개발 서버 프록시로 `/api`를 Gateway에 붙인다 |
 | 라우팅 | React Router 8 (Data Mode) | 주소별 권한 가드, 화면별 lazy, 라우트 오류 화면 |
 | 서버 데이터 | TanStack Query 5 | 캐시, 다시 받기, 처리 뒤 관련 목록 무효화 |
 | 로그인 정보 | Zustand 5 | axios 인터셉터(React 밖)가 재발급 실패 때 로그인 정보를 바로 지워야 해서 |
@@ -98,7 +98,7 @@ src/
 
 ## 실행
 
-Node 22.12 이상이 필요하다.
+Node는 22.22 이상인 22 계열이나 24 이상을 쓴다(react-router 8.5가 22.22 이상을 요구하고, ESLint 10이 23을 지원하지 않음).
 
 ```bash
 npm ci
@@ -142,7 +142,8 @@ API_PROXY_TARGET=http://127.0.0.1:18080   # 로컬 Compose의 Gateway
 - `vercel.json`이 `/api/:path*`를 Gateway로 넘기고, 나머지 주소는 `index.html`을 준다(새로고침, 주소 직접 입력). 보안 헤더와 `/assets/` 1년 캐시도 여기서 정한다.
 - Vercel 무료 플랜은 GitHub 조직 레포를 연결할 수 없어 개인 계정 fork를 연결했다. main에 머지한 뒤 fork에서 **Sync fork**를 누르면 다시 배포된다.
 - Vercel 환경 변수는 넣지 않는다. `VITE_API_BASE_URL`에 Gateway 주소를 넣으면 브라우저가 Gateway를 직접 불러 Refresh 쿠키가 실리지 않는다.
-- Gateway 주소가 바뀌면 `vercel.json`의 `destination`만 바꾼다.
+- `vercel.json`의 `destination`에는 밖에서 부를 수 있는 Gateway의 HTTPS 주소를 넣는다. 처음 배포하기 전과 Gateway 주소가 바뀔 때 이 값만 바꾼다.
+  자리 표시 값 `GATEWAY-HOST-HERE`가 남아 있으면 `/api`가 502여서 로그인이 안 된다(첫 화면이 '로그인 상태를 확인하지 못했습니다').
 
 ### Docker 이미지
 
