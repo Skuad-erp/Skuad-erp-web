@@ -213,9 +213,11 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
     const warehouseName = useWarehouseName()
     const branchName = warehouseName(order.toWarehouseCode)
     const fromName = warehouseName(order.fromWarehouseCode)
-    // 승인자는 승인일을 덧붙임
+    // 승인자 뒤에 승인 일시(PO 상세 확정자와 같음). 시드 주문은 일시가 없어 승인일
     const requester = personCell(order.requestedBy, order.requesterName)
-    const approver = personCell(order.approvedBy, order.approvedByName, [order.approvedDate])
+    const approver = personCell(order.approvedBy, order.approvedByName, [
+        order.approvedAt ? formatDateTime(order.approvedAt) : order.approvedDate,
+    ])
     return (
         <Card title="요청 정보">
             <InfoGrid>
@@ -247,8 +249,9 @@ function RequestInfoCard({ order }: { order: SalesOrderDetail }) {
 function ShipmentCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
     const fromName = useWarehouseName()(order.fromWarehouseCode)
     const pendingMeta = order.status === 'SHIPPED' ? '도착 확인하면 기록' : undefined
-    const shipper = personCell(order.shippedBy, order.shippedByName)
-    const receiver = personCell(order.receivedBy, order.receivedByName)
+    // 담당자 뒤에 처리 일시(업무일인 출고일, 도착일과 따로). 시드 주문은 일시가 없어 사번까지만
+    const shipper = personCell(order.shippedBy, order.shippedByName, [order.shippedAt && formatDateTime(order.shippedAt)])
+    const receiver = personCell(order.receivedBy, order.receivedByName, [order.receivedAt && formatDateTime(order.receivedAt)])
     const { arrivalDifferenceReasonCode, arrivalDifferenceNote } = order
     return (
         <Card title="출고 · 도착" hint={shipmentHint(order, isHq, fromName)}>
