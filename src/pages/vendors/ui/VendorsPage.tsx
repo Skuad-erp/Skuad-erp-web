@@ -1,4 +1,5 @@
-// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없고 줄 끝 [수정], 상태 칸 버튼으로 바로 바꿈
+// PO-04 공급사 목록(ADMIN, HQ_MANAGER). 상세 화면이 없어 담당자, 전화번호, 주소까지 목록에 보임(12/21)
+// 줄 끝 [수정], 상태 칸 버튼으로 바로 바꿈
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconPlus } from '@tabler/icons-react'
@@ -100,14 +101,29 @@ export function VendorsPage() {
     )
 }
 
-// 정렬 단추 없음(서버 코드 오름차순 고정). 이름만 너비를 비워 남은 폭을 갖게 함
+// 정렬 단추 없음(서버 코드 오름차순 고정)
 type RowManage = { edit: (row: VendorRow) => void; toggle: (row: VendorRow) => void }
+
+// 담당자, 전화번호, 주소는 선택 입력이라 비면 '—'. 길면 말줄임하고 마우스를 올리면 전체
+function optionalText(value: string | null) {
+    return value ? (
+        <span className="block truncate" title={value}>
+            {value}
+        </span>
+    ) : (
+        '—'
+    )
+}
 
 function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'>[] {
     return [
-        { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 160, render: (row) => row.vendorCode },
-        // 상태와 [수정]은 붙어 있게 고정, 코드와 이름은 넓어지면 비율대로 늘어남(12/21)
-        { key: 'name', header: '공급사 이름', width: 240, render: (row) => row.name },
+        { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 144, render: (row) => row.vendorCode },
+        // 상태와 [수정]은 붙어 있게 고정, 나머지 칸은 넓어지면 비율대로 늘어남(12/21)
+        { key: 'name', header: '공급사 이름', width: 208, render: (row) => row.name },
+        { key: 'contactPerson', header: '담당자', width: 112, render: (row) => optionalText(row.contactPerson) },
+        { key: 'phone', header: '전화번호', width: 144, render: (row) => optionalText(row.phone) },
+        // 주소는 창고 목록(WH-01)과 같은 보조 글자
+        { key: 'address', header: '주소', tone: 'muted', width: 280, render: (row) => optionalText(row.address) },
         {
             key: 'status',
             header: '상태',
