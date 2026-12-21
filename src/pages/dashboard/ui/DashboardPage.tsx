@@ -35,7 +35,8 @@ export function DashboardPage() {
                 </Button>
             </div>
 
-            {/* 누르는 상자는 옮겨 간 목록에서 같은 숫자가 보이는 조건으로 감 */}
+            {/* 누르는 상자는 옮겨 간 목록에서 같은 숫자가 보이는 조건으로 감. 그 목록의 같은 상자가 눌려 보임
+                숫자 색도 옮겨 간 목록의 그 상자와 같게(1건 이상일 때, 12/21). 옮겨 갈 상자가 없는 최근 7일 조정과 보기 전용은 검정 */}
             <div role="group" aria-label="재고 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
                     label="총 SKU"
@@ -43,6 +44,7 @@ export function DashboardPage() {
                     isError={items.isError}
                     onRetry={() => void items.refetch()}
                     onClick={() => navigate('/items')}
+                    valueTone={items.data && items.data.count > 0 ? 'success' : undefined} // IM-01 활성 부품
                 />
                 <KpiTile
                     label="안전재고 미만"
@@ -76,6 +78,7 @@ export function DashboardPage() {
                     isError={procurement.isError}
                     onRetry={() => void procurement.refetch()}
                     onClick={() => navigate(confirmedPurchaseOrdersUrl())}
+                    valueTone={po && po.confirmedCount > 0 ? 'primary-vivid' : undefined} // PO-01 도착 예정
                 />
                 {/* 보기 전용: 구매 주문 목록에 도착 예정일 필터가 없어 이 숫자만 골라 보일 수 없음 */}
                 <KpiTile
@@ -90,6 +93,7 @@ export function DashboardPage() {
                     isError={sales.isError}
                     onRetry={() => void sales.refetch()}
                     onClick={() => navigate(salesOrdersUrl('REQUESTED'))}
+                    valueTone={so && so.requestedCount > 0 ? 'warning' : undefined} // SO-01 승인 대기
                 />
                 <KpiTile
                     label="발주 출고 대기"
@@ -97,6 +101,7 @@ export function DashboardPage() {
                     isError={sales.isError}
                     onRetry={() => void sales.refetch()}
                     onClick={() => navigate(salesOrdersUrl('APPROVED'))}
+                    valueTone={so && so.approvedCount > 0 ? 'warning' : undefined} // SO-01 출고 대기
                 />
             </div>
 

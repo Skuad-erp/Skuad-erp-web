@@ -63,8 +63,8 @@ export function PurchaseOrderListPage() {
     const vendorCode =
         vendors.data && urlVendorCode && !vendors.data.some((v) => v.vendorCode === urlVendorCode) ? undefined : urlVendorCode
 
-    // 숫자 상자가 눌린 모양은 목록이 정확히 그 상자 조건일 때만
-    const noOtherFilters = !keyword && !vendorCode && !period.query.startDate && !period.query.endDate
+    // 숫자 상자가 눌린 모양은 목록이 그 상자 조건일 때만. 기간은 안 봄(12/21, 대시보드가 365일로 열어도 눌려 보이게)
+    const noOtherFilters = !keyword && !vendorCode
 
     const orders = usePurchaseOrders({
         page,

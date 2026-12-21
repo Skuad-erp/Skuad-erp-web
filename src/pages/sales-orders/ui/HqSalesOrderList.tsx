@@ -71,7 +71,8 @@ export function HqSalesOrderList() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
     // 숫자 상자를 누르면 그 조건만 남기고, 다시 누르면 기본 조건으로. 지연은 상태와 따로 켜는 조건
-    const noOtherFilters = !keyword && !warehouseCode && !period.query.startDate && !period.query.endDate
+    // 눌린 모양은 기간을 안 봄(12/21). 대시보드 숫자는 기간 제한이 없어 이 목록을 365일로 여는데, 그때도 그 상자가 눌려 보이게
+    const noOtherFilters = !keyword && !warehouseCode
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleStatus = (status: SalesOrderStatus) =>
