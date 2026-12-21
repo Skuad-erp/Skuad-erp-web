@@ -3,7 +3,7 @@
 현대 파츠 통합 부품 ERP의 웹 화면이다. 본사와 지점이 한 사이트를 쓰고, 권한(5종)과 소속(본사, 지점)에 따라 메뉴, 주소, 데이터 범위가 나뉜다.
 백엔드 서비스 6개(User/Auth, Item, Inventory, Procurement, Sales, Notification)는 API Gateway 하나로 부른다.
 
-- 배포 주소: https://skuad-erp-web.vercel.app
+- 배포 주소: https://skuaderp.com
 - 관련 레포: [Infra(Gateway, Compose)](https://github.com/Skuad-erp/Skuad-erp-B-Infra), [모바일](https://github.com/Skuad-erp/Skuad-erp-mobile),
   백엔드 [User/Auth](https://github.com/Skuad-erp/Skuad-erp-B-User-auth), [Item](https://github.com/Skuad-erp/Skuad-erp-B-Item),
   [Inventory](https://github.com/Skuad-erp/Skuad-erp-B-Inventory), [Procurement](https://github.com/Skuad-erp/Skuad-erp-B-Procurement),
@@ -138,12 +138,13 @@ API_PROXY_TARGET=http://127.0.0.1:18080   # 로컬 Compose의 Gateway
 
 ### Vercel
 
-- 주소: https://skuad-erp-web.vercel.app
+- 주소: https://skuaderp.com (Vercel 기본 주소 https://skuad-erp-web.vercel.app 도 같은 배포)
+- 도메인 DNS는 인프라 담당이 관리한다. 웹 `skuaderp.com`은 Vercel, Gateway `api.skuaderp.com`은 백엔드 서버를 가리킨다.
 - `vercel.json`이 `/api/:path*`를 Gateway로 넘기고, 나머지 주소는 `index.html`을 준다(새로고침, 주소 직접 입력). 보안 헤더와 `/assets/` 1년 캐시도 여기서 정한다.
 - Vercel 무료 플랜은 GitHub 조직 레포를 연결할 수 없어 개인 계정 fork를 연결했다. main에 머지한 뒤 fork에서 **Sync fork**를 누르면 다시 배포된다.
 - Vercel 환경 변수는 넣지 않는다. `VITE_API_BASE_URL`에 Gateway 주소를 넣으면 브라우저가 Gateway를 직접 불러 Refresh 쿠키가 실리지 않는다.
-- `vercel.json`의 `destination`에는 밖에서 부를 수 있는 Gateway의 HTTPS 주소를 넣는다. 처음 배포하기 전과 Gateway 주소가 바뀔 때 이 값만 바꾼다.
-  자리 표시 값 `GATEWAY-HOST-HERE`가 남아 있으면 `/api`가 502여서 로그인이 안 된다(첫 화면이 '로그인 상태를 확인하지 못했습니다').
+- `vercel.json`의 `destination`은 Gateway의 HTTPS 주소 `https://api.skuaderp.com`이다. Gateway 주소가 바뀌면 이 값만 바꾼다.
+  Gateway가 응답하지 않으면 `/api`가 502여서 로그인이 안 된다(첫 화면이 '로그인 상태를 확인하지 못했습니다').
 
 ### Docker 이미지
 
