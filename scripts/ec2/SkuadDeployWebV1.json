@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy a published SKUad Web image to the integration EC2 instance.",
+  "parameters": {
+    "ImageSha": {
+      "type": "String",
+      "description": "Published Web image commit SHA",
+      "allowedPattern": "^[0-9a-f]{40}$",
+      "interpolationType": "ENV_VAR"
+    },
+    "RunNumber": {
+      "type": "String",
+      "description": "GitHub CI workflow run number",
+      "allowedPattern": "^[1-9][0-9]{0,14}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deployWeb",
+      "precondition": {
+        "StringEquals": ["platformType", "Linux"]
+      },
+      "inputs": {
+        "timeoutSeconds": "420",
+        "runCommand": [
+          "set -eu",
+          "exec /usr/local/sbin/skuad-deploy-web \"$SSM_ImageSha\" \"$SSM_RunNumber\""
+        ]
+      }
+    }
+  ]
+}
