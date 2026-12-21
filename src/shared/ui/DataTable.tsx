@@ -123,13 +123,13 @@ export function DataTable<T, S extends string>({
                                             col.header
                                         ) : (
                                             // 정렬할 수 있는 열은 늘 화살표 자리를 둠. 정렬 전에는 흐린 위아래 화살표라 눌러 볼 수 있는 열이 보이고,
-                                            // 정렬해도 글자가 움직이지 않음. 오른쪽 맞춤 열은 화살표를 글자 앞에 둬 머리 글자 끝이 숫자 끝과 맞게
+                                            // 정렬해도 글자가 움직이지 않음. 화살표는 오른쪽 맞춤 열도 글자 뒤(12/21, 다른 열과 같게)
                                             <button
                                                 type="button"
                                                 onClick={() => list.toggleSort(field)}
                                                 className={`inline-flex max-w-full cursor-pointer items-center gap-1 align-middle ${
-                                                    col.align === 'right' ? 'flex-row-reverse' : ''
-                                                } ${sorted ? 'text-text' : ''}`}
+                                                    sorted ? 'text-text' : ''
+                                                }`}
                                             >
                                                 <span className="truncate">{col.header}</span>
                                                 <SortIcon sorted={sorted ? direction : null} />
