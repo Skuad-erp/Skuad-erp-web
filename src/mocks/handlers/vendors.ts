@@ -89,7 +89,14 @@ export const vendorsHandlers = [
         if (Object.keys(details).length > 0) return invalid(details)
         const rows = [...db.vendors]
             .sort((a, b) => a.vendorCode.localeCompare(b.vendorCode))
-            .map(({ vendorCode, name, active }): VendorRow => ({ vendorCode, name, active }))
+            .map(({ vendorCode, name, active, contactPerson, phone, address }): VendorRow => ({
+                vendorCode,
+                name,
+                active,
+                contactPerson,
+                phone,
+                address,
+            }))
         const pageSize = Number(size)
         return ok({
             items: rows.slice((page - 1) * pageSize, page * pageSize),

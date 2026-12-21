@@ -10,11 +10,14 @@ export type VendorOption = {
     name: string // 모비스코리아
 }
 
-// 목록 한 행. 담당자, 전화번호, 주소는 목록에 없어 수정 모달이 상세로 받음
+// 목록 한 행(VendorListItemResponse). 담당자, 전화번호, 주소는 12/21부터 목록에도 옴(상세와 같은 이름, 비면 null)
 export type VendorRow = {
     vendorCode: string
     name: string
     active: boolean // 비활성도 목록에 옴(관리 목록. 활성만 주는 선택지와 다름)
+    contactPerson: string | null
+    phone: string | null
+    address: string | null
 }
 
 // 상세(VendorDetailResponse): 수정 모달을 채움. 선택 칸은 비어 있으면 null
