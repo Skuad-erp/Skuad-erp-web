@@ -17,25 +17,25 @@
 
 | 화면 | 주소 | 권한 |
 | --- | --- | --- |
-| AU-01 로그인 | `/login` | 로그인 전 |
-| AU-02 비밀번호 변경 | `/password/change`(첫 로그인), `/me/password` | 본인 |
-| MY-01 마이페이지 | `/me` | 전원 |
-| DA-01 대시보드 | `/dashboard` | 본사 |
-| IV-01, IV-02 재고 조회와 조정 | `/inventory` (조정은 모달) | 전원, 조정은 ADMIN과 HQ_MANAGER |
-| IV-03 재고 이력 | `/inventory/history` | 전원 |
-| PO-01 구매 주문 목록 | `/purchase-orders` | 본사 |
-| PO-02 구매 주문 등록, 수정 | `/purchase-orders/new`, `/purchase-orders/:poNumber/edit` | 본사 |
-| PO-03 구매 주문 상세 | `/purchase-orders/:poNumber` (입고는 모달) | 본사 |
-| SO-01(본사), SO-04(지점) 발주 요청 목록 | `/sales-orders` | 전원 |
-| SO-02 발주 요청 상세 | `/sales-orders/:soNumber` | 전원 |
-| SO-03 출고 처리 | `/sales-orders/:soNumber/ship` | 본사 |
-| SO-05 발주 요청 등록 | `/sales-orders/new` | 지점 |
-| SO-06 도착 확인 | `/sales-orders/:soNumber/arrive` | 지점 |
-| IM-01, IM-02 부품 | `/items` (추가, 수정은 모달) | 전원, 변경은 본사 |
-| WH-01 창고 | `/warehouses` | 본사, 변경은 ADMIN과 HQ_MANAGER |
-| PO-04, PO-05 공급사 | `/vendors` | ADMIN, HQ_MANAGER |
-| US-01부터 US-04 사용자 | `/users` (추가, 수정은 모달, 상세는 오른쪽 패널) | ADMIN |
-| CM-01, CM-02 | 권한 밖 주소는 403 화면, 없는 주소는 404 화면 | |
+| 로그인 | `/login` | 로그인 전 |
+| 비밀번호 변경 | `/password/change`(첫 로그인), `/me/password` | 본인 |
+| 마이페이지 | `/me` | 전원 |
+| 대시보드 | `/dashboard` | 본사 |
+| 재고 조회와 조정 | `/inventory` (조정은 모달) | 전원, 조정은 ADMIN과 HQ_MANAGER |
+| 재고 이력 | `/inventory/history` | 전원 |
+| 구매 주문 목록 | `/purchase-orders` | 본사 |
+| 구매 주문 등록, 수정 | `/purchase-orders/new`, `/purchase-orders/:poNumber/edit` | 본사 |
+| 구매 주문 상세 | `/purchase-orders/:poNumber` (입고는 모달) | 본사 |
+| (본사), (지점) 발주 요청 목록 | `/sales-orders` | 전원 |
+| 발주 요청 상세 | `/sales-orders/:soNumber` | 전원 |
+| 출고 처리 | `/sales-orders/:soNumber/ship` | 본사 |
+| 발주 요청 등록 | `/sales-orders/new` | 지점 |
+| 도착 확인 | `/sales-orders/:soNumber/arrive` | 지점 |
+| 부품 | `/items` (추가, 수정은 모달) | 전원, 변경은 본사 |
+| 창고 | `/warehouses` | 본사, 변경은 ADMIN과 HQ_MANAGER |
+| 공급사 | `/vendors` | ADMIN, HQ_MANAGER |
+| 사용자 | `/users` (추가, 수정은 모달, 상세는 오른쪽 패널) | ADMIN |
+| 오류 | 권한 밖 주소는 403 화면, 없는 주소는 404 화면 | |
 
 발표 KPI는 아래 화면에서 보인다.
 
