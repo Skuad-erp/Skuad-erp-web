@@ -5,7 +5,7 @@ import { RecoveryNotice } from '@/features/order-recovery'
 import { ApiError, usePurchaseOrder, useWarehouseName, type PurchaseOrderDetail } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
 import { codeMeta, formatDateTime, formatNumber, personCell, seoulToday } from '@/shared/lib'
-import { Button, Card, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip } from '@/shared/ui'
+import { Button, Card, ColGroup, DetailLoading, InfoCell, InfoGrid, InfoLine, UnitChip, useColumnWidths } from '@/shared/ui'
 import { usePurchaseOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL, actionsFor, type PurchaseOrderAction } from '../model/purchaseOrderActions'
 import { delayedDaysOf } from '../model/purchaseOrderDetail'
@@ -183,19 +183,16 @@ function OrderInfoCard({ order }: { order: PurchaseOrderDetail }) {
 }
 
 // '주문 품목' 카드. 입고 수량은 입고 완료일 때만 값(서버는 입고 전에도 0을 줘서 '아직 안 들어옴'과 섞이지 않게)
+// 부품, 단위, 단가, 주문 수량, 입고 수량, 금액. 1440 기준 폭이고 넓은 화면에서는 모든 열이 비율대로 늘어남(12/21)
+const LINE_COLUMN_WIDTHS = [{ width: 280 }, { width: 80 }, { width: 128 }, { width: 112 }, { width: 112 }, { width: 144 }]
+
 function LinesCard({ order }: { order: PurchaseOrderDetail }) {
     const received = order.status === 'RECEIVED'
+    const { tableRef, minWidth, widths } = useColumnWidths(LINE_COLUMN_WIDTHS)
     return (
         <Card title="주문 품목" badge={`${order.lines.length}품목`}>
-            <table className="w-full table-fixed border-collapse">
-                <colgroup>
-                    <col />
-                    <col className="w-20" />
-                    <col className="w-32" />
-                    <col className="w-28" />
-                    <col className="w-28" />
-                    <col className="w-36" />
-                </colgroup>
+            <table ref={tableRef} className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                <ColGroup widths={widths} />
                 <thead className="bg-surface-subtle text-caption text-text-secondary">
                     <tr className="h-9">
                         <th scope="col" className="pl-6 text-left font-normal">

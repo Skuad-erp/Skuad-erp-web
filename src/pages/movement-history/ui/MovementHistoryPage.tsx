@@ -116,7 +116,7 @@ export function MovementHistoryPage() {
     )
 }
 
-// 정렬은 SKU와 사유를 뺀 6열. 부품명만 너비를 비워 남은 폭을 갖게 함
+// 정렬은 SKU와 사유를 뺀 6열. 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
 const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
     {
         key: 'occurredAt',
@@ -127,7 +127,7 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         render: (row) => formatDateTime(row.occurredAt),
     },
     { key: 'sku', header: 'SKU', tone: 'muted', width: 148, render: (row) => row.sku },
-    { key: 'name', header: '부품명', sortField: 'name', tone: 'strong', render: (row) => row.itemName },
+    { key: 'name', header: '부품명', sortField: 'name', tone: 'strong', width: 240, render: (row) => row.itemName },
     { key: 'warehouse', header: '창고', sortField: 'warehouse', width: 128, render: (row) => row.warehouseName },
     {
         key: 'type',

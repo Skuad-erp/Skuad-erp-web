@@ -173,20 +173,19 @@ type RowManage = { edit: (row: UserRow) => void; toggleSuspend: (row: UserRow) =
 
 // 소속 열은 이름을 보여 주지만 정렬은 코드 기준(서버가 소속 이름을 보관하지 않음)
 // 이름 칸은 줄 고르기 버튼(Tab, Enter로도 열림)
-// 상태와 [수정]은 부품, 창고 목록처럼 오른쪽 끝에 붙임(12/21). 그래서 둘은 폭을 고정하고, 남는 폭은 소속, 권한,
-// 마지막 로그인이 똑같이 나눠 가짐(너비를 안 준 열끼리 나눔). 1440에서 패널을 연 표 폭 738이면 세 열이 130씩이라
-// 가장 긴 마지막 로그인 값(115)도 들어감. 사번, 이름은 짧은 값이라 고정
+// 상태와 [수정]은 부품, 창고 목록처럼 오른쪽 끝에 붙임(12/21). 그래서 둘은 폭을 고정하고, 나머지는 넓어지면 비율대로 늘어남
+// 너비 합 708은 1440에서 패널을 연 표 폭(738)에 맞춤. 마지막 로그인 128에 가장 긴 값(115)이 들어감
 function makeColumns(tenancyName: (code: string) => string, manage: RowManage): readonly Column<UserRow, UserSortField>[] {
     return [
         { key: 'employeeNumber', header: '사번', sortField: 'employeeNumber', width: 88, render: (row) => row.employeeNumber },
         { key: 'name', header: '이름', sortField: 'name', tone: 'strong', rowButton: true, width: 88, render: (row) => row.name },
-        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', minWidth: 128, render: (row) => tenancyName(row.tenancyCode) },
-        { key: 'role', header: '권한', sortField: 'role', minWidth: 104, render: (row) => ROLE_LABEL[row.role] },
+        { key: 'tenancy', header: '소속', sortField: 'tenancyCode', width: 128, render: (row) => tenancyName(row.tenancyCode) },
+        { key: 'role', header: '권한', sortField: 'role', width: 104, render: (row) => ROLE_LABEL[row.role] },
         {
             key: 'lastLoginAt',
             header: '마지막 로그인',
             sortField: 'lastLoginAt',
-            minWidth: 128,
+            width: 128,
             render: (row) => row.lastLoginAt ?? <span className="text-text-hint">—</span>,
         },
         {
@@ -195,6 +194,7 @@ function makeColumns(tenancyName: (code: string) => string, manage: RowManage): 
             sortField: 'status',
             // 버튼 88과 칸 여백 12. 칸을 버튼에 딱 맞춰 [수정]과 12px 간격으로 붙음
             width: 100,
+            fixed: true,
             // ADMIN 줄(본인)은 글자만: 서버가 본인 정지를 막음
             render: (row) => {
                 const view = USER_STATUS_VIEW[row.status]
@@ -217,6 +217,7 @@ function makeColumns(tenancyName: (code: string) => string, manage: RowManage): 
             key: 'edit',
             header: '',
             width: 72,
+            fixed: true,
             render: (row) => (
                 <TextAction label={`${row.employeeNumber} 수정`} onClick={() => manage.edit(row)}>
                     수정

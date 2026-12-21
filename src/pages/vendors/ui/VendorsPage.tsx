@@ -106,11 +106,13 @@ type RowManage = { edit: (row: VendorRow) => void; toggle: (row: VendorRow) => v
 function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'>[] {
     return [
         { key: 'vendorCode', header: '공급사 코드', tone: 'strong', width: 160, render: (row) => row.vendorCode },
-        { key: 'name', header: '공급사 이름', render: (row) => row.name },
+        // 상태와 [수정]은 붙어 있게 고정, 코드와 이름은 넓어지면 비율대로 늘어남(12/21)
+        { key: 'name', header: '공급사 이름', width: 240, render: (row) => row.name },
         {
             key: 'status',
             header: '상태',
             width: 88,
+            fixed: true,
             render: (row) => <ActiveStatus active={row.active} name={row.vendorCode} onToggle={() => manage.toggle(row)} />,
         },
         // 줄 끝 [수정](행 메뉴 대신, 12/20). 비활성 공급사도 수정할 수 있음
@@ -118,6 +120,7 @@ function makeColumns(manage: RowManage): readonly Column<VendorRow, 'vendorCode'
             key: 'edit',
             header: '',
             width: 72,
+            fixed: true,
             render: (row) => (
                 <TextAction label={`${row.vendorCode} 수정`} onClick={() => manage.edit(row)}>
                     수정

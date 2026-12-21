@@ -207,7 +207,7 @@ export function WarehousesPage() {
 
 type RowManage = { edit: (row: WarehouseRow) => void; toggle: (row: WarehouseRow) => void }
 
-// 변경 권한이 없으면 상태는 글자만, [수정] 열 없음. 주소만 너비를 비워 남은 폭을 갖게 함
+// 변경 권한이 없으면 상태는 글자만, [수정] 열 없음. 상태와 [수정]은 고정, 나머지는 넓어지면 비율대로 늘어남(12/21)
 function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, WarehouseSortField>[] {
     const columns: Column<WarehouseRow, WarehouseSortField>[] = [
         { key: 'code', header: '창고 코드', sortField: 'code', tone: 'strong', width: 144, render: (row) => row.code },
@@ -224,6 +224,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
             key: 'address',
             header: '주소',
             tone: 'muted',
+            width: 280,
             render: (row) =>
                 row.address ? (
                     <span className="block truncate" title={row.address}>
@@ -238,6 +239,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
             header: '상태',
             sortField: 'active',
             width: 88,
+            fixed: true,
             render: (row) => <ActiveStatus active={row.active} name={row.code} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
     ]
@@ -247,6 +249,7 @@ function makeColumns(manage: RowManage | null): readonly Column<WarehouseRow, Wa
             key: 'edit',
             header: '',
             width: 72,
+            fixed: true,
             render: (row) => (
                 <TextAction label={`${row.code} 수정`} onClick={() => manage.edit(row)}>
                     수정

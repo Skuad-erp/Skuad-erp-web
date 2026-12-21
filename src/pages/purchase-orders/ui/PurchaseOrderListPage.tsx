@@ -225,13 +225,13 @@ export function PurchaseOrderListPage() {
     )
 }
 
-// 너비는 공급사만 비워 남은 폭을 갖게 함
+// 화면이 넓으면 [수정] 말고 모든 열이 비율대로 늘어남(12/21)
 function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Column<PurchaseOrderRow, PurchaseOrderSortField>[] {
     return [
         // 줄 고르기 버튼이 이 칸에 들어감(키보드로 상세 열기)
         { key: 'poNumber', header: '주문번호', tone: 'strong', width: 144, render: (row) => row.poNumber },
         // 주문할 때 저장한 공급사 이름
-        { key: 'vendor', header: '공급사', render: (row) => row.vendorName },
+        { key: 'vendor', header: '공급사', width: 200, render: (row) => row.vendorName },
         // 등록 일시의 날짜만. 시드 주문은 등록 일시가 없음
         {
             key: 'createdAt',
@@ -270,6 +270,7 @@ function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Colu
             header: '',
             align: 'right',
             width: 80,
+            fixed: true,
             render: (row) =>
                 canEdit(row) && (
                     <TextAction to={`/purchase-orders/${row.poNumber}/edit`} state={{ from: 'list' }} label={`${row.poNumber} 수정`}>

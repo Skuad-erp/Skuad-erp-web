@@ -176,7 +176,7 @@ export function HqSalesOrderList() {
     )
 }
 
-// 너비는 요청자만 비워 남은 폭을 갖게 함
+// 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
 function makeColumns(
     branchLabelOf: (row: SalesOrderRow) => string,
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
@@ -184,7 +184,7 @@ function makeColumns(
         { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => row.soNumber },
         { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) },
         // 이름이 없는 시드 주문은 상세처럼 사번
-        { key: 'requester', header: '요청자', render: (row) => row.requesterName ?? row.requesterEmployeeNumber },
+        { key: 'requester', header: '요청자', width: 120, render: (row) => row.requesterName ?? row.requesterEmployeeNumber },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
         { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },

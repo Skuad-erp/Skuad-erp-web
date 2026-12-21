@@ -3,8 +3,10 @@ import type { ReactNode } from 'react'
 import { IconArrowDown, IconArrowsSort, IconArrowUp, IconRefresh } from '@tabler/icons-react'
 import { formatNumber, type ListControls } from '@/shared/lib'
 import { Button } from './Button'
+import { ColGroup } from './ColGroup'
 import { PageSizeSelect, Pagination } from './Pagination'
 import { StateMessage } from './StateMessage'
+import { useColumnWidths } from './useColumnWidths'
 
 export type Column<T, S extends string = string> = {
     key: string
@@ -13,10 +15,9 @@ export type Column<T, S extends string = string> = {
     sortField?: S // 있으면 머리줄로 정렬(API 정렬 필드 이름)
     align?: 'right' // 행 메뉴 칸만. 글자와 숫자는 모두 왼쪽
     tone?: 'strong' | 'muted' // 강조(부품명 등), 보조(SKU 등)
-    // 열 너비(px). 안 준 열들이 남은 폭을 나눠 가짐. 숫자로 받는 건 표 최소 폭을 더해 구하려고
-    width?: number
-    // 너비를 안 준 열의 최소 폭(px). 없으면 좁은 창에서 열이 0까지 줄어 글자가 겹침
-    minWidth?: number
+    // 1440 화면에서의 열 너비(px). 표가 더 넓으면 고정이 아닌 열이 비율대로 늘어남(useColumnWidths)
+    width: number
+    fixed?: boolean // 늘지 않는 칸(상태 버튼, [수정], ⋮)
     // 머리칸과 칸에 함께 붙음
     className?: string
     // 줄 고르기 버튼(키보드, 화면 읽기 프로그램용)을 둘 칸. 없으면 첫 칸
@@ -45,8 +46,6 @@ type DataTableProps<T, S extends string> = {
 type View = 'loading' | 'rows' | 'empty' | 'no-result' | 'error'
 
 const SKELETON_ROWS = 10
-// 머리칸 글자 다섯 자 안팎과 정렬 화살표, 여백이 들어가는 폭
-const FLEX_MIN_WIDTH = 96
 const TONE = { strong: 'text-body-strong text-text', muted: 'text-body text-text-secondary' } as const
 // 칸 좌우 여백: 가장자리 16, 열 사이 6 + 6. 더 넓으면 상세 패널 옆 표에서 긴 부품명이 잘림
 const CELL_X = 'px-1.5 first:pl-4 last:pr-4'
@@ -74,7 +73,7 @@ export function DataTable<T, S extends string>({
         columns.findIndex((col) => col.rowButton),
         0,
     )
-    const minWidth = columns.reduce((sum, col) => sum + (col.width ?? col.minWidth ?? FLEX_MIN_WIDTH), 0)
+    const { tableRef, minWidth, widths } = useColumnWidths(columns)
 
     return (
         // 높이는 행만큼, 화면을 넘으면 본문만 스크롤. 쓰는 화면은 바깥을 flex h-app flex-col로
@@ -103,7 +102,8 @@ export function DataTable<T, S extends string>({
             {/* isolate: 머리줄 z-10을 이 안에 가둠. 없으면 필터 줄의 펼친 목록이 머리줄에 가려짐 */}
             <div className="isolate flex min-h-0 flex-1 flex-col overflow-auto">
                 {/* table-fixed: 페이지마다 글자 길이에 따라 열 너비가 바뀌지 않게 */}
-                <table className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                <table ref={tableRef} className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                    <ColGroup widths={widths} />
                     {/* z-10: 없으면 스크롤할 때 고른 줄 막대가 머리줄 위에 그려짐 */}
                     <thead className="sticky top-0 z-10 bg-divider">
                         <tr>
@@ -115,8 +115,6 @@ export function DataTable<T, S extends string>({
                                         key={col.key}
                                         scope="col"
                                         aria-sort={sorted ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
-                                        // 열 너비는 머리칸에만 줌(고정 배치는 첫 줄로 정함)
-                                        style={{ width: col.width }}
                                         className={`h-10 ${CELL_X} truncate text-caption-strong text-text-secondary ${
                                             col.align === 'right' ? 'text-right' : 'text-left'
                                         } ${col.className ?? ''}`}

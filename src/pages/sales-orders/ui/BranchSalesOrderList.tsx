@@ -160,7 +160,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     )
 }
 
-// 너비는 도착 희망일만 비워 남은 폭을 갖게 함
+// 1440 기준 너비. 화면이 넓으면 ⋮ 말고 모든 열이 비율대로 늘어남(12/21, 전에는 늘려 둔 고정 폭과 도착 희망일이 남은 폭)
 function makeColumns(
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] {
@@ -169,27 +169,28 @@ function makeColumns(
             key: 'soNumber',
             header: '요청번호',
             tone: 'strong',
-            width: 256,
+            width: 144,
             render: (row) => row.soNumber,
         },
-        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 192, render: (row) => row.requestedDate },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         {
             key: 'requestedDeliveryDate',
             header: '도착 희망일',
             sortField: 'requestedDeliveryDate',
+            width: 120,
             render: (row) => row.requestedDeliveryDate ?? '—',
         },
-        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 96, render: (row) => formatNumber(row.lineCount) },
+        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
-            width: 160,
+            width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
         {
             key: 'status',
             header: '상태',
-            width: 144,
+            width: 112,
             render: (row) => <OrderStatusCell row={row} side="BRANCH" />,
         },
         {
@@ -197,6 +198,7 @@ function makeColumns(
             header: '',
             align: 'right',
             width: 56,
+            fixed: true,
             // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
             render: (row) => {
                 const items = menuItems(row)

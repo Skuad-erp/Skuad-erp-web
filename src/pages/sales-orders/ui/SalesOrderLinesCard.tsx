@@ -2,10 +2,13 @@
 import type { ReactNode } from 'react'
 import { useWarehouseName, type SalesOrderDetail, type SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import { UnitChip } from '@/shared/ui'
+import { ColGroup, UnitChip, useColumnWidths } from '@/shared/ui'
 import { differenceOf, quantityByUnit } from '../model/salesOrderDetail'
 
-type Column = { key: string; header: string; width: string; render: (line: SalesOrderLine) => ReactNode }
+type Column = { key: string; header: string; width: number; render: (line: SalesOrderLine) => ReactNode }
+
+// 부품(이름과 SKU 두 줄) 열의 1440 기준 폭. SO-03, SO-06, PO-03 품목 표와 같음
+const PART_WIDTH = 280
 
 export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; isHq: boolean }) {
     const { status, lines } = order
@@ -17,11 +20,11 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
     const differenceCount = received ? lines.filter((line) => differenceOf(line) !== 0).length : 0
 
     const columns: Column[] = [
-        { key: 'unit', header: '단위', width: 'w-20', render: (line) => <UnitChip unit={line.unit} /> },
+        { key: 'unit', header: '단위', width: 80, render: (line) => <UnitChip unit={line.unit} /> },
         {
             key: 'quantity',
             header: shipped ? '출고 수량' : '요청 수량', // 출고 수량은 요청 수량 전량
-            width: 'w-28',
+            width: 112,
             render: (line) => <span className="text-body-strong text-text">{formatNumber(line.orderedQuantity)}</span>,
         },
         ...(showAvailable
@@ -29,7 +32,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                   {
                       key: 'available',
                       header: '가용 재고',
-                      width: 'w-28',
+                      width: 112,
                       // 부족은 빨강(승인이 막히는 이유를 줄에서도 보이게). null이면 빈 표시
                       render: (line: SalesOrderLine) =>
                           line.availableQuantity === null ? (
@@ -47,7 +50,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                   {
                       key: 'received',
                       header: '도착 수량',
-                      width: 'w-28',
+                      width: 112,
                       // 출고와 다르면 주황
                       render: (line: SalesOrderLine) => (
                           <span className={differenceOf(line) !== 0 ? 'text-body-strong text-warning' : 'text-body text-text'}>
@@ -58,19 +61,21 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                   {
                       key: 'difference',
                       header: '차이',
-                      width: 'w-24',
+                      width: 96,
                       render: (line: SalesOrderLine) => <DifferenceText value={differenceOf(line) ?? 0} />,
                   },
               ]
             : []),
-        { key: 'unitPrice', header: '단가 (원)', width: 'w-32', render: (line) => formatNumber(line.unitPrice) },
+        { key: 'unitPrice', header: '단가 (원)', width: 128, render: (line) => formatNumber(line.unitPrice) },
         {
             key: 'amount',
             header: '금액 (원)',
-            width: 'w-36',
+            width: 144,
             render: (line) => <span className="text-body-strong text-text">{formatNumber(line.lineAmount)}</span>,
         },
     ]
+    // 부품 열은 따로 그려서 앞에 붙임. 너비는 1440 기준이고 넓은 화면에서는 모든 열이 비율대로 늘어남(12/21)
+    const { tableRef, minWidth, widths } = useColumnWidths([{ width: PART_WIDTH }, ...columns])
 
     return (
         <section aria-labelledby="so-lines-title" className="rounded-lg border border-divider bg-white">
@@ -85,13 +90,8 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                 <p className="ml-auto text-caption text-text-secondary">{linesHint(order, showAvailable, fromName)}</p>
             </div>
 
-            <table className="w-full table-fixed border-collapse">
-                <colgroup>
-                    <col />
-                    {columns.map((col) => (
-                        <col key={col.key} className={col.width} />
-                    ))}
-                </colgroup>
+            <table ref={tableRef} className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                <ColGroup widths={widths} />
                 <thead className="bg-surface-subtle text-caption text-text-secondary">
                     <tr className="h-9">
                         <th scope="col" className="pl-6 text-left font-normal">

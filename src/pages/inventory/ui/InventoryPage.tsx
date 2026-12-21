@@ -236,14 +236,15 @@ export function InventoryPage() {
     )
 }
 
-// 부품명만 너비를 비워 남은 폭을 갖고 나머지는 고정(행이 바뀌어도 열이 흔들리지 않게)
-// 고정 폭은 가장 긴 시드 값이 들어가는 만큼
+// 너비는 1440에서 상세 패널을 연 표 폭(약 720)에 맞춤. 패널을 닫거나 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
+// 부품명 말고는 가장 긴 시드 값이 들어가는 만큼
 const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
     {
         key: 'name',
         header: '부품명',
         sortField: 'name',
         tone: 'strong',
+        width: 160,
         render: (row) => (
             <>
                 {row.itemName}
