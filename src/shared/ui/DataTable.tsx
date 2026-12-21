@@ -13,7 +13,7 @@ export type Column<T, S extends string = string> = {
     header: string
     render: (row: T) => ReactNode
     sortField?: S // 있으면 머리줄로 정렬(API 정렬 필드 이름)
-    align?: 'right' // 행 메뉴 칸만. 글자와 숫자는 모두 왼쪽
+    align?: 'right' // 행 메뉴 칸과 금액 칸(IM-01 단가, 12/21). 그 밖의 글자와 숫자는 왼쪽
     tone?: 'strong' | 'muted' // 강조(부품명 등), 보조(SKU 등)
     // 1440 화면에서의 열 너비(px). 표가 더 넓으면 고정이 아닌 열이 비율대로 늘어남(useColumnWidths)
     width: number

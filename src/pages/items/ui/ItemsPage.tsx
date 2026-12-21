@@ -238,7 +238,15 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
         },
         { key: 'category', header: '분류', sortField: 'category', width: 112, render: (row) => row.category },
         { key: 'unit', header: '단위', sortField: 'unit', width: 80, render: (row) => <UnitChip unit={row.unit} /> },
-        { key: 'unitPrice', header: '단가 (원)', width: 112, render: (row) => formatNumber(row.unitPrice) },
+        // 금액은 자릿수가 맞게 오른쪽 맞춤(12/21). 바로 옆 기본 안전재고가 왼쪽 맞춤이라 오른쪽 여백을 넓혀 숫자끼리 붙지 않게
+        {
+            key: 'unitPrice',
+            header: '단가 (원)',
+            width: 112,
+            align: 'right',
+            className: 'pr-6',
+            render: (row) => formatNumber(row.unitPrice),
+        },
         {
             key: 'defaultSafetyStock',
             header: '기본 안전재고',
