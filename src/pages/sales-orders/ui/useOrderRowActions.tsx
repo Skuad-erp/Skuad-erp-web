@@ -1,16 +1,17 @@
-// 목록 행 메뉴의 처리. 메뉴 항목, 결과 띠, 처리 모달을 여기서 만들고 두 목록은 놓을 자리만 정함
+// 목록 행 메뉴의 처리. 메뉴 항목, 결과 띠, 처리 모달을 여기서 만들고 목록은 놓을 자리만 정함(지점 목록만, 본사 목록은 12/21부터 ⋮ 없음)
 // 상세는 줄 클릭으로 열어 메뉴에 '상세'를 두지 않음(12/20). 결과를 모르는 줄은 메뉴 없음.
 // 목록은 가용 재고를 몰라 재고 부족은 토스트의 [상세]로 넘김
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { RecoveryNotice, type RecoveryView } from '@/features/order-recovery'
+import type { RecoveryView } from '@/features/order-recovery'
 import type { SalesOrderRow } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import type { RowMenuItem } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
-import { ACTION_LABEL, actionsFor, ROW_ACTION_LABEL, rowActionsOf, type DetailAction, type RowAction } from '../model/salesOrderActions'
+import { actionsFor, ROW_ACTION_LABEL, rowActionsOf, type DetailAction, type RowAction } from '../model/salesOrderActions'
 import { useRunOrderAction } from '../model/useRunOrderAction'
 import { OrderActionDialogs } from './OrderActionDialogs'
+import { OrderRecoveryNotices } from './OrderRecoveryNotices'
 
 type Options = {
     view: RecoveryView // 잠금은 이 목록을 받은 시각으로 판단
@@ -61,22 +62,7 @@ export function useOrderRowActions({ view, user, branchOf }: Options): {
         ]
     }
 
-    // 띠가 여러 개면 높이를 막고 띠 영역 안에서 스크롤함. 막지 않으면 표만 줄어 페이지 전체가 스크롤됨
-    const notices = recovery.notices.length > 0 && (
-        <div className="flex max-h-48 shrink-0 flex-col gap-2 overflow-y-auto">
-            {recovery.notices.map(({ orderNumber, lock }) => (
-                <RecoveryNotice
-                    key={orderNumber}
-                    lock={lock}
-                    actionLabel={ACTION_LABEL[lock.action]}
-                    subject="발주"
-                    orderNumber={orderNumber}
-                    retrying={view.isFetching}
-                    onRetry={() => recovery.retry(orderNumber)}
-                />
-            ))}
-        </div>
-    )
+    const notices = <OrderRecoveryNotices recovery={recovery} retrying={view.isFetching} />
 
     const dialogs = target && (
         <OrderActionDialogs
