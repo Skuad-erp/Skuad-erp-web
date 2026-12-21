@@ -1,0 +1,388 @@
+#!/usr/bin/python3 -I
+"""Install as root-owned /usr/local/sbin/skuad-deploy-web on the SKUad test EC2."""
+import argparse
+import fcntl
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+
+INFRA = Path("/home/ubuntu/skuad-infra")
+OVERLAY = INFRA / "compose.gateway-web.ec2.yaml"
+LOCK = INFRA / ".codex-image-update.lock"
+STATE = Path("/var/lib/skuad-web-deploy/state.json")
+IMAGE_PREFIX = "ghcr.io/skuad-erp/web:"
+DOCKER = "/usr/bin/docker"
+COMMAND_ENV = {
+    "HOME": "/root", "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "LANG": "C",
+}
+COMPOSE_PREFIX = [
+    "compose", "-p", "skuad-procurement-ec2",
+    "--env-file", ".env.procurement.local",
+    "--env-file", ".env.procurement.integration",
+    "--env-file", ".env.sales.verification",
+    "-f", "compose.procurement.local.yaml",
+    "-f", "compose.procurement.integration.yaml",
+    "-f", "compose.sales.verification.yaml",
+]
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+ID_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
+CONTAINER_PATTERN = re.compile(r"[0-9a-f]{12,64}")
+SERVICES = re.compile(rb"^services:[ \t]*(?:#[^\r\n]*)?\r?$", re.M)
+WEB = re.compile(rb"^ {2}web:[ \t]*(?:#[^\r\n]*)?\r?$", re.M)
+TOP_LEVEL = re.compile(rb"^[^ \t\r\n#]", re.M)
+SERVICE_LEVEL = re.compile(rb"^ {2}[^ \t\r\n#]", re.M)
+WEB_IMAGE = re.compile(
+    rb"""^ {4}image:[ \t]*(?P<quote>["']?)ghcr\.io/skuad-erp/web:(?P<sha>[0-9a-f]{40})(?P=quote)[ \t]*(?:#[^\r\n]*)?\r?$""",
+    re.M,
+)
+
+
+class DeploymentError(Exception):
+    """The message is safe for the CI job log."""
+
+
+def docker(arguments, *, action, timeout=5):
+    try:
+        result = subprocess.run(
+            [DOCKER, *arguments], cwd=INFRA, env=COMMAND_ENV,
+            stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise DeploymentError(f"{action} did not complete") from None
+    if result.returncode:
+        # Compose's output may include interpolated secrets.
+        raise DeploymentError(f"{action} failed (exit {result.returncode})")
+    return result.stdout.strip()
+
+
+def compose(arguments, *, action, overlay=None, timeout=5):
+    return docker([*COMPOSE_PREFIX, "-f", str(overlay or OVERLAY), *arguments],
+                  action=action, timeout=timeout)
+
+
+def block(data, heading, boundary):
+    matches = list(heading.finditer(data))
+    if len(matches) != 1:
+        raise DeploymentError("expected one canonical services.web block in the EC2 overlay")
+    start = matches[0].end()
+    end = boundary.search(data, start)
+    return start, data[start:end.start() if end else len(data)]
+
+
+def web_pin(data):
+    first, services = block(data, SERVICES, TOP_LEVEL)
+    second, web = block(services, WEB, SERVICE_LEVEL)
+    matches = list(WEB_IMAGE.finditer(web))
+    if len(matches) != 1:
+        raise DeploymentError("expected one SHA-pinned Web image in the EC2 overlay")
+    start, end = matches[0].span("sha")
+    return slice(first + second + start, first + second + end)
+
+
+def file_bytes(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as source:
+        metadata = os.fstat(source.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise DeploymentError("deployment file is not a regular file")
+        return source.read(), metadata
+
+
+def atomic_write(path, data, *, mode, owner, group, previous=None):
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".skuad-web-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as dest:
+            dest.write(data)
+            dest.flush()
+            os.fchown(dest.fileno(), owner, group)
+            os.fchmod(dest.fileno(), mode)
+            os.fsync(dest.fileno())
+        if previous is not None and file_bytes(path)[0] != previous:
+            raise DeploymentError("EC2 overlay changed during deployment")
+        os.replace(name, path)
+        dir_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def pin_bytes(data, image_sha):
+    slot = web_pin(data)
+    return data[:slot.start] + image_sha.encode("ascii") + data[slot.stop:]
+
+
+def replace_pin(previous, metadata, data):
+    atomic_write(OVERLAY, data, previous=previous, mode=stat.S_IMODE(metadata.st_mode),
+                 owner=metadata.st_uid, group=metadata.st_gid)
+
+
+def rendered_config(overlay):
+    try:
+        value = json.loads(compose(["config", "--format", "json"], overlay=overlay,
+                                   action="rendering EC2 Compose configuration", timeout=12))
+        if not isinstance(value["services"]["web"]["image"], str):
+            raise ValueError
+        return value
+    except (ValueError, KeyError, TypeError):
+        raise DeploymentError("Compose did not resolve a Web image") from None
+
+
+def verify_candidate(current, candidate, old_image, new_image):
+    baseline = rendered_config(OVERLAY)
+    if baseline["services"]["web"]["image"] != old_image:
+        raise DeploymentError("resolved Web image does not match the active overlay pin")
+    with tempfile.NamedTemporaryFile(dir=INFRA, prefix=".skuad-web-check-",
+                                     suffix=".yaml") as temporary:
+        temporary.write(candidate)
+        temporary.flush()
+        baseline["services"]["web"]["image"] = new_image
+        if rendered_config(Path(temporary.name)) != baseline:
+            raise DeploymentError("candidate would change Compose settings beyond the Web image")
+    if file_bytes(OVERLAY)[0] != current:
+        raise DeploymentError("EC2 overlay changed during configuration checks")
+    return baseline
+
+
+def image_id(image):
+    found = docker(["image", "inspect", "--format", "{{.Id}}", image],
+                   action="inspecting local Web image")
+    if not ID_PATTERN.fullmatch(found):
+        raise DeploymentError("Docker returned an invalid Web image ID")
+    return found
+
+
+def running_image():
+    container = compose(["ps", "-q", "web"], action="looking up the Web container")
+    if not CONTAINER_PATTERN.fullmatch(container):
+        raise DeploymentError("expected exactly one running Web container")
+    value = docker([
+        "container", "inspect", "--format", "{{.Config.Image}}|{{.Image}}|{{.State.Running}}",
+        container,
+    ], action="inspecting the Web container")
+    fields = value.split("|")
+    if len(fields) != 3 or fields[2] != "true":
+        raise DeploymentError("the Web container is not running")
+    return fields[0], fields[1]
+
+
+def web_health():
+    connection = http.client.HTTPConnection("127.0.0.1", 18081, timeout=2)
+    try:
+        connection.request("GET", "/healthz")
+        response = connection.getresponse()
+        return response.status == 200 and response.read(16).strip() == b"ok"
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def wait_web(image, content_id, *, seconds=40):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            if running_image() == (image, content_id) and web_health():
+                return
+        except DeploymentError:
+            pass
+        if time.monotonic() >= deadline:
+            raise DeploymentError("Web did not become healthy on the expected pinned image")
+        time.sleep(2)
+
+
+def recreate_web():
+    compose(["up", "-d", "--no-deps", "--pull", "never", "--force-recreate", "web"],
+            action="recreating only the Web container", timeout=40)
+
+
+def read_state():
+    try:
+        data, metadata = file_bytes(STATE)
+    except FileNotFoundError:
+        return None
+    if metadata.st_uid != 0 or stat.S_IMODE(metadata.st_mode) & 0o077:
+        raise DeploymentError("invalid ownership or permissions on Web deployment state")
+    try:
+        value = json.loads(data)
+        if set(value) != {"run", "sha", "previous"}:
+            raise ValueError
+        if type(value["run"]) is not int or value["run"] < 1 or not SHA_PATTERN.fullmatch(value["sha"]):
+            raise ValueError
+        if value["previous"] is not None and not SHA_PATTERN.fullmatch(value["previous"]):
+            raise ValueError
+        return value
+    except (ValueError, KeyError, TypeError):
+        raise DeploymentError("invalid Web deployment state") from None
+
+
+def write_state(run, sha, previous=None):
+    STATE.parent.mkdir(mode=0o700, exist_ok=True)
+    metadata = STATE.parent.lstat()
+    if (not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != 0
+            or stat.S_IMODE(metadata.st_mode) & 0o077):
+        raise DeploymentError("invalid ownership or permissions on Web deployment state directory")
+    data = json.dumps({"run": run, "sha": sha, "previous": previous}).encode() + b"\n"
+    atomic_write(STATE, data, mode=0o600, owner=0, group=0)
+
+
+def check_run(run, sha, state):
+    if state is None:
+        return
+    if run < state["run"]:
+        raise DeploymentError(f"stale CI run {run}; last accepted run is {state['run']}")
+    if run == state["run"] and sha != state["sha"]:
+        raise DeploymentError(f"CI run {run} was already associated with a different image")
+
+
+def rollback(run, sha, previous, expected=None):
+    current, metadata = file_bytes(OVERLAY)
+    current_sha = current[web_pin(current)].decode("ascii")
+    if current_sha not in {previous, sha} or (expected and current not in expected):
+        raise DeploymentError("EC2 overlay changed; refusing to overwrite it in rollback")
+    image = IMAGE_PREFIX + previous
+    content_id = image_id(image)
+    if current_sha != previous:
+        replace_pin(current, metadata, pin_bytes(current, previous))
+    try:
+        already_running = running_image() == (image, content_id) and web_health()
+    except DeploymentError:
+        already_running = False
+    if not already_running:
+        recreate_web()
+        wait_web(image, content_id)
+    write_state(run, sha)
+    print(f"Restored Web {previous} and verified its health.", flush=True)
+
+
+def recover_pending(state):
+    current, _metadata = file_bytes(OVERLAY)
+    live_sha = current[web_pin(current)].decode("ascii")
+    if live_sha == state["sha"]:
+        image = IMAGE_PREFIX + live_sha
+        try:
+            ready = running_image() == (image, image_id(image)) and web_health()
+        except DeploymentError:
+            ready = False
+        if ready:
+            write_state(state["run"], live_sha)
+            print(f"Recovered completed Web deployment {live_sha}.", flush=True)
+            return
+    rollback(state["run"], state["sha"], state["previous"])
+
+
+def deploy(sha, run, *, dry_run):
+    state = read_state()
+    check_run(run, sha, state)
+    if state is not None and state["previous"] is not None:
+        if dry_run:
+            raise DeploymentError("a previous deployment has pending recovery")
+        started = time.monotonic()
+        recover_pending(state)
+        if time.monotonic() - started > 25:
+            raise DeploymentError("previous Web deployment was recovered; retry this CI run")
+        state = read_state()
+    current, _metadata = file_bytes(OVERLAY)
+    previous = current[web_pin(current)].decode("ascii")
+    old_image = IMAGE_PREFIX + previous
+    new_image = IMAGE_PREFIX + sha
+    old_id = image_id(old_image)
+    if running_image() != (old_image, old_id):
+        raise DeploymentError("active Compose pin and running Web image disagree")
+    if dry_run:
+        if previous != sha:
+            verify_candidate(current, pin_bytes(current, sha), old_image, new_image)
+        elif rendered_config(OVERLAY)["services"]["web"]["image"] != old_image:
+            raise DeploymentError("resolved Web image does not match the active overlay pin")
+        print(f"Dry run {run}: current Web {previous}, requested Web {sha}; Compose config verified.")
+        return
+    if previous == sha:
+        if state is None or state["run"] != run:
+            write_state(run, sha)
+        wait_web(old_image, old_id, seconds=15)
+        print(f"Web {sha} is already running and healthy.")
+        return
+
+    candidate = pin_bytes(current, sha)
+    desired_config = verify_candidate(current, candidate, old_image, new_image)
+    write_state(run, sha)
+    docker(["pull", new_image], action="pulling the pinned Web image", timeout=105)
+    new_id = image_id(new_image)
+    reread, metadata = file_bytes(OVERLAY)
+    if reread != current or running_image() != (old_image, old_id):
+        raise DeploymentError("Web deployment changed during the image pull")
+    try:
+        write_state(run, sha, previous)
+        replace_pin(current, metadata, candidate)
+        if rendered_config(OVERLAY) != desired_config:
+            raise DeploymentError("effective Compose settings changed before Web recreation")
+        recreate_web()
+        wait_web(new_image, new_id)
+        write_state(run, sha)
+    except (DeploymentError, OSError, KeyboardInterrupt):
+        try:
+            rollback(run, sha, previous, (current, candidate))
+        except (DeploymentError, OSError, KeyboardInterrupt):
+            raise DeploymentError("Web deployment failed and rollback requires attention") from None
+        raise DeploymentError("Web deployment failed; the previous Web image was restored") from None
+    print(f"Web {sha} is healthy (CI run {run}).", flush=True)
+
+
+def interrupted(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Deploy only the SKUad EC2 Web service.")
+    parser.add_argument("--dry-run", action="store_true", help="read current configuration and print the plan")
+    parser.add_argument("image_sha")
+    parser.add_argument("run_number")
+    args = parser.parse_args()
+    sha = args.image_sha.lower()
+    if not SHA_PATTERN.fullmatch(sha) or not re.fullmatch(r"[0-9]+", args.run_number):
+        parser.error("expected a 40-character hexadecimal image SHA and a positive CI run number")
+    try:
+        run = int(args.run_number)
+    except ValueError:
+        parser.error("invalid CI run number")
+    if run < 1:
+        parser.error("CI run number must be positive")
+    if os.geteuid() != 0:
+        raise DeploymentError("this command must be run as root")
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupted)
+    if args.dry_run and not LOCK.exists():
+        deploy(sha, run, dry_run=True)
+        return
+    flags = os.O_RDONLY if args.dry_run else os.O_RDWR | os.O_CREAT
+    with os.fdopen(os.open(LOCK, flags | os.O_NOFOLLOW, 0o660),
+                   "rb" if args.dry_run else "r+b") as lock:
+        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+            raise DeploymentError("EC2 deploy lock is not a regular file")
+        try:
+            fcntl.flock(lock, (fcntl.LOCK_SH if args.dry_run else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise DeploymentError("another deployment holds the EC2 deploy lock") from None
+        deploy(sha, run, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except DeploymentError as error:
+        print(f"Web deployment: {error}", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, KeyboardInterrupt):
+        print("Web deployment interrupted or unable to access its files.", file=sys.stderr)
+        sys.exit(1)
