@@ -1,4 +1,4 @@
-// SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연 숫자 상자, 요청 지점과 금액 열이 있음
+// SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연(숫자 상자, 상태 필터, 줄 배지), 요청 지점과 금액 열이 있음
 // 행 메뉴(⋮)는 없음(12/21). 승인, 거절, 출고는 줄을 눌러 연 상세에서
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
@@ -13,7 +13,7 @@ import {
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
-import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
+import { formatNumber, periodOf, seoulToday, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     DataTable,
     KpiTile,
@@ -26,16 +26,25 @@ import {
     type SelectOption,
 } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
-import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
+import {
+    DELAYED,
+    HQ_ORDER_LIST,
+    HQ_STATUS_OPTIONS,
+    SALES_ORDER_PERIOD,
+    isDelayed,
+    kpiToneOf,
+    statusesOf,
+} from '../model/salesOrderList'
 import { OrderRecoveryNotices } from './OrderRecoveryNotices'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 
 export function HqSalesOrderList() {
     const navigate = useNavigate()
     const list = useListParams(HQ_ORDER_LIST)
-    const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
+    // 지연은 다른 상태와 같이 고를 수 없어 지연이면 상태는 안 봄(PO-01과 같음, 12/21)
     const delayed = list.params.delayed === 'true'
+    const statuses = delayed ? undefined : statusesOf(list.params.statuses)
     const { page, size, sort, direction, keyword } = list.params
 
     // 지점 후보는 비활성 소속도 포함(폐점 지점의 지난 발주도 이름으로 보이게)
@@ -74,11 +83,18 @@ export function HqSalesOrderList() {
     // 눌린 모양은 기간을 안 봄(12/21). 대시보드 숫자는 기간 제한이 없어 이 목록을 365일로 여는데, 그때도 그 상자가 눌려 보이게
     const noOtherFilters = !keyword && !warehouseCode
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
-    const onlyDelayed = noOtherFilters && delayed && !statuses
+    const onlyDelayed = noOtherFilters && delayed
     const toggleStatus = (status: SalesOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
+
+    // 서버 delayed는 다른 조건과 '그리고'로만 걸려 '요청됨 또는 지연'을 못 받음. 그래서 지연은 혼자만(PO-01과 같음):
+    // 지연을 새로 고르면 다른 상태를 풀고, 지연이 있을 때 다른 상태를 고르면 지연을 풂
+    const changeStatuses = (values: string[]) => {
+        if (!delayed && values.includes(DELAYED)) list.setFilters({ statuses: [], delayed: 'true' })
+        else list.setFilters({ statuses: values.filter((value) => value !== DELAYED), delayed: undefined })
+    }
 
     // 상세에서 결과를 모르게 된 처리는 목록 위에도 띠로 보임
     const recovery = useOrderRecovery({
@@ -87,7 +103,7 @@ export function HqSalesOrderList() {
         isFetching: orders.isFetching,
         refetch: orders.refetch,
     })
-    const columns = makeColumns(branchLabelOf)
+    const columns = makeColumns(branchLabelOf, seoulToday())
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
@@ -140,9 +156,9 @@ export function HqSalesOrderList() {
                 <MultiSelect
                     label="상태"
                     icon={IconCircleCheck}
-                    values={statuses ?? []}
-                    options={SALES_ORDER_STATUS_OPTIONS}
-                    onChange={(values) => list.setFilter('statuses', values)}
+                    values={delayed ? [DELAYED] : (statuses ?? [])}
+                    options={HQ_STATUS_OPTIONS}
+                    onChange={changeStatuses}
                     emptyLabel="거절 · 취소 제외"
                     className="w-50"
                 />
@@ -176,9 +192,10 @@ export function HqSalesOrderList() {
     )
 }
 
-// 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
+// 화면이 넓으면 모든 열이 비율대로 늘어남(12/21). today는 지연 표시용(서울 기준 오늘)
 function makeColumns(
     branchLabelOf: (row: SalesOrderRow) => string,
+    today: string,
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
         { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => row.soNumber },
@@ -186,7 +203,18 @@ function makeColumns(
         // 이름이 없는 시드 주문은 상세처럼 사번
         { key: 'requester', header: '요청자', width: 120, render: (row) => row.requesterName ?? row.requesterEmployeeNumber },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
-        { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
+        // 지연이면 날짜도 빨갛게(PO-01 도착 예정일과 같음)
+        {
+            key: 'requestedDeliveryDate',
+            header: '도착 희망일',
+            width: 112,
+            render: (row) =>
+                isDelayed(row, today) ? (
+                    <span className="text-danger">{row.requestedDeliveryDate}</span>
+                ) : (
+                    (row.requestedDeliveryDate ?? '—')
+                ),
+        },
         { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
@@ -195,13 +223,27 @@ function makeColumns(
             width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
+        // 오른쪽 맞춤과 여백은 부품 목록 단가와 같음(12/21)
         {
             key: 'totalAmount',
             header: '총 금액 (원)',
             sortField: 'totalAmount',
             width: 128,
+            align: 'right',
+            className: 'pr-6',
             render: (row) => formatNumber(row.totalAmount),
         },
-        { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="HQ" /> },
+        // 지연은 서버 상태가 아니라 조건이라 상태는 그대로 두고 옆에 배지(PO-01과 같은 모양)
+        {
+            key: 'status',
+            header: '상태',
+            width: 136,
+            render: (row) => (
+                <span className="inline-flex items-center gap-2">
+                    <OrderStatusCell row={row} side="HQ" />
+                    {isDelayed(row, today) && <span className="rounded border border-danger px-2 py-px text-label text-danger">지연</span>}
+                </span>
+            ),
+        },
     ]
 }

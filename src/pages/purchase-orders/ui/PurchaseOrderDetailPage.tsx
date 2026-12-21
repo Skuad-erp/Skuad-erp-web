@@ -201,7 +201,8 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                         <th scope="col" className="text-left font-normal">
                             단위
                         </th>
-                        <th scope="col" className="text-left font-normal">
+                        {/* 금액 칸은 오른쪽 맞춤(12/21). 단가는 옆 주문 수량에 붙지 않게 오른쪽 여백 24 */}
+                        <th scope="col" className="pr-6 text-right font-normal">
                             단가 (원)
                         </th>
                         <th scope="col" className="text-left font-normal">
@@ -210,7 +211,7 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                         <th scope="col" className="text-left font-normal">
                             입고 수량
                         </th>
-                        <th scope="col" className="pr-6 text-left font-normal">
+                        <th scope="col" className="pr-6 text-right font-normal">
                             금액 (원)
                         </th>
                     </tr>
@@ -226,12 +227,12 @@ function LinesCard({ order }: { order: PurchaseOrderDetail }) {
                                 <UnitChip unit={line.unit} />
                             </td>
                             {/* 단가는 주문할 때 저장한 값 */}
-                            <td className="text-left text-body text-text">{formatNumber(line.unitPrice)}</td>
+                            <td className="pr-6 text-right text-body text-text">{formatNumber(line.unitPrice)}</td>
                             <td className="text-left text-body-strong text-text">{formatNumber(line.orderedQuantity)}</td>
                             <td className="text-left text-body text-text">
                                 {received ? formatNumber(line.receivedQuantity) : <span className="text-text-hint">—</span>}
                             </td>
-                            <td className="pr-6 text-left text-body-strong text-text">{formatNumber(line.lineAmount)}</td>
+                            <td className="pr-6 text-right text-body-strong text-text">{formatNumber(line.lineAmount)}</td>
                         </tr>
                     ))}
                 </tbody>

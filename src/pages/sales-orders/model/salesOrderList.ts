@@ -3,6 +3,7 @@ import {
     SALES_ORDER_DEFAULT_DAYS,
     SALES_ORDER_MAX_DAYS,
     SALES_ORDER_STATUSES,
+    type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
 import type { ListConfig, PeriodRule } from '@/shared/lib'
@@ -45,6 +46,19 @@ export const SALES_ORDER_STATUS_OPTIONS: readonly SelectOption<SalesOrderStatus>
     value,
     label: SALES_ORDER_STATUS_LABEL[value],
 }))
+
+// 지연(12/21, PO-01과 같게): 서버 상태가 아니라 도착 희망일이 서울 기준 오늘보다 이른 요청됨, 승인됨, 출고됨.
+// 목록 응답에는 PO와 달리 delayed가 없어 SO-API-02의 delayed 조건으로 줄마다 셈(서버가 주면 그 값으로 바꿈)
+export const DELAYED = 'DELAYED'
+export type HqListStatus = SalesOrderStatus | typeof DELAYED
+const OPEN_STATUSES: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED']
+export const isDelayed = (row: Pick<SalesOrderRow, 'status' | 'requestedDeliveryDate'>, today: string) =>
+    OPEN_STATUSES.includes(row.status) && row.requestedDeliveryDate !== null && row.requestedDeliveryDate < today
+
+// 본사 상태 필터 후보. 지연은 진행 중 상태의 조건이라 출고됨 바로 뒤
+export const HQ_STATUS_OPTIONS: readonly SelectOption<HqListStatus>[] = STATUS_ORDER.flatMap((status): HqListStatus[] =>
+    status === 'SHIPPED' ? [status, DELAYED] : [status],
+).map((value) => ({ value, label: value === DELAYED ? '지연' : SALES_ORDER_STATUS_LABEL[value] }))
 
 // SO-04 지점 목록 조건. 주소 이름은 API 파라미터 이름과 같음, 서버가 받는 정렬은 이 둘뿐
 export const BRANCH_ORDER_LIST = {

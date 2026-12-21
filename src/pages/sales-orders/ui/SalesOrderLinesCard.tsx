@@ -5,7 +5,8 @@ import { formatNumber } from '@/shared/lib'
 import { ColGroup, UnitChip, useColumnWidths } from '@/shared/ui'
 import { differenceOf, quantityByUnit } from '../model/salesOrderDetail'
 
-type Column = { key: string; header: string; width: number; render: (line: SalesOrderLine) => ReactNode }
+// align: 금액 칸만 오른쪽(12/21, 목록 표와 같음)
+type Column = { key: string; header: string; width: number; align?: 'right'; render: (line: SalesOrderLine) => ReactNode }
 
 // 부품(이름과 SKU 두 줄) 열의 1440 기준 폭. SO-03, SO-06, PO-03 품목 표와 같음
 const PART_WIDTH = 280
@@ -66,16 +67,20 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                   },
               ]
             : []),
-        { key: 'unitPrice', header: '단가 (원)', width: 128, render: (line) => formatNumber(line.unitPrice) },
+        { key: 'unitPrice', header: '단가 (원)', width: 128, align: 'right', render: (line) => formatNumber(line.unitPrice) },
         {
             key: 'amount',
             header: '금액 (원)',
             width: 144,
+            align: 'right',
             render: (line) => <span className="text-body-strong text-text">{formatNumber(line.lineAmount)}</span>,
         },
     ]
     // 부품 열은 따로 그려서 앞에 붙임. 너비는 1440 기준이고 넓은 화면에서는 모든 열이 비율대로 늘어남(12/21)
     const { tableRef, minWidth, widths } = useColumnWidths([{ width: PART_WIDTH }, ...columns])
+    // 오른쪽 맞춤 칸과 끝 칸은 오른쪽 여백 24. 단가가 옆 칸에 붙지 않고, 금액 끝이 아래 총 금액 끝과 맞음
+    const cellClass = (col: Column, i: number) =>
+        `${col.align === 'right' ? 'text-right' : 'text-left'} ${col.align === 'right' || i === columns.length - 1 ? 'pr-6' : ''}`
 
     return (
         <section aria-labelledby="so-lines-title" className="rounded-lg border border-divider bg-white">
@@ -101,7 +106,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                             <th
                                 key={col.key}
                                 scope="col"
-                                className={`font-normal text-left ${i === columns.length - 1 ? 'pr-6' : ''}`}
+                                className={`font-normal ${cellClass(col, i)}`}
                             >
                                 {col.header}
                             </th>
@@ -116,12 +121,7 @@ export function SalesOrderLinesCard({ order, isHq }: { order: SalesOrderDetail; 
                                 <p className="truncate text-caption text-text-secondary">{line.sku}</p>
                             </td>
                             {columns.map((col, i) => (
-                                <td
-                                    key={col.key}
-                                    className={`text-body text-text text-left ${
-                                        i === columns.length - 1 ? 'pr-6' : ''
-                                    }`}
-                                >
+                                <td key={col.key} className={`text-body text-text ${cellClass(col, i)}`}>
                                     {col.render(line)}
                                 </td>
                             ))}
