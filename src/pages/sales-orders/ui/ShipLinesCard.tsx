@@ -2,27 +2,25 @@
 // 출고 뒤 상세는 이미 줄어든 값이라 다시 빼면 틀려서, 승인됨일 때만 이 카드를 그림
 import { useWarehouseName, type SalesOrderDetail, type SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import { Card, UnitChip } from '@/shared/ui'
+import { Card, ColGroup, UnitChip, useColumnWidths } from '@/shared/ui'
 
 // 음수 앞은 U+2212 빼기 기호
 const signed = (value: number) => (value < 0 ? `−${formatNumber(-value)}` : formatNumber(value))
 
+// 부품, 단위, 출고 수량, 현재고, 출고 후. 1440 기준 폭이고 넓은 화면에서는 모든 열이 비율대로 늘어남(12/21)
+const COLUMN_WIDTHS = [{ width: 280 }, { width: 80 }, { width: 112 }, { width: 112 }, { width: 224 }]
+
 export function ShipLinesCard({ order }: { order: SalesOrderDetail }) {
     const fromName = useWarehouseName()(order.fromWarehouseCode)
+    const { tableRef, minWidth, widths } = useColumnWidths(COLUMN_WIDTHS)
     return (
         <Card
             title="출고 품목"
             badge={`${order.lines.length}품목`}
             hint={`요청 수량 전량 출고, 현재고는 ${fromName} 기준`}
         >
-            <table className="w-full table-fixed border-collapse">
-                <colgroup>
-                    <col />
-                    <col className="w-20" />
-                    <col className="w-28" />
-                    <col className="w-28" />
-                    <col className="w-56" />
-                </colgroup>
+            <table ref={tableRef} className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                <ColGroup widths={widths} />
                 <thead className="bg-surface-subtle text-caption text-text-secondary">
                     <tr className="h-9">
                         <th scope="col" className="pl-6 text-left font-normal">

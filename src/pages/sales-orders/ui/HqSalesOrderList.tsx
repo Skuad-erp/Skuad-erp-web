@@ -1,4 +1,5 @@
 // SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연 숫자 상자, 요청 지점과 금액 열이 있음
+// 행 메뉴(⋮)는 없음(12/21). 승인, 거절, 출고는 줄을 눌러 연 상세에서
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -12,7 +13,6 @@ import {
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
-import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     DataTable,
@@ -20,20 +20,18 @@ import {
     MultiSelect,
     PeriodFilter,
     ResetButton,
-    RowMenu,
     SearchInput,
     Select,
     type Column,
-    type RowMenuItem,
     type SelectOption,
 } from '@/shared/ui'
-import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { useOrderRecovery } from '../model/orderRecovery'
+import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
+import { OrderRecoveryNotices } from './OrderRecoveryNotices'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
-import { useOrderRowActions } from './useOrderRowActions'
 
 export function HqSalesOrderList() {
     const navigate = useNavigate()
-    const user = useAuthStore((s) => s.user)
     const list = useListParams(HQ_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
@@ -73,7 +71,8 @@ export function HqSalesOrderList() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
     // 숫자 상자를 누르면 그 조건만 남기고, 다시 누르면 기본 조건으로. 지연은 상태와 따로 켜는 조건
-    const noOtherFilters = !keyword && !warehouseCode && !period.query.startDate && !period.query.endDate
+    // 눌린 모양은 기간을 안 봄(12/21). 대시보드 숫자는 기간 제한이 없어 이 목록을 365일로 여는데, 그때도 그 상자가 눌려 보이게
+    const noOtherFilters = !keyword && !warehouseCode
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleStatus = (status: SalesOrderStatus) =>
@@ -81,18 +80,14 @@ export function HqSalesOrderList() {
     const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
 
-    const rowActions = useOrderRowActions({
-        view: {
-            dataUpdatedAt: orders.dataUpdatedAt,
-            isError: orders.isError,
-            isFetching: orders.isFetching,
-            refetch: orders.refetch,
-        },
-        user,
-        branchOf: (row) => ({ code: row.branchCode, label: branchLabelOf(row) }),
+    // 상세에서 결과를 모르게 된 처리는 목록 위에도 띠로 보임
+    const recovery = useOrderRecovery({
+        dataUpdatedAt: orders.dataUpdatedAt,
+        isError: orders.isError,
+        isFetching: orders.isFetching,
+        refetch: orders.refetch,
     })
-    // 메뉴가 주문별 잠금을 읽어서 렌더마다 만듦
-    const columns = makeColumns(branchLabelOf, rowActions.menuItems)
+    const columns = makeColumns(branchLabelOf)
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
@@ -101,7 +96,7 @@ export function HqSalesOrderList() {
                 <h1 className="text-title text-text">발주 요청</h1>
             </div>
 
-            {/* 숫자 상자는 필터와 상관없이 최근 90일 */}
+            {/* 숫자 상자는 필터와 상관없이 최근 90일. 숫자 색은 상태 점과 같게(지연은 상태가 아니라 빨강) */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
                 <KpiTile
@@ -111,7 +106,7 @@ export function HqSalesOrderList() {
                     onRetry={refresh}
                     onClick={() => toggleStatus('REQUESTED')}
                     selected={only('REQUESTED')}
-                    valueTone={kpi && kpi.requestedCount > 0 ? 'warning' : undefined}
+                    valueTone={kpiToneOf('HQ', 'REQUESTED', kpi?.requestedCount)}
                 />
                 <KpiTile
                     label="출고 대기"
@@ -120,7 +115,7 @@ export function HqSalesOrderList() {
                     onRetry={refresh}
                     onClick={() => toggleStatus('APPROVED')}
                     selected={only('APPROVED')}
-                    valueTone={kpi && kpi.approvedCount > 0 ? 'primary' : undefined}
+                    valueTone={kpiToneOf('HQ', 'APPROVED', kpi?.approvedCount)}
                 />
                 <KpiTile
                     label="지연"
@@ -165,7 +160,7 @@ export function HqSalesOrderList() {
                 <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
-            {rowActions.notices}
+            <OrderRecoveryNotices recovery={recovery} retrying={orders.isFetching} />
             <DataTable
                 label="발주 목록"
                 columns={columns}
@@ -177,21 +172,19 @@ export function HqSalesOrderList() {
                 onRowClick={(row) => navigate(`/sales-orders/${row.soNumber}`)}
                 emptyHint="최근 90일 기준"
             />
-            {rowActions.dialogs}
         </div>
     )
 }
 
-// 너비는 요청자만 비워 남은 폭을 갖게 함
+// 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
 function makeColumns(
     branchLabelOf: (row: SalesOrderRow) => string,
-    menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'totalQuantity' | 'totalAmount'>[] {
     return [
         { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => row.soNumber },
         { key: 'branch', header: '요청 지점', width: 160, render: (row) => branchLabelOf(row) },
         // 이름이 없는 시드 주문은 상세처럼 사번
-        { key: 'requester', header: '요청자', render: (row) => row.requesterName ?? row.requesterEmployeeNumber },
+        { key: 'requester', header: '요청자', width: 120, render: (row) => row.requesterName ?? row.requesterEmployeeNumber },
         { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         { key: 'requestedDeliveryDate', header: '도착 희망일', width: 112, render: (row) => row.requestedDeliveryDate ?? '—' },
         { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
@@ -210,16 +203,5 @@ function makeColumns(
             render: (row) => formatNumber(row.totalAmount),
         },
         { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="HQ" /> },
-        {
-            key: 'menu',
-            header: '',
-            align: 'right',
-            width: 56,
-            // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
-            render: (row) => {
-                const items = menuItems(row)
-                return items.length > 0 && <RowMenu label={`${row.soNumber} 메뉴`} items={items} />
-            },
-        },
     ]
 }

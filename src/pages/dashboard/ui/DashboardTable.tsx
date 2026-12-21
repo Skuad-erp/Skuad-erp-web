@@ -2,13 +2,13 @@
 // rowTo를 주면 줄 어디를 눌러도 그 주소로 감(12/20). 키보드와 새 탭 열기는 첫 칸 링크로
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Button, StateMessage } from '@/shared/ui'
+import { Button, ColGroup, StateMessage, useColumnWidths } from '@/shared/ui'
 
 export type DashboardColumn<T> = {
     key: string
     header: string
     render: (row: T) => ReactNode
-    width?: number // px. 안 준 열 하나가 남은 폭을 가짐
+    width: number // 1440 화면에서의 폭(px). 카드가 넓어지면 모든 열이 비율대로 늘어남(12/21)
     tone?: 'strong' | 'muted'
 }
 
@@ -28,6 +28,8 @@ const SKELETON_ROWS = 3
 
 export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error, rowTo }: DashboardTableProps<T>) {
     const navigate = useNavigate()
+    // 오류, 0건으로 표를 안 그려도 훅은 늘 부름(훅 순서 규칙)
+    const { tableRef, minWidth, widths } = useColumnWidths(columns)
     if (error) {
         return (
             <StateMessage
@@ -47,14 +49,20 @@ export function DashboardTable<T>({ label, columns, rows, rowKey, empty, error, 
     return (
         // 줄이 많으면 이 안에서만 스크롤. 최대 높이는 할 일 카드와 같게 맞춰 두 카드 아래가 맞음
         <div className="max-h-98 overflow-auto">
-            <table aria-label={label} aria-busy={rows === undefined} className="w-full table-fixed border-collapse">
+            <table
+                ref={tableRef}
+                aria-label={label}
+                aria-busy={rows === undefined}
+                className="w-full table-fixed border-collapse"
+                style={{ minWidth }}
+            >
+                <ColGroup widths={widths} />
                 <thead className="sticky top-0 bg-divider">
                     <tr>
                         {columns.map((col) => (
                             <th
                                 key={col.key}
                                 scope="col"
-                                style={{ width: col.width }}
                                 className={`h-10 ${CELL_X} truncate text-left text-caption-strong text-text-secondary`}
                             >
                                 {col.header}

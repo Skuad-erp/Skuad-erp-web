@@ -19,7 +19,7 @@ export function DelayedOrdersCard() {
     // 한쪽만 실패하면 0건이어도 '늦은 주문이 없다'고 하지 않음(실패한 쪽에 있을 수 있어서)
     const oneFailed = !loading && purchaseFailed !== salesFailed
 
-    // 카드 폭이 좁아 고정 열을 줄여 품목에 폭을 남김(넘치면 품목만 말줄임)
+    // 카드 폭이 좁아 다른 열을 줄여 품목에 폭을 남김(넘치면 품목만 말줄임). 합 544는 1440에서 스크롤 막대가 생겨도 들어가는 폭
     // 구분(PO, SO) 열은 없음: 주문번호가 PO-, SO-로 시작해 같은 정보
     const columns: DashboardColumn<DelayedRow>[] = [
         {
@@ -39,7 +39,7 @@ export function DelayedOrdersCard() {
         },
         // PO는 도착 예정일, SO는 도착 희망일
         { key: 'due', header: '예정일', tone: 'muted', width: 96, render: (row) => row.dueDate },
-        { key: 'items', header: '품목', render: (row) => row.itemSummary },
+        { key: 'items', header: '품목', width: 144, render: (row) => row.itemSummary },
         {
             key: 'delay',
             header: '지연',

@@ -2,7 +2,7 @@
 import { Controller, type Control } from 'react-hook-form'
 import type { SalesOrderDetail, SalesOrderLine } from '@/shared/api'
 import { formatNumber } from '@/shared/lib'
-import { Card, StatusDot, UnitChip } from '@/shared/ui'
+import { Card, ColGroup, StatusDot, UnitChip, useColumnWidths } from '@/shared/ui'
 import type { ArriveFormValues } from '../model/arriveForm'
 import { DifferenceText } from './SalesOrderLinesCard'
 
@@ -14,7 +14,11 @@ type ArriveLinesCardProps = {
     fixed: boolean // 결과를 모른 도착의 수량으로 고정(읽기 전용)
 }
 
+// 부품, 단위, 출고 수량, 도착 수량, 차이, 상태. 1440 기준 폭이고 넓은 화면에서는 입력칸 말고 비율대로 늘어남(12/21)
+const COLUMN_WIDTHS = [{ width: 280 }, { width: 80 }, { width: 112 }, { width: 208, fixed: true }, { width: 96 }, { width: 144 }]
+
 export function ArriveLinesCard({ order, control, differences, differenceCount, fixed }: ArriveLinesCardProps) {
+    const { tableRef, minWidth, widths } = useColumnWidths(COLUMN_WIDTHS)
     return (
         <Card
             title="도착 품목 확인"
@@ -22,15 +26,8 @@ export function ArriveLinesCard({ order, control, differences, differenceCount, 
             warningBadge={differenceCount > 0 ? `차이 ${differenceCount}품목` : undefined}
             hint="출고 수량으로 미리 입력, 실제 받은 수량으로 수정"
         >
-            <table className="w-full table-fixed border-collapse">
-                <colgroup>
-                    <col />
-                    <col className="w-20" />
-                    <col className="w-28" />
-                    <col className="w-52" />
-                    <col className="w-24" />
-                    <col className="w-36" />
-                </colgroup>
+            <table ref={tableRef} className="w-full table-fixed border-collapse" style={{ minWidth }}>
+                <ColGroup widths={widths} />
                 <thead className="bg-surface-subtle text-caption text-text-secondary">
                     <tr className="h-9">
                         <th scope="col" className="pl-6 text-left font-normal">

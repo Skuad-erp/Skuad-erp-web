@@ -25,7 +25,7 @@ import {
     type Column,
     type RowMenuItem,
 } from '@/shared/ui'
-import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
@@ -80,7 +80,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 </Button>
             </div>
 
-            {/* 숫자 상자는 필터와 상관없이 최근 90일. 도착 대기가 있으면 남색(지점이 할 일) */}
+            {/* 숫자 상자는 필터와 상관없이 최근 90일. 숫자 색은 상태 점과 같게 */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
                 <KpiTile
@@ -90,6 +90,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('REQUESTED')}
                     selected={only('REQUESTED')}
+                    valueTone={kpiToneOf('BRANCH', 'REQUESTED', kpi?.requestedCount)}
                 />
                 <KpiTile
                     label="출고 대기"
@@ -98,6 +99,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('APPROVED')}
                     selected={only('APPROVED')}
+                    valueTone={kpiToneOf('BRANCH', 'APPROVED', kpi?.approvedCount)}
                 />
                 <KpiTile
                     label="도착 대기"
@@ -106,7 +108,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('SHIPPED')}
                     selected={only('SHIPPED')}
-                    valueTone={kpi && kpi.shippedCount > 0 ? 'primary' : undefined}
+                    valueTone={kpiToneOf('BRANCH', 'SHIPPED', kpi?.shippedCount)}
                 />
             </div>
 
@@ -158,7 +160,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     )
 }
 
-// 너비는 도착 희망일만 비워 남은 폭을 갖게 함
+// 1440 기준 너비. 화면이 넓으면 ⋮ 말고 모든 열이 비율대로 늘어남(12/21, 전에는 늘려 둔 고정 폭과 도착 희망일이 남은 폭)
 function makeColumns(
     menuItems: (row: SalesOrderRow) => RowMenuItem[],
 ): readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] {
@@ -167,27 +169,28 @@ function makeColumns(
             key: 'soNumber',
             header: '요청번호',
             tone: 'strong',
-            width: 256,
+            width: 144,
             render: (row) => row.soNumber,
         },
-        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 192, render: (row) => row.requestedDate },
+        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
         {
             key: 'requestedDeliveryDate',
             header: '도착 희망일',
             sortField: 'requestedDeliveryDate',
+            width: 120,
             render: (row) => row.requestedDeliveryDate ?? '—',
         },
-        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 96, render: (row) => formatNumber(row.lineCount) },
+        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         {
             key: 'totalQuantity',
             header: '총 수량',
-            width: 160,
+            width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
         {
             key: 'status',
             header: '상태',
-            width: 144,
+            width: 112,
             render: (row) => <OrderStatusCell row={row} side="BRANCH" />,
         },
         {
@@ -195,6 +198,7 @@ function makeColumns(
             header: '',
             align: 'right',
             width: 56,
+            fixed: true,
             // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
             render: (row) => {
                 const items = menuItems(row)

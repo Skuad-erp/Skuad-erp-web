@@ -27,7 +27,7 @@ export function TodoCard() {
             render: (row) => row.soNumber,
         },
         { key: 'branch', header: '요청 지점', width: 120, render: (row) => warehouseName(row.toWarehouseCode) },
-        { key: 'items', header: '품목', render: (row) => row.itemSummary },
+        { key: 'items', header: '품목', width: 192, render: (row) => row.itemSummary },
         // 승인일 없는 시드는 null
         { key: 'date', header: text.dateHeader, tone: 'muted', width: 112, render: (row) => row.referenceDate ?? '—' },
     ]

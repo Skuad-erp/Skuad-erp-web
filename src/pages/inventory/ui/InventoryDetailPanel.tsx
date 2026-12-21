@@ -70,11 +70,12 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
             </div>
 
             <h3 className="mt-4 px-4 text-body-strong text-text">창고별 재고</h3>
-            <div className="px-4">
+            {/* 표는 패널 폭 그대로 두고 첫 칸, 끝 칸 안쪽에 16을 줌. 고른 줄 배경이 패널 끝까지 이어지게(12/21, 전에는 좌우 여백에서 끊겨 보임) */}
+            <div>
                 <table className="mt-2 w-full table-fixed border-collapse">
                     <thead>
                         <tr className="border-b border-divider text-caption text-text-secondary">
-                            <th scope="col" className="w-23 pb-1 text-left font-normal">
+                            <th scope="col" className="w-27 pb-1 pl-4 text-left font-normal">
                                 창고
                             </th>
                             <th scope="col" className="w-28 pb-1 text-left font-normal">
@@ -84,11 +85,11 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                             <th scope="col" className="w-15 pb-1 text-left font-normal">
                                 안전재고
                             </th>
-                            <th scope="col" className="pb-1 pl-2 text-left font-normal">
+                            <th scope="col" className="pb-1 pl-2 text-left font-normal last:pr-4">
                                 상태
                             </th>
                             {canEdit && (
-                                <th scope="col" className="w-10 pb-1">
+                                <th scope="col" className="w-14 pr-4 pb-1">
                                     <span className="sr-only">안전재고 수정</span>
                                 </th>
                             )}
@@ -114,7 +115,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
                 </table>
                 {/* 상세 응답에 부품 기본값이 없어 숫자는 안 보임 */}
                 {editingCode && (
-                    <p id={helpId} className="mt-2 text-caption text-text-secondary">
+                    <p id={helpId} className="mt-2 px-4 text-caption text-text-secondary">
                         비우면 부품 기본 안전재고 적용
                     </p>
                 )}
@@ -207,9 +208,9 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
     }
 
     return (
-        // 표에서 고른 줄의 창고는 배경으로 표시(첫 칸이 말줄임이라 표 목록 같은 막대는 잘림)
+        // 표에서 고른 줄의 창고는 배경으로 표시(첫 칸이 말줄임이라 표 목록 같은 막대는 잘림). 배경은 패널 끝까지
         <tr aria-current={selected || undefined} className={`h-11 border-b border-divider ${selected ? 'bg-surface-subtle' : ''}`}>
-            <td className="truncate text-body text-text">{row.warehouseName}</td>
+            <td className="truncate pl-4 text-body text-text">{row.warehouseName}</td>
             <td>
                 <span className="flex items-center gap-1">
                     <span aria-hidden className="h-2 w-18 shrink-0">
@@ -244,7 +245,7 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
                     formatNumber(row.safetyStock)
                 )}
             </td>
-            <td className="pl-2">
+            <td className="pl-2 last:pr-4">
                 {editing ? (
                     <button type="button" onClick={finish} className="cursor-pointer text-body text-text-secondary">
                         취소
@@ -254,7 +255,7 @@ function WarehouseStockRow({ sku, row, maxStock, selected, canEdit, helpId, edit
                 )}
             </td>
             {canEdit && (
-                <td className="text-right">
+                <td className="pr-4 text-right">
                     {editing ? (
                         // 요청 중에는 [저장]만 잠금(이중 저장 방지)
                         <button

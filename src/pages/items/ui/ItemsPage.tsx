@@ -219,7 +219,7 @@ const dateOf = (value: string) => value.slice(0, 10)
 type RowManage = { edit: (row: ItemRow) => void; toggle: (row: ItemRow) => void }
 
 // 단가는 서버 정렬 값에 없어 정렬 안 됨. 변경 권한이 없으면 상태는 글자만, [수정] 열 없음
-// 너비는 부품명만 비워 남은 폭을 갖게 함. 상태는 [수정] 바로 앞(창고, 공급사와 같은 자리, 12/20)
+// 상태는 [수정] 바로 앞(창고, 공급사와 같은 자리, 12/20). 둘은 붙어 있게 고정, 나머지는 넓어지면 비율대로 늘어남(12/21)
 function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSortField>[] {
     const columns: Column<ItemRow, ItemSortField>[] = [
         { key: 'sku', header: 'SKU', sortField: 'sku', tone: 'muted', width: 168, render: (row) => row.sku },
@@ -228,6 +228,7 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             header: '부품명',
             sortField: 'name',
             tone: 'strong',
+            width: 160,
             // 넘치면 말줄임, 마우스를 올리면 전체
             render: (row) => (
                 <span className="block truncate" title={row.name}>
@@ -252,6 +253,7 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             header: '상태',
             sortField: 'active',
             width: 88,
+            fixed: true,
             render: (row) => <ActiveStatus active={row.active} name={row.sku} onToggle={manage ? () => manage.toggle(row) : undefined} />,
         },
     ]
@@ -261,6 +263,7 @@ function makeColumns(manage: RowManage | null): readonly Column<ItemRow, ItemSor
             key: 'edit',
             header: '',
             width: 72,
+            fixed: true,
             render: (row) => (
                 <TextAction label={`${row.sku} 수정`} onClick={() => manage.edit(row)}>
                     수정

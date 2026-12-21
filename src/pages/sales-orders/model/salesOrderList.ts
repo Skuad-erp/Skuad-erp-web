@@ -28,6 +28,17 @@ export const SALES_ORDER_STATUS_TONE: Record<OrderSide, Record<SalesOrderStatus,
     BRANCH: { REQUESTED: 'default', APPROVED: 'default', SHIPPED: 'warning', RECEIVED: 'success', REJECTED: 'danger', CANCELED: 'muted' },
 }
 
+// 숫자 상자의 숫자 색. 1건 이상이면 그 상태의 목록 점과 같은 색
+const KPI_TONE = {
+    default: 'primary-vivid',
+    success: 'success',
+    warning: 'warning',
+    danger: 'danger',
+    muted: 'muted',
+} as const satisfies Record<StatusTone, string>
+export const kpiToneOf = (side: OrderSide, status: SalesOrderStatus, count: number | undefined) =>
+    count ? KPI_TONE[SALES_ORDER_STATUS_TONE[side][status]] : undefined
+
 // 상태 필터 후보는 진행 순서로. 여러 개 고르는 칸이라 색 점은 안 그림
 const STATUS_ORDER: readonly SalesOrderStatus[] = ['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED', 'REJECTED', 'CANCELED']
 export const SALES_ORDER_STATUS_OPTIONS: readonly SelectOption<SalesOrderStatus>[] = STATUS_ORDER.map((value) => ({
