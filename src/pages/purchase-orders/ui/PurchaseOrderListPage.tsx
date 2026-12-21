@@ -250,8 +250,16 @@ function makeColumns(canEdit: (row: PurchaseOrderRow) => boolean): readonly Colu
         },
         { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
         { key: 'totalQuantity', header: '총 수량', width: 112, render: (row) => <TotalQuantityCell row={row} /> },
-        // 금액 단위는 머리에만(부품 목록 단가와 같음)
-        { key: 'totalAmount', header: '총금액 (원)', sortField: 'totalAmount', width: 128, render: (row) => formatNumber(row.totalAmount) },
+        // 금액 단위는 머리에만. 오른쪽 맞춤과 여백은 부품 목록 단가와 같음(12/21)
+        {
+            key: 'totalAmount',
+            header: '총금액 (원)',
+            sortField: 'totalAmount',
+            width: 128,
+            align: 'right',
+            className: 'pr-6',
+            render: (row) => formatNumber(row.totalAmount),
+        },
         {
             key: 'status',
             header: '상태',

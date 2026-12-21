@@ -13,7 +13,7 @@ export type Column<T, S extends string = string> = {
     header: string
     render: (row: T) => ReactNode
     sortField?: S // 있으면 머리줄로 정렬(API 정렬 필드 이름)
-    align?: 'right' // 행 메뉴 칸과 금액 칸(IM-01 단가, 12/21). 그 밖의 글자와 숫자는 왼쪽
+    align?: 'right' // 행 메뉴 칸과 금액 칸(12/21, 자릿수가 세로로 맞게). 그 밖의 글자와 숫자는 왼쪽
     tone?: 'strong' | 'muted' // 강조(부품명 등), 보조(SKU 등)
     // 1440 화면에서의 열 너비(px). 표가 더 넓으면 고정이 아닌 열이 비율대로 늘어남(useColumnWidths)
     width: number
@@ -123,13 +123,13 @@ export function DataTable<T, S extends string>({
                                             col.header
                                         ) : (
                                             // 정렬할 수 있는 열은 늘 화살표 자리를 둠. 정렬 전에는 흐린 위아래 화살표라 눌러 볼 수 있는 열이 보이고,
-                                            // 정렬해도 글자가 움직이지 않음
+                                            // 정렬해도 글자가 움직이지 않음. 오른쪽 맞춤 열은 화살표를 글자 앞에 둬 머리 글자 끝이 숫자 끝과 맞게
                                             <button
                                                 type="button"
                                                 onClick={() => list.toggleSort(field)}
                                                 className={`inline-flex max-w-full cursor-pointer items-center gap-1 align-middle ${
-                                                    sorted ? 'text-text' : ''
-                                                }`}
+                                                    col.align === 'right' ? 'flex-row-reverse' : ''
+                                                } ${sorted ? 'text-text' : ''}`}
                                             >
                                                 <span className="truncate">{col.header}</span>
                                                 <SortIcon sorted={sorted ? direction : null} />

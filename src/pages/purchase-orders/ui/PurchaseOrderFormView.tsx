@@ -402,8 +402,8 @@ export function PurchaseOrderFormView({ order }: PurchaseOrderFormViewProps) {
                                 <th scope="col" className="pl-6 text-left font-normal">부품</th>
                                 <th scope="col" className="pl-6 font-normal"><span className="block w-14 text-left">단위</span></th>
                                 <th scope="col" className="pl-6 text-left font-normal">주문 수량</th>
-                                <th scope="col" className="pl-6 text-left font-normal">단가 (원)</th>
-                                <th scope="col" className="pr-4 pl-6 text-left font-normal">금액 (원)</th>
+                                <th scope="col" className="pl-6 text-right font-normal">단가 (원)</th>
+                                <th scope="col" className="pr-4 pl-6 text-right font-normal">금액 (원)</th>
                                 <th scope="col"><span className="sr-only">삭제</span></th>
                             </tr>
                         </thead>

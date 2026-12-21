@@ -291,8 +291,8 @@ function RequestFormView({ name, employeeNumber, tenancyCode }: RequestFormViewP
                             <th scope="col" className="pl-6 text-left font-normal">현재고</th>
                             <th scope="col" className="pl-6 text-left font-normal">안전재고</th>
                             <th scope="col"><span className="sr-only">안내</span></th>
-                            <th scope="col" className="pl-6 text-left font-normal">단가 (원)</th>
-                            <th scope="col" className="pr-4 pl-6 text-left font-normal">금액 (원)</th>
+                            <th scope="col" className="pl-6 text-right font-normal">단가 (원)</th>
+                            <th scope="col" className="pr-4 pl-6 text-right font-normal">금액 (원)</th>
                             <th scope="col"><span className="sr-only">삭제</span></th>
                         </tr>
                     </thead>

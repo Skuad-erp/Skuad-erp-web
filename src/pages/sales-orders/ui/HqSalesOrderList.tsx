@@ -195,11 +195,14 @@ function makeColumns(
             width: 112,
             render: (row) => <TotalQuantityCell row={row} />,
         },
+        // 오른쪽 맞춤과 여백은 부품 목록 단가와 같음(12/21)
         {
             key: 'totalAmount',
             header: '총 금액 (원)',
             sortField: 'totalAmount',
             width: 128,
+            align: 'right',
+            className: 'pr-6',
             render: (row) => formatNumber(row.totalAmount),
         },
         { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="HQ" /> },
