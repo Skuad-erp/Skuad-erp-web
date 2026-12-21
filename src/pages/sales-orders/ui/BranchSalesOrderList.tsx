@@ -25,7 +25,7 @@ import {
     type Column,
     type RowMenuItem,
 } from '@/shared/ui'
-import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
@@ -80,7 +80,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 </Button>
             </div>
 
-            {/* 숫자 상자는 필터와 상관없이 최근 90일. 도착 대기가 있으면 남색(지점이 할 일) */}
+            {/* 숫자 상자는 필터와 상관없이 최근 90일. 숫자 색은 상태 점과 같게 */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
                 <KpiTile
@@ -90,6 +90,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('REQUESTED')}
                     selected={only('REQUESTED')}
+                    valueTone={kpiToneOf('BRANCH', 'REQUESTED', kpi?.requestedCount)}
                 />
                 <KpiTile
                     label="출고 대기"
@@ -98,6 +99,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('APPROVED')}
                     selected={only('APPROVED')}
+                    valueTone={kpiToneOf('BRANCH', 'APPROVED', kpi?.approvedCount)}
                 />
                 <KpiTile
                     label="도착 대기"
@@ -106,7 +108,7 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     onRetry={refresh}
                     onClick={() => toggleStatus('SHIPPED')}
                     selected={only('SHIPPED')}
-                    valueTone={kpi && kpi.shippedCount > 0 ? 'primary' : undefined}
+                    valueTone={kpiToneOf('BRANCH', 'SHIPPED', kpi?.shippedCount)}
                 />
             </div>
 

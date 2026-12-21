@@ -26,7 +26,7 @@ import {
     type SelectOption,
 } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
-import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, statusesOf } from '../model/salesOrderList'
+import { HQ_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
 import { OrderRecoveryNotices } from './OrderRecoveryNotices'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 
@@ -95,7 +95,7 @@ export function HqSalesOrderList() {
                 <h1 className="text-title text-text">발주 요청</h1>
             </div>
 
-            {/* 숫자 상자는 필터와 상관없이 최근 90일 */}
+            {/* 숫자 상자는 필터와 상관없이 최근 90일. 숫자 색은 상태 점과 같게(지연은 상태가 아니라 빨강) */}
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
                 <KpiTile label="전체 요청" value={kpi?.totalCount} isError={summary.isError} onRetry={refresh} onClick={() => list.resetFilters()} />
                 <KpiTile
@@ -105,7 +105,7 @@ export function HqSalesOrderList() {
                     onRetry={refresh}
                     onClick={() => toggleStatus('REQUESTED')}
                     selected={only('REQUESTED')}
-                    valueTone={kpi && kpi.requestedCount > 0 ? 'warning' : undefined}
+                    valueTone={kpiToneOf('HQ', 'REQUESTED', kpi?.requestedCount)}
                 />
                 <KpiTile
                     label="출고 대기"
@@ -114,7 +114,7 @@ export function HqSalesOrderList() {
                     onRetry={refresh}
                     onClick={() => toggleStatus('APPROVED')}
                     selected={only('APPROVED')}
-                    valueTone={kpi && kpi.approvedCount > 0 ? 'primary' : undefined}
+                    valueTone={kpiToneOf('HQ', 'APPROVED', kpi?.approvedCount)}
                 />
                 <KpiTile
                     label="지연"
