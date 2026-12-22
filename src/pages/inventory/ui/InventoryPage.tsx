@@ -64,13 +64,12 @@ export function InventoryPage() {
     // 닫히는 동안에도 보던 부품을 그림
     const panelSku = useSlidePanelValue(selectedSku)
     const detail = useStockItemDetail(panelSku)
-    // 줄을 누르면 패널을 열고, 고른 줄을 다시 누르면 닫음. replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
-    const select = (row: StockRow) => {
-        const same = row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode
+    // replace로 바꿈(뒤로 가기에 고른 줄마다 쌓이지 않게)
+    const setSelected = (row: StockRow | null) =>
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev)
-                if (same) {
+                if (row === null) {
                     next.delete('selected')
                     next.delete('selectedWarehouse')
                 } else {
@@ -81,7 +80,9 @@ export function InventoryPage() {
             },
             { replace: true },
         )
-    }
+    // 줄을 누르면 패널을 열고, 고른 줄을 다시 누르면 닫음(패널의 X로도 닫음)
+    const select = (row: StockRow) =>
+        setSelected(row.sku === selectedRow?.sku && row.warehouseCode === selectedRow.warehouseCode ? null : row)
 
     // [새로고침], [다시 시도]: 재고 키 전체를 무효화(새로고침한 목록 옆에 다른 시점의 수량이 섞여 보이지 않게)
     const queryClient = useQueryClient()
@@ -216,6 +217,7 @@ export function InventoryPage() {
                             selectedWarehouseCode={selectedRow?.warehouseCode}
                             error={detail.error}
                             onRetry={() => void detail.refetch()}
+                            onClose={() => setSelected(null)}
                             onAdjust={canAdjust ? openAdjust : undefined}
                         />
                     )}
