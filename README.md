@@ -1,7 +1,7 @@
 # SKUad ERP 웹
 
 현대 파츠 통합 부품 ERP의 웹 화면이다. 본사와 지점이 한 사이트를 쓰고, 권한(5종)과 소속(본사, 지점)에 따라 메뉴, 주소, 데이터 범위가 나뉜다.
-백엔드 서비스 6개(User/Auth, Item, Inventory, Procurement, Sales, Notification)는 API Gateway 하나로 부른다.
+백엔드 서비스 5개(User/Auth, Item, Inventory, Procurement, Sales)는 API Gateway 하나로 부른다.
 
 - 배포 주소: https://skuaderp.com
 - 관련 레포: [Infra(Gateway, Compose)](https://github.com/Skuad-erp/Skuad-erp-B-Infra), [모바일](https://github.com/Skuad-erp/Skuad-erp-mobile),
@@ -85,7 +85,7 @@ src/
 ## 설계에서 정한 것
 
 - **화면과 API를 같은 주소로**: Refresh 토큰은 httpOnly 쿠키(SameSite=Strict, Secure, Path `/api/auth/web`)라서 화면과 Gateway가 같은 사이트일 때만 실린다.
-  그래서 개발은 Vite 프록시, Docker 배포는 nginx, Vercel은 `vercel.json`이 `/api`를 Gateway로 넘긴다. Access 토큰은 메모리에만 둔다.
+  그래서 개발(Vite 프록시), 로컬 Compose(nginx), 운영(EC2) 모두 화면과 같은 주소의 `/api`로 부르고, 서버 쪽에서 Gateway로 넘긴다. Access 토큰은 메모리에만 둔다.
 - **401이면 재발급 한 번**: 여러 요청이 동시에 401을 받아도 재발급은 한 번만 하고(탭 사이도 `navigator.locks`로 한 번), 원래 요청을 다시 보낸다.
   재발급도 401이면 로그인 화면으로 간다. 앱을 열 때 재발급 응답이 없으면 로그인 여부를 모르니 로그아웃시키지 않고 '다시 시도' 화면을 보인다.
 - **서버 데이터와 로그인 정보를 나눈다**: 서버 데이터는 TanStack Query에만 두고 스토어에 복사하지 않는다.
@@ -136,15 +136,15 @@ API_PROXY_TARGET=http://127.0.0.1:18080   # 로컬 Compose의 Gateway
 
 ## 배포
 
-### Vercel
+### 운영(EC2)
 
-- 주소: https://skuaderp.com (Vercel 기본 주소 https://skuad-erp-web.vercel.app 도 같은 배포)
-- 도메인 DNS는 인프라 담당이 관리한다. 웹 `skuaderp.com`은 Vercel, Gateway `api.skuaderp.com`은 백엔드 서버를 가리킨다.
-- `vercel.json`이 `/api/:path*`를 Gateway로 넘기고, 나머지 주소는 `index.html`을 준다(새로고침, 주소 직접 입력). 보안 헤더와 `/assets/` 1년 캐시도 여기서 정한다.
-- Vercel 무료 플랜은 GitHub 조직 레포를 연결할 수 없어 개인 계정 fork를 연결했다. main에 머지한 뒤 fork에서 **Sync fork**를 누르면 다시 배포된다.
-- Vercel 환경 변수는 넣지 않는다. `VITE_API_BASE_URL`에 Gateway 주소를 넣으면 브라우저가 Gateway를 직접 불러 Refresh 쿠키가 실리지 않는다.
-- `vercel.json`의 `destination`은 Gateway의 HTTPS 주소 `https://api.skuaderp.com`이다. Gateway 주소가 바뀌면 이 값만 바꾼다.
-  Gateway가 응답하지 않으면 `/api`가 502여서 로그인이 안 된다(첫 화면이 '로그인 상태를 확인하지 못했습니다').
+- 주소: https://skuaderp.com (`www.skuaderp.com`은 `skuaderp.com`으로 리다이렉트)
+- `skuaderp.com`과 Gateway `api.skuaderp.com`은 둘 다 EC2 서버를 가리킨다. 서버와 도메인 DNS는 인프라 담당이 관리한다.
+- main에 머지하면 CI가 이미지를 만들어 EC2의 웹 컨테이너를 바꾼다. 따로 할 일은 없고, 결과는 Actions의 'EC2 Web 배포' 작업에서 본다.
+  새 컨테이너가 상태 확인(`/healthz`)을 통과하지 못하면 이전 이미지로 되돌린다.
+- HTTPS는 Caddy가 맡는다. 화면은 웹 컨테이너의 nginx가 주고, `/api`는 같은 주소에서 Gateway로 넘어간다.
+- 새로고침이나 주소 직접 입력 때 `index.html`을 주는 것, 화면의 보안 헤더, `/assets/` 1년 캐시는 `nginx/default.conf.template`에서 정한다.
+- Gateway가 응답하지 않으면 로그인이 안 된다(첫 화면이 '로그인 상태를 확인하지 못했습니다').
 
 ### Docker 이미지
 
@@ -164,7 +164,8 @@ docker run --rm -p 127.0.0.1:18090:8080 -e API_UPSTREAM=http://host.docker.inter
 ### CI
 
 - main으로 가는 PR: 린트, 타입 검사와 빌드, Docker 이미지 빌드 확인(GHCR에 올리지 않음)
-- main에 머지: `ghcr.io/skuad-erp/web:<커밋 SHA>` 발행. Infra의 `.env.images`에 `WEB_VERSION=<그 SHA>`로 넣는다
+- main에 머지: 린트와 빌드를 다시 확인하고 `ghcr.io/skuad-erp/web:<커밋 SHA>`를 발행한 뒤 EC2에 배포한다. 머지가 이어지면 최신 main 커밋만 배포한다
+- 로컬 Compose에서 특정 버전을 쓰려면 Infra의 `.env.images`에 `WEB_VERSION=<그 SHA>`로 넣는다
 
 ## 컨벤션
 
