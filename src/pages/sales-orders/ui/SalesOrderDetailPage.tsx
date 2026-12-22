@@ -60,7 +60,6 @@ function SalesOrderDetailView({ soNumber }: { soNumber: string }) {
         close: () => setDialog(null),
         onRefused: (error) => {
             if (error.code === 'STOCK_INSUFFICIENT' && order.data) recovery.holdConflict(soNumber, shortageRowsFromDetails(error.details, order.data.lines))
-            return undefined
         },
     })
 

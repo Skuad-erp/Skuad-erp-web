@@ -1,4 +1,4 @@
-// 결과를 모르는 발주의 띠. 상세에서 보낸 처리도 같은 잠금을 봐서 ⋮가 없는 본사 목록에도 둠
+// 결과를 모르는 발주의 띠. 상세에서 보낸 처리의 잠금을 두 목록 위에도 보임
 import { RecoveryNotice } from '@/features/order-recovery'
 import type { SalesOrderRecovery } from '../model/orderRecovery'
 import { ACTION_LABEL } from '../model/salesOrderActions'

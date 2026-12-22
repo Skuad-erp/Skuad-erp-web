@@ -1,4 +1,5 @@
 // SO-04 발주 목록(지점). 서버가 로그인 소속으로 걸러 줘서 지점 조건은 보내지 않음
+// 행 메뉴(⋮)는 없음(12/22). 도착 확인과 취소는 줄을 눌러 연 상세에서
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck, IconPlus } from '@tabler/icons-react'
@@ -10,7 +11,6 @@ import {
     type SalesOrderRow,
     type SalesOrderStatus,
 } from '@/shared/api'
-import { useAuthStore } from '@/shared/auth'
 import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     Button,
@@ -19,12 +19,11 @@ import {
     MultiSelect,
     PeriodFilter,
     ResetButton,
-    RowMenu,
     SearchInput,
     TenancyChip,
     type Column,
-    type RowMenuItem,
 } from '@/shared/ui'
+import { useOrderRecovery } from '../model/orderRecovery'
 import {
     BRANCH_ORDER_LIST,
     SALES_ORDER_DEFAULT_STATUSES,
@@ -33,12 +32,11 @@ import {
     kpiToneOf,
     statusesOf,
 } from '../model/salesOrderList'
+import { OrderRecoveryNotices } from './OrderRecoveryNotices'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
-import { useOrderRowActions } from './useOrderRowActions'
 
 export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const navigate = useNavigate()
-    const user = useAuthStore((s) => s.user)
     const list = useListParams(BRANCH_ORDER_LIST)
     const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
@@ -61,18 +59,13 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
     const kpi = summary.data
 
     const branchLabel = warehouseName(branchCode) // 창고 목록을 못 받으면 코드
-    const rowActions = useOrderRowActions({
-        view: {
-            dataUpdatedAt: orders.dataUpdatedAt,
-            isError: orders.isError,
-            isFetching: orders.isFetching,
-            refetch: orders.refetch,
-        },
-        user,
-        branchOf: () => ({ code: branchCode, label: branchLabel }), // 서버가 자기 지점 주문만 줘서 줄의 branchCode와 같음
+    // 상세에서 결과를 모르게 된 처리는 목록 위에도 띠로 보임
+    const recovery = useOrderRecovery({
+        dataUpdatedAt: orders.dataUpdatedAt,
+        isError: orders.isError,
+        isFetching: orders.isFetching,
+        refetch: orders.refetch,
     })
-    // 메뉴가 주문별 잠금을 읽어서 렌더마다 만듦
-    const columns = makeColumns(rowActions.menuItems)
 
     return (
         // 화면 높이에 맞춰 표 본문만 스크롤
@@ -146,10 +139,10 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                 <ResetButton onClick={() => list.resetFilters()} />
             </div>
 
-            {rowActions.notices}
+            <OrderRecoveryNotices recovery={recovery} retrying={orders.isFetching} />
             <DataTable
                 label="발주 목록"
-                columns={columns}
+                columns={COLUMNS}
                 rowKey={(row) => row.soNumber}
                 data={orders.data}
                 isError={orders.isError}
@@ -164,55 +157,22 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     </Button>
                 }
             />
-            {rowActions.dialogs}
         </div>
     )
 }
 
-// 1440 기준 너비. 화면이 넓으면 ⋮ 말고 모든 열이 비율대로 늘어남(12/21, 전에는 늘려 둔 고정 폭과 도착 희망일이 남은 폭)
-function makeColumns(
-    menuItems: (row: SalesOrderRow) => RowMenuItem[],
-): readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] {
-    return [
-        {
-            key: 'soNumber',
-            header: '요청번호',
-            tone: 'strong',
-            width: 144,
-            render: (row) => row.soNumber,
-        },
-        { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
-        {
-            key: 'requestedDeliveryDate',
-            header: '도착 희망일',
-            sortField: 'requestedDeliveryDate',
-            width: 120,
-            render: (row) => row.requestedDeliveryDate ?? '—',
-        },
-        { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
-        {
-            key: 'totalQuantity',
-            header: '총 수량',
-            width: 112,
-            render: (row) => <TotalQuantityCell row={row} />,
-        },
-        {
-            key: 'status',
-            header: '상태',
-            width: 112,
-            render: (row) => <OrderStatusCell row={row} side="BRANCH" />,
-        },
-        {
-            key: 'menu',
-            header: '',
-            align: 'right',
-            width: 56,
-            fixed: true,
-            // 할 처리가 없는 줄(결과를 모르는 줄 포함)은 ⋮ 없음
-            render: (row) => {
-                const items = menuItems(row)
-                return items.length > 0 && <RowMenu label={`${row.soNumber} 메뉴`} items={items} />
-            },
-        },
-    ]
-}
+// 1440 기준 너비. 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
+const COLUMNS: readonly Column<SalesOrderRow, 'requestedDate' | 'requestedDeliveryDate'>[] = [
+    { key: 'soNumber', header: '요청번호', tone: 'strong', width: 144, render: (row) => row.soNumber },
+    { key: 'requestedDate', header: '요청일', sortField: 'requestedDate', tone: 'muted', width: 120, render: (row) => row.requestedDate },
+    {
+        key: 'requestedDeliveryDate',
+        header: '도착 희망일',
+        sortField: 'requestedDeliveryDate',
+        width: 120,
+        render: (row) => row.requestedDeliveryDate ?? '—',
+    },
+    { key: 'lineCount', header: '품목 수', tone: 'strong', width: 72, render: (row) => formatNumber(row.lineCount) },
+    { key: 'totalQuantity', header: '총 수량', width: 112, render: (row) => <TotalQuantityCell row={row} /> },
+    { key: 'status', header: '상태', width: 112, render: (row) => <OrderStatusCell row={row} side="BRANCH" /> },
+]

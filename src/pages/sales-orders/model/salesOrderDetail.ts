@@ -90,7 +90,7 @@ export const shortageRowsOf = (lines: readonly SalesOrderLine[]): ShortageRow[] 
             : [],
     )
 
-// 처리 모달의 주문 요약. 행 메뉴에서 연 모달은 상세 없이 목록 줄 값으로 그림
+// 처리 모달의 주문 요약
 export type OrderSummary = Pick<SalesOrderRow, 'soNumber' | 'lineCount' | 'totalAmount'>
 
 export const summaryOf = (order: SalesOrderDetail): OrderSummary => ({
