@@ -2,8 +2,9 @@
 import { useNavigate } from 'react-router'
 import { IconRefresh } from '@tabler/icons-react'
 import { useActiveItemCount, useInventoryDashboard, useProcurementDashboard, useSalesDashboard } from '@/shared/api'
+import { recentAdjustmentsUrl } from '@/shared/lib'
 import { Button, KpiTile } from '@/shared/ui'
-import { confirmedPurchaseOrdersUrl, recentAdjustmentsUrl, salesOrdersUrl } from '../model/dashboard'
+import { confirmedPurchaseOrdersUrl, salesOrdersUrl } from '../model/dashboard'
 import { DelayedOrdersCard } from './DelayedOrdersCard'
 import { TodoCard } from './TodoCard'
 
@@ -39,7 +40,7 @@ export function DashboardPage() {
                 숫자 색도 옮겨 간 목록의 그 상자와 같게(1건 이상일 때, 12/21). 옮겨 갈 상자가 없는 최근 7일 조정과 보기 전용은 검정 */}
             <div role="group" aria-label="재고 지표" className="grid grid-cols-4 gap-4">
                 <KpiTile
-                    label="총 SKU"
+                    label="총 부품"
                     value={items.data?.count}
                     isError={items.isError}
                     onRetry={() => void items.refetch()}

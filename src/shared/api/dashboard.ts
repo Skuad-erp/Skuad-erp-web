@@ -6,7 +6,7 @@ import { itemKeys } from './items'
 import { purchaseOrderKeys } from './purchaseOrders'
 import { salesOrderKeys } from './salesOrders'
 
-// 활성 부품 수('총 SKU')
+// 활성 부품 수('총 부품')
 export type ActiveItemCount = { count: number }
 
 // 재고 지표. 서버가 주는 daily, asOf는 화면에 쓰지 않아 뺌
