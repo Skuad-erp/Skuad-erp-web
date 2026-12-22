@@ -59,7 +59,8 @@ export function MultiSelect({
     const shown = q ? options.filter((o) => matchesQuery(o, q)) : options
     // 거르는 동안 '전체' 줄은 숨김(전체 체크가 보이는 몇 개만인지 모두인지 헷갈려서)
     const showAll = selectAll && !q
-    const cleared = selectAll && clearing && open
+    // 펼친 채 뒤로 가면 값이 다시 생김. 그때는 빈 칸이 아니라 그 값대로
+    const cleared = selectAll && clearing && open && values.length === 0
     // 체크된 모양. selectAll은 값이 비었으면 기본 값(안 주면 전체)이 체크된 것
     const defaults = defaultValues ?? all
     const checked = cleared ? [] : selectAll && values.length === 0 ? defaults : values
