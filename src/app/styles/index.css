@@ -83,7 +83,7 @@
     --text-label--line-height: 16px;
     --text-label--font-weight: 400;
 
-    /* 펼침 목록 그림자(부품 검색, 창고 다중 선택, 행 메뉴) */
+    /* 펼침 목록 그림자(부품 검색, 창고 다중 선택) */
     --shadow-dropdown: 0 4px 12px 0 rgb(0 0 0 / 0.12);
 
     /* 오류 화면 숫자(403, 404). Figma 글자 스타일에 없는 하나뿐인 글자 */

@@ -1,4 +1,4 @@
-// 정지, 정지 해제, 비밀번호 초기화의 확인 모달과 임시 비밀번호 모달. 목록 행 메뉴와 상세 패널이 같이 씀
+// 정지, 정지 해제, 비밀번호 초기화의 확인 모달과 임시 비밀번호 모달. 목록과 상세 패널이 같이 씀
 // 해제 뒤 상태는 서버가 정해서 낙관적 업데이트 없이 다시 받은 상태만 그림
 import { useState } from 'react'
 import { failureOf, sessionGeneration } from '@/features/order-recovery'
