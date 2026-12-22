@@ -74,7 +74,7 @@ export type ItemActiveChange = {
 // 부품 목록 페이지 크기 최대값
 const ITEM_MAX_PAGE_SIZE = 50
 
-// 부품을 바꾸면 목록, 분류, 검색, 대시보드 총 SKU를 함께 무효화하므로 all을 둠
+// 부품을 바꾸면 목록, 분류, 검색, 대시보드 총 부품을 함께 무효화하므로 all을 둠
 export const itemKeys = {
     all: ['items'] as const,
     lists: ['items', 'list'] as const,

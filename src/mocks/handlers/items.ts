@@ -94,7 +94,7 @@ function fieldProblems(record: Record<string, unknown>, editing: boolean) {
 }
 
 export const itemsHandlers = [
-    // 활성 부품 수(대시보드 '총 SKU'). :sku보다 앞에 둬야 'active-count'가 SKU로 잡히지 않음
+    // 활성 부품 수(대시보드 '총 부품'). :sku보다 앞에 둬야 'active-count'가 SKU로 잡히지 않음
     http.get(`${ITEMS}/active-count`, ({ request }) => {
         const { user, error } = guard(request, HQ)
         if (!user) return error

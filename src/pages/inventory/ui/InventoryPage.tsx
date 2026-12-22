@@ -1,7 +1,7 @@
 // IV-01 재고 조회: 숫자 상자, 필터 줄, 재고 표, 줄을 누르면 오른쪽에서 나오는 상세 패널(?selected=&selectedWarehouse=)
 // 재고 조정 모달(IV-02)도 여기서 엶
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
 import {
@@ -20,6 +20,7 @@ import {
     HQ_MANAGERS,
     formatMonthDayTime,
     formatNumber,
+    recentAdjustmentsUrl,
     useLastPageFallback,
     useListParams,
     useSlidePanelValue,
@@ -42,6 +43,7 @@ import { InventoryDetailPanel } from './InventoryDetailPanel'
 import { StockAdjustModal } from './StockAdjustModal'
 
 export function InventoryPage() {
+    const navigate = useNavigate()
     const user = useAuthStore((s) => s.user)
     const isBranch = user?.tenancyType === 'BRANCH'
     const list = useListParams(STOCK_LIST)
@@ -137,7 +139,14 @@ export function InventoryPage() {
             </div>
 
             <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-4">
-                <KpiTile label="총 SKU" value={kpi?.totalSkuCount} isError={summary.isError} onRetry={refresh} />
+                {/* 재고 줄이 있는 부품 종류 수. 누르면 검색과 필터를 풂. 표는 창고마다 한 줄이라 건수는 더 많음 */}
+                <KpiTile
+                    label="총 부품"
+                    value={kpi?.totalSkuCount}
+                    isError={summary.isError}
+                    onRetry={refresh}
+                    onClick={() => list.resetFilters()}
+                />
                 <KpiTile
                     label="안전재고 미만"
                     value={kpi?.shortageCount}
@@ -156,7 +165,14 @@ export function InventoryPage() {
                     selected={list.params.status === 'OUT'}
                     valueTone={kpi && kpi.outOfStockCount > 0 ? 'danger' : undefined}
                 />
-                <KpiTile label="최근 7일 조정" value={kpi?.recentAdjustmentCount} isError={summary.isError} onRetry={refresh} />
+                {/* 이 목록에는 맞는 필터가 없어 재고 이력으로 감(대시보드와 같은 주소) */}
+                <KpiTile
+                    label="최근 7일 조정"
+                    value={kpi?.recentAdjustmentCount}
+                    isError={summary.isError}
+                    onRetry={refresh}
+                    onClick={() => navigate(recentAdjustmentsUrl())}
+                />
                 {canAdjust && <MatchRateTile data={matchRate.data} isError={matchRate.isError} onRetry={() => void matchRate.refetch()} />}
             </div>
 
@@ -293,13 +309,13 @@ const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
 
 type MatchRateTileProps = { data: StocktakeMatchRate | undefined; isError: boolean; onRetry: () => void }
 
-// 실재고 일치율(KPI 2, 12/21 팀 요청). 전체 기간. 목표 이상이면 초록, 아래면 주황
+// 실재고 일치율(KPI 2, 12/21 팀 요청). 전체 기간. 목표(95%) 이상이면 초록, 아래면 주황
 // 실사 0건이면 일치율이 null이라 0%로 보이지 않게 '—'와 '실사 기록 없음'
 function MatchRateTile({ data, isError, onRetry }: MatchRateTileProps) {
     const rate = data ? data.matchRate : undefined
     return (
         <KpiTile
-            label={`실사 일치율 (목표 ${MATCH_RATE_TARGET}%)`}
+            label="실사 일치율"
             value={rate}
             format={(value) => `${value.toFixed(1)}%`}
             valueTone={typeof rate === 'number' ? (rate >= MATCH_RATE_TARGET ? 'success' : 'warning') : undefined}

@@ -15,8 +15,6 @@ export type TodoTab = 'REQUESTED' | 'APPROVED'
 const fromDaysAgo = (days: number) => addDays(seoulToday(), -(days - 1))
 export const salesOrdersUrl = (status: TodoTab) => `/sales-orders?statuses=${status}&startDate=${fromDaysAgo(SALES_ORDER_MAX_DAYS)}`
 export const confirmedPurchaseOrdersUrl = () => `/purchase-orders?statuses=CONFIRMED&startDate=${fromDaysAgo(PURCHASE_ORDER_MAX_DAYS)}`
-// 최근 7일(오늘 포함) 조정 이력. 실사 일치(변동 0)는 이력이 없어(FR-AD-03) 목록이 숫자보다 적을 수 있음
-export const recentAdjustmentsUrl = () => `/inventory/history?types=ADJUST&startDate=${fromDaysAgo(7)}`
 
 // 할 일 탭. 처음엔 승인 대기
 export const TODO_TABS = [
