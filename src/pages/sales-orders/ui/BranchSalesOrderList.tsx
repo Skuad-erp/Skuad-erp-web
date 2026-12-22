@@ -25,7 +25,14 @@ import {
     type Column,
     type RowMenuItem,
 } from '@/shared/ui'
-import { BRANCH_ORDER_LIST, SALES_ORDER_PERIOD, SALES_ORDER_STATUS_OPTIONS, kpiToneOf, statusesOf } from '../model/salesOrderList'
+import {
+    BRANCH_ORDER_LIST,
+    SALES_ORDER_DEFAULT_STATUSES,
+    SALES_ORDER_PERIOD,
+    SALES_ORDER_STATUS_OPTIONS,
+    kpiToneOf,
+    statusesOf,
+} from '../model/salesOrderList'
 import { OrderStatusCell, TotalQuantityCell } from './orderListParts'
 import { useOrderRowActions } from './useOrderRowActions'
 
@@ -122,13 +129,15 @@ export function BranchSalesOrderList({ branchCode }: { branchCode: string }) {
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
                 />
-                {/* 아무것도 안 고르면 서버 기본(거절, 취소 제외). 거절과 취소는 여기서 골라 봄 */}
+                {/* 처음엔 서버 기본(거절, 취소 제외)이 체크된 모양. 거절과 취소는 '전체'나 그 상태를 골라 봄 */}
                 <MultiSelect
                     label="상태"
                     icon={IconCircleCheck}
                     values={statuses ?? []}
                     options={SALES_ORDER_STATUS_OPTIONS}
                     onChange={(values) => list.setFilter('statuses', values)}
+                    selectAll
+                    defaultValues={SALES_ORDER_DEFAULT_STATUSES}
                     emptyLabel="거절 · 취소 제외"
                     className="w-50"
                 />

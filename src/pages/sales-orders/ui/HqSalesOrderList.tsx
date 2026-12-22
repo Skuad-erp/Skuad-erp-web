@@ -1,9 +1,9 @@
-// SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연(숫자 상자, 상태 필터, 줄 배지), 요청 지점과 금액 열이 있음
+// SO-01 발주 목록(본사). 지점 목록에 없는 지점 필터, 지연(숫자 상자, 필터 버튼, 줄 배지), 요청 지점과 금액 열이 있음
 // 행 메뉴(⋮)는 없음(12/21). 승인, 거절, 출고는 줄을 눌러 연 상세에서
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconBuildingWarehouse, IconCircleCheck } from '@tabler/icons-react'
+import { IconBuildingWarehouse, IconCircleCheck, IconClockExclamation } from '@tabler/icons-react'
 import {
     salesOrderKeys,
     useSalesOrders,
@@ -16,6 +16,7 @@ import {
 import { formatNumber, periodOf, seoulToday, useLastPageFallback, useListParams } from '@/shared/lib'
 import {
     DataTable,
+    FilterToggle,
     KpiTile,
     MultiSelect,
     PeriodFilter,
@@ -27,10 +28,10 @@ import {
 } from '@/shared/ui'
 import { useOrderRecovery } from '../model/orderRecovery'
 import {
-    DELAYED,
     HQ_ORDER_LIST,
-    HQ_STATUS_OPTIONS,
+    SALES_ORDER_DEFAULT_STATUSES,
     SALES_ORDER_PERIOD,
+    SALES_ORDER_STATUS_OPTIONS,
     isDelayed,
     kpiToneOf,
     statusesOf,
@@ -42,9 +43,9 @@ export function HqSalesOrderList() {
     const navigate = useNavigate()
     const list = useListParams(HQ_ORDER_LIST)
     const period = periodOf(list.params.startDate, list.params.endDate, SALES_ORDER_PERIOD)
-    // 지연은 다른 상태와 같이 고를 수 없어 지연이면 상태는 안 봄(PO-01과 같음, 12/21)
+    // 지연은 상태와 따로 켜는 조건. 같이 고르면 둘 다 맞는 발주만(PO-01과 같음, 12/22)
     const delayed = list.params.delayed === 'true'
-    const statuses = delayed ? undefined : statusesOf(list.params.statuses)
+    const statuses = statusesOf(list.params.statuses)
     const { page, size, sort, direction, keyword } = list.params
 
     // 지점 후보는 비활성 소속도 포함(폐점 지점의 지난 발주도 이름으로 보이게)
@@ -79,22 +80,15 @@ export function HqSalesOrderList() {
     const queryClient = useQueryClient()
     const refresh = () => void queryClient.invalidateQueries({ queryKey: salesOrderKeys.all })
 
-    // 숫자 상자를 누르면 그 조건만 남기고, 다시 누르면 기본 조건으로. 지연은 상태와 따로 켜는 조건
+    // 숫자 상자를 누르면 그 조건만 남기고, 다시 누르면 기본 조건으로
     // 눌린 모양은 기간을 안 봄(12/21). 대시보드 숫자는 기간 제한이 없어 이 목록을 365일로 여는데, 그때도 그 상자가 눌려 보이게
     const noOtherFilters = !keyword && !warehouseCode
     const only = (status: SalesOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
-    const onlyDelayed = noOtherFilters && delayed
+    const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleStatus = (status: SalesOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
     const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
-
-    // 서버 delayed는 다른 조건과 '그리고'로만 걸려 '요청됨 또는 지연'을 못 받음. 그래서 지연은 혼자만(PO-01과 같음):
-    // 지연을 새로 고르면 다른 상태를 풀고, 지연이 있을 때 다른 상태를 고르면 지연을 풂
-    const changeStatuses = (values: string[]) => {
-        if (!delayed && values.includes(DELAYED)) list.setFilters({ statuses: [], delayed: 'true' })
-        else list.setFilters({ statuses: values.filter((value) => value !== DELAYED), delayed: undefined })
-    }
 
     // 상세에서 결과를 모르게 된 처리는 목록 위에도 띠로 보임
     const recovery = useOrderRecovery({
@@ -144,7 +138,8 @@ export function HqSalesOrderList() {
                 />
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            {/* 필터 한 줄. 지연 버튼까지 1440에 넣으려고 검색칸만 줄어들고(최소 160) 나머지는 폭 고정(재고 이력과 같음) */}
+            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 <SearchInput
                     key={list.resetVersion}
                     label="요청번호 · 부품 · 지점 검색"
@@ -156,11 +151,19 @@ export function HqSalesOrderList() {
                 <MultiSelect
                     label="상태"
                     icon={IconCircleCheck}
-                    values={delayed ? [DELAYED] : (statuses ?? [])}
-                    options={HQ_STATUS_OPTIONS}
-                    onChange={changeStatuses}
+                    values={statuses ?? []}
+                    options={SALES_ORDER_STATUS_OPTIONS}
+                    onChange={(values) => list.setFilter('statuses', values)}
+                    selectAll
+                    defaultValues={SALES_ORDER_DEFAULT_STATUSES}
                     emptyLabel="거절 · 취소 제외"
                     className="w-50"
+                />
+                <FilterToggle
+                    label="지연"
+                    icon={IconClockExclamation}
+                    pressed={delayed}
+                    onChange={(on) => list.setFilter('delayed', on ? 'true' : undefined)}
                 />
                 <Select
                     label="지점"
