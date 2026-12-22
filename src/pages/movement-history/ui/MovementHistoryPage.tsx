@@ -1,6 +1,7 @@
 // IV-03 재고 이력. 재고 상세 패널의 [전체 이력 보기]가 ?keyword=SKU로 여기에 옴
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { IconArrowsExchange, IconBuildingWarehouse } from '@tabler/icons-react'
 import { movementKeys, useEveryWarehouse, useMovements, type MovementRow, type MovementSortField } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth'
@@ -15,6 +16,7 @@ import {
     MOVEMENT_TYPE_OPTIONS,
     MOVEMENT_TYPE_TONE,
     SYSTEM_ACTOR,
+    sourceUrlOf,
     typesOf,
 } from '../model/movementList'
 
@@ -116,7 +118,7 @@ export function MovementHistoryPage() {
     )
 }
 
-// 정렬은 SKU와 사유를 뺀 6열. 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
+// 정렬은 SKU, 사유, 출처를 뺀 6열. 화면이 넓으면 모든 열이 비율대로 늘어남(12/21)
 const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
     {
         key: 'occurredAt',
@@ -127,7 +129,7 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         render: (row) => formatDateTime(row.occurredAt),
     },
     { key: 'sku', header: 'SKU', tone: 'muted', width: 148, render: (row) => row.sku },
-    { key: 'name', header: '부품명', sortField: 'name', tone: 'strong', width: 240, render: (row) => row.itemName },
+    { key: 'name', header: '부품명', sortField: 'name', tone: 'strong', width: 216, render: (row) => row.itemName },
     { key: 'warehouse', header: '창고', sortField: 'warehouse', width: 128, render: (row) => row.warehouseName },
     {
         key: 'type',
@@ -143,10 +145,24 @@ const COLUMNS: readonly Column<MovementRow, MovementSortField>[] = [
         width: 80,
         render: (row) => <span className={MOVEMENT_TYPE_TONE[row.type]}>{formatSignedNumber(row.quantity)}</span>,
     },
-    // 출처 번호(PO-, SO-, ADJ-, USE-)는 안 보임(12/20 웹 결정). 모르는 사유 코드는 빈칸으로 보이지 않게 코드 그대로
+    // 모르는 사유 코드는 빈칸으로 보이지 않게 코드 그대로
     { key: 'reason', header: '사유', width: 80, render: (row) => MOVEMENT_REASON_LABEL[row.reason] ?? row.reason },
+    // 이 이동을 만든 주문, 조정, 현장 사용 번호(KPI 3 원 주문번호 추적). 초기 재고는 번호가 없음
+    { key: 'sourceNo', header: '출처', tone: 'muted', width: 128, render: (row) => <SourceCell row={row} /> },
     { key: 'actor', header: '담당자', sortField: 'actor', width: 128, render: (row) => <ActorCell row={row} /> },
 ]
+
+// 발주와 구매 주문 번호는 상세로 가는 링크. 조정과 현장 사용은 상세 화면이 없어 글자로
+function SourceCell({ row }: { row: MovementRow }) {
+    const isBranch = useAuthStore((s) => s.user?.tenancyType === 'BRANCH')
+    const to = sourceUrlOf(row, isBranch)
+    if (!to) return row.sourceNo ?? '—'
+    return (
+        <Link to={to} className="text-primary underline-offset-2 hover:underline">
+            {row.sourceNo}
+        </Link>
+    )
+}
 
 // 이름 뒤에 사번. 초기 재고는 '시스템'만
 function ActorCell({ row }: { row: MovementRow }) {

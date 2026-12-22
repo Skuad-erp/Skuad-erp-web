@@ -48,7 +48,7 @@ export type MovementRow = {
     quantity: number // 변동량, 부호 포함(0 없음)
     reason: MovementReason
     sourceType: MovementSourceType
-    sourceNo: string | null // PO, SO, ADJ, USE 번호. 초기 재고(SEED)는 null. 화면에는 안 보임(12/20)
+    sourceNo: string | null // PO, SO, ADJ, USE 번호. 초기 재고(SEED)는 null
     actorEmployeeNo: string // 실행자 사번 스냅샷. 초기 재고는 'SYSTEM'
     actorName: string // 실행자 이름 스냅샷. 초기 재고는 '시스템'
 }

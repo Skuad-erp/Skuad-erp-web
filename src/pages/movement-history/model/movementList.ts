@@ -7,6 +7,7 @@ import {
     MOVEMENT_SORT_FIELDS,
     MOVEMENT_TYPES,
     type MovementReason,
+    type MovementRow,
     type MovementSortField,
     type MovementType,
 } from '@/shared/api'
@@ -68,6 +69,14 @@ export const MOVEMENT_REASON_LABEL: Record<MovementReason, string> = {
 
 // 초기 재고의 실행자 사번. 사람이 아니라 담당자 칸에 사번을 붙이지 않음
 export const SYSTEM_ACTOR = 'SYSTEM'
+
+// 출처 주문의 상세 주소. 구매 주문 화면은 본사 전용이라 지점은 발주만
+export function sourceUrlOf({ sourceType, sourceNo }: Pick<MovementRow, 'sourceType' | 'sourceNo'>, isBranch: boolean): string | null {
+    if (!sourceNo) return null
+    if (sourceType === 'SO') return `/sales-orders/${sourceNo}`
+    if (sourceType === 'PO' && !isBranch) return `/purchase-orders/${sourceNo}`
+    return null
+}
 
 // 주소의 유형 중 서버가 받는 값만 남김: 손으로 고친 주소나 옛 주소로 400이 나지 않게
 export function typesOf(values: readonly string[] | undefined): MovementType[] | undefined {
