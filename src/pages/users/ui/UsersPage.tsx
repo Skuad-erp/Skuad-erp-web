@@ -63,8 +63,6 @@ export function UsersPage() {
         )
     // 재고 조회처럼 고른 줄을 다시 누르면 닫음
     const select = (row: UserRow) => setSelected(row.employeeNumber === selected ? null : row.employeeNumber)
-    // 고른 사용자가 지금 표에 없으면 다시 누를 줄이 없어 패널에 닫기(X)를 둠. 목록을 받기 전에는 있는 것으로 봄
-    const selectedInList = users.data?.items.some((row) => row.employeeNumber === panelEmployee) ?? true
 
     // 확인 모달에 넘길 대상(상태 버튼은 목록 줄, 패널의 비밀번호 초기화는 상세의 값)
     const [action, setAction] = useState<UserAction | null>(null)
@@ -156,7 +154,7 @@ export function UsersPage() {
                         <UserDetailPanel
                             key={panelEmployee}
                             employeeNumber={panelEmployee}
-                            onClose={selectedInList ? undefined : () => setSelected(null)}
+                            onClose={() => setSelected(null)}
                             onReset={(user) => ask('reset', user)}
                         />
                     )}

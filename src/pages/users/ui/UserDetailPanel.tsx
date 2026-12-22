@@ -1,7 +1,6 @@
 // US-03 사용자 상세 패널(ADMIN). 목록 줄 값이 아니라 상세 응답을 씀
 // 아래 버튼은 비밀번호 초기화만(12/21). 정지, 정지 해제는 목록 상태 버튼, 정보 수정은 목록 줄 끝 [수정]
 // 확인 모달은 페이지가 가짐(onReset)
-import { IconX } from '@tabler/icons-react'
 import { ApiError, useTenancyName, useUser, type UserDetail } from '@/shared/api'
 import { ROLE_LABEL } from '@/shared/lib'
 import { Button, DetailLoadFailed, DetailPanel, StateMessage, StatusDot } from '@/shared/ui'
@@ -9,9 +8,7 @@ import { USER_STATUS_VIEW } from '../model/userList'
 
 type UserDetailPanelProps = {
     employeeNumber: string // 주소 ?selected=의 사번(지금 페이지에 없어도 상세를 따로 불러 엶)
-    // 닫기(X). 고른 줄을 다시 누르면 닫히니 평소엔 없음(재고 조회와 같게, 12/21)
-    // 고른 사용자가 지금 표에 없을 때만 줌(주소로 연 없는 사번, 검색으로 빠진 사용자). 다시 누를 줄이 없어 못 닫는 일을 막으려고
-    onClose?: () => void
+    onClose: () => void
     onReset: (user: UserDetail) => void
 }
 
@@ -19,17 +16,12 @@ export function UserDetailPanel({ employeeNumber, onClose, onReset }: UserDetail
     const user = useUser(employeeNumber)
     // 소속 이름은 목록 표와 같은 캐시라 요청이 늘지 않음
     const tenancyName = useTenancyName(user.data?.tenancyCode ?? '')
-    const closeButton = onClose && (
-        <button type="button" aria-label="상세 닫기" onClick={onClose} className="-m-1 shrink-0 cursor-pointer rounded p-1 text-text-secondary">
-            <IconX size={20} stroke={1.6} aria-hidden />
-        </button>
-    )
 
     // 404는 보던 내용이 있어도 '찾을 수 없음'으로. 그 밖의 실패는 보던 내용을 두고, 없을 때만 다시 시도
     const notFound = user.error instanceof ApiError && user.error.status === 404
     if (notFound || !user.data) {
         return (
-            <DetailPanel label="사용자 상세" header={closeButton && <div className="flex justify-end">{closeButton}</div>}>
+            <DetailPanel label="사용자 상세" onClose={onClose}>
                 {notFound ? (
                     <StateMessage title={(user.error as ApiError).message} />
                 ) : user.error ? (
@@ -49,22 +41,20 @@ export function UserDetailPanel({ employeeNumber, onClose, onReset }: UserDetail
     return (
         <DetailPanel
             label="사용자 상세"
+            onClose={onClose}
             header={
-                <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2.5">
-                            <h2 className="truncate text-heading text-text">{data.name}</h2>
-                            {/* 정지는 배지, 나머지는 색 점 */}
-                            {suspended ? (
-                                <span className="shrink-0 rounded-sm border border-danger px-2 py-0.5 text-label text-danger">정지</span>
-                            ) : (
-                                <StatusDot tone={USER_STATUS_VIEW[data.status].tone}>{USER_STATUS_VIEW[data.status].label}</StatusDot>
-                            )}
-                        </div>
-                        {suspended && <p className="mt-1.5 text-caption text-text-secondary">정지된 계정입니다.</p>}
+                <>
+                    <div className="flex items-center gap-2.5">
+                        <h2 className="truncate text-heading text-text">{data.name}</h2>
+                        {/* 정지는 배지, 나머지는 색 점 */}
+                        {suspended ? (
+                            <span className="shrink-0 rounded-sm border border-danger px-2 py-0.5 text-label text-danger">정지</span>
+                        ) : (
+                            <StatusDot tone={USER_STATUS_VIEW[data.status].tone}>{USER_STATUS_VIEW[data.status].label}</StatusDot>
+                        )}
                     </div>
-                    {closeButton}
-                </div>
+                    {suspended && <p className="mt-1.5 text-caption text-text-secondary">정지된 계정입니다.</p>}
+                </>
             }
             footer={
                 !protectedAccount && (

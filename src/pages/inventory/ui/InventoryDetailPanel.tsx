@@ -13,10 +13,11 @@ type InventoryDetailPanelProps = {
     selectedWarehouseCode?: string // 표에서 고른 줄의 창고(창고별 재고에서 같은 줄 표시)
     error: unknown
     onRetry: () => void
+    onClose: () => void
     onAdjust?: () => void // 권한이 있을 때만 줌(없으면 버튼 없음)
 }
 
-export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRetry, onAdjust }: InventoryDetailPanelProps) {
+export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRetry, onClose, onAdjust }: InventoryDetailPanelProps) {
     const navigate = useNavigate()
     const role = useAuthStore((s) => s.user?.role)
     // 지점은 자기 창고 한 곳만 받아 안전재고 상자가 합이 아님
@@ -29,7 +30,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
     // 데이터, 오류, 로딩 순: 다시 불러오기가 실패해도 보던 내용을 둠(404면 훅이 비워 '찾을 수 없음'으로)
     if (!data) {
         return (
-            <DetailPanel label="재고 상세">
+            <DetailPanel label="재고 상세" onClose={onClose}>
                 {error ? <PanelError error={error} onRetry={onRetry} /> : <PanelLoading />}
             </DetailPanel>
         )
@@ -44,6 +45,7 @@ export function InventoryDetailPanel({ data, selectedWarehouseCode, error, onRet
     return (
         <DetailPanel
             label="재고 상세"
+            onClose={onClose}
             header={
                 <>
                     <h2 className="truncate text-heading text-text">{data.itemName}</h2>
