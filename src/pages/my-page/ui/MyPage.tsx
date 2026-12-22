@@ -2,6 +2,7 @@
 import { useNavigate } from 'react-router'
 import { IconInfoCircle, IconLock, IconShield, IconUser, type Icon } from '@tabler/icons-react'
 import { useMe, useTenancyName, type UserDetail } from '@/shared/api'
+import { ROLE_LABEL } from '@/shared/lib'
 import { Button } from '@/shared/ui'
 
 export function MyPage() {
@@ -39,13 +40,17 @@ function MyInfo({ me }: { me: UserDetail }) {
                         <span className="mb-3 flex size-24 items-center justify-center rounded-full bg-primary text-title text-white">
                             {me.name.charAt(0)}
                         </span>
-                        <p className="text-heading text-text">{me.name}</p>
+                        {/* 이름 옆에 직급. 직급이 없으면 이름만, 길면 다음 줄로 */}
+                        <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center">
+                            <span className="min-w-0 text-heading break-words text-text">{me.name}</span>
+                            {me.position && <span className="min-w-0 text-body break-words text-text-secondary">{me.position}</span>}
+                        </p>
                         <p className="text-caption text-text-secondary">{me.employeeNumber}</p>
                     </div>
                     <div className="min-w-0 flex-1">
                         <dl className="grid grid-cols-2 gap-x-8">
                             <InfoItem label="소속" value={tenancyName} />
-                            <InfoItem label="직급" value={orDash(me.position)} />
+                            <InfoItem label="권한" value={ROLE_LABEL[me.role]} />
                             <InfoItem label="가입일" value={me.createdAt} />
                             <InfoItem label="마지막 로그인" value={orDash(me.lastLoginAt)} />
                         </dl>
