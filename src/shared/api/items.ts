@@ -71,14 +71,15 @@ export type ItemActiveChange = {
     active: boolean
 }
 
-// 부품 선택 검색에 한 번에 보여 줄 수
-const ITEM_SEARCH_SIZE = 10
+// 부품 목록 페이지 크기 최대값
+const ITEM_MAX_PAGE_SIZE = 50
 
 // 부품을 바꾸면 목록, 분류, 검색, 대시보드 총 SKU를 함께 무효화하므로 all을 둠
 export const itemKeys = {
     all: ['items'] as const,
     lists: ['items', 'list'] as const,
     list: (params: ItemListParams) => ['items', 'list', params] as const,
+    search: (keyword: string) => ['items', 'search', keyword] as const,
     categories: ['items', 'categories'] as const,
     detail: (sku: string) => ['items', 'detail', sku] as const,
 }
@@ -89,6 +90,18 @@ const itemPath = (sku: string) => `/api/items/${encodeURIComponent(sku)}`
 export const itemsApi = {
     list: (params: ItemListParams, signal?: AbortSignal) =>
         http.get<PageData<ItemRow>>('/api/items', { params, signal }).then((res) => res.data),
+    // 검색에 맞는 활성 부품 전부. 페이지 크기가 최대 50이라 나머지 페이지를 한꺼번에 받아 합침
+    // 사이에 부품이 추가되면 한 줄이 두 번 올 수 있어 SKU로 한 번만 남김
+    search: async (keyword: string, signal?: AbortSignal) => {
+        const base = { size: ITEM_MAX_PAGE_SIZE, keyword: keyword || undefined, status: 'ACTIVE' } as const
+        const first = await itemsApi.list({ ...base, page: 1 }, signal)
+        const rest = await Promise.all(
+            Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, i) => itemsApi.list({ ...base, page: i + 2 }, signal)),
+        )
+        const rows = [first, ...rest].flatMap((p) => p.items)
+        const items = [...new Map(rows.map((item) => [item.sku, item])).values()]
+        return { items, totalCount: items.length }
+    },
     // 분류 목록: 비활성 부품의 분류까지, 가나다순
     categories: (signal?: AbortSignal) =>
         http.get<{ items: string[]; totalCount: number }>('/api/items/categories', { signal }).then((res) => res.data.items),
@@ -99,13 +112,13 @@ export const itemsApi = {
         http.patch<ItemDetail>(`${itemPath(sku)}/activation`, { active }).then((res) => res.data),
 }
 
-// 부품 선택 검색: 활성 부품 첫 10건. 디바운스는 부르는 쪽에서.
+// 부품 선택 검색: 맞는 활성 부품을 모두 받음. 디바운스는 부르는 쪽에서.
 // 403이어도 throwOnError를 끔: 던지면 입력하던 등록 양식이 통째로 사라져서
 export function useItemSearch(keyword: string, enabled = true) {
-    const params: ItemListParams = { page: 1, size: ITEM_SEARCH_SIZE, keyword: keyword.trim() || undefined, status: 'ACTIVE' }
+    const trimmed = keyword.trim()
     return useQuery({
-        queryKey: itemKeys.list(params),
-        queryFn: ({ signal }) => itemsApi.list(params, signal),
+        queryKey: itemKeys.search(trimmed),
+        queryFn: ({ signal }) => itemsApi.search(trimmed, signal),
         // 검색어를 바꾸는 동안 이전 결과를 보임. 실패 뒤에 숨기는 건 ItemPicker가 함
         placeholderData: keepPreviousData,
         enabled,
