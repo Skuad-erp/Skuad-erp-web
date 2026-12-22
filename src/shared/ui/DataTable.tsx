@@ -13,11 +13,11 @@ export type Column<T, S extends string = string> = {
     header: string
     render: (row: T) => ReactNode
     sortField?: S // 있으면 머리줄로 정렬(API 정렬 필드 이름)
-    align?: 'right' // 행 메뉴 칸과 금액 칸(12/21, 자릿수가 세로로 맞게). 그 밖의 글자와 숫자는 왼쪽
+    align?: 'right' // 금액 칸(12/21, 자릿수가 세로로 맞게)과 줄 끝 버튼 칸. 그 밖의 글자와 숫자는 왼쪽
     tone?: 'strong' | 'muted' // 강조(부품명 등), 보조(SKU 등)
     // 1440 화면에서의 열 너비(px). 표가 더 넓으면 고정이 아닌 열이 비율대로 늘어남(useColumnWidths)
     width: number
-    fixed?: boolean // 늘지 않는 칸(상태 버튼, [수정], ⋮)
+    fixed?: boolean // 늘지 않는 칸(상태 버튼, [수정])
     // 머리칸과 칸에 함께 붙음
     className?: string
     // 줄 고르기 버튼(키보드, 화면 읽기 프로그램용)을 둘 칸. 없으면 첫 칸
@@ -148,17 +148,10 @@ export function DataTable<T, S extends string>({
                                     // 마우스는 줄 어디든, 키보드는 칸 안 버튼으로 고름. 표 줄에는 aria-selected를 못 써서 버튼에 aria-current
                                     <tr
                                         key={rowKey(row)}
-                                        // 행 메뉴 클릭은 줄 고르기로 치지 않음. 메뉴는 popover라도 React 트리상 이 줄 안이라 클릭이 올라옴
-                                        onClick={
-                                            onRowClick &&
-                                            ((e) => {
-                                                if (!(e.target as Element).closest('[aria-haspopup=menu], [role=menu]')) onRowClick(row)
-                                            })
-                                        }
-                                        // 행 메뉴가 열린 줄은 연회색(RowMenu 버튼의 aria-expanded로 봄)
-                                        className={`has-[[aria-haspopup=menu][aria-expanded=true]]:bg-surface-subtle ${
-                                            onRowClick ? 'cursor-pointer hover:bg-surface-subtle' : ''
-                                        } ${selected ? 'bg-surface-subtle' : ''}`}
+                                        onClick={onRowClick && (() => onRowClick(row))}
+                                        className={`${onRowClick ? 'cursor-pointer hover:bg-surface-subtle' : ''} ${
+                                            selected ? 'bg-surface-subtle' : ''
+                                        }`}
                                     >
                                         {columns.map((col, i) => (
                                             <td

@@ -1,5 +1,5 @@
 // 처리 결과를 모르는 주문의 잠금과 띠를 주문 번호별로 화면 밖에 둠(컴포넌트 상태면 화면을 다시 열 때 사라져서)
-// 상세와 목록 행 메뉴가 같은 잠금을 봄. 저장소는 SO, PO 따로
+// 상세의 버튼 잠금과 목록 위 띠가 같은 값을 봄. 저장소는 SO, PO 따로
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiError, isOutcomeUnknown } from '@/shared/api'

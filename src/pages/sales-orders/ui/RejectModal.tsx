@@ -15,7 +15,7 @@ type RejectModalProps = {
     open: boolean
     order: OrderSummary // 번호, 품목 수, 총 금액만 씀(목록 줄로도 열림)
     branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
-    hasShortage: boolean // 여는 순간의 값. 목록은 가용 재고를 몰라 false
+    hasShortage: boolean // 여는 순간의 값
     onClose: () => void
     onUnknownOutcome: () => void // 응답 없음, 503이면 연 화면이 결과 확인을 시작
     onSucceeded: (refreshFrom: number) => void // 처리 훅이 준 다시 받기 경계로 연 화면이 잠금을 기록

@@ -1,4 +1,4 @@
-// 승인, 거절, 취소 모달. 상세 버튼과 목록 행 메뉴가 같이 씀
+// 상세의 승인, 거절, 취소 모달
 // 셋 다 늘 그려 두고 열림만 바꿈. 처리 뒤 버튼이 사라져도 모달이 DOM에 남아야 커서가 연 버튼으로 돌아감
 import { ConfirmModal } from '@/shared/ui'
 import type { DetailAction } from '../model/salesOrderActions'
@@ -9,7 +9,7 @@ type OrderActionDialogsProps = {
     dialog: DetailAction | null // 열린 모달, 없으면 null
     order: OrderSummary
     branchLabel: string // 요청 지점 이름(소속 목록을 못 받으면 코드)
-    hasShortage: boolean // 목록은 가용 재고를 몰라 false
+    hasShortage: boolean // 본사 재고가 모자란 품목이 있는지
     rejectKey: number // 열 때마다 바꿔 새 양식으로 시작
     pending: { approve: boolean; cancel: boolean }
     onConfirm: (action: 'approve' | 'cancel') => void

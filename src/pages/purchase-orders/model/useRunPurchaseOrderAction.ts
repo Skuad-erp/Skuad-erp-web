@@ -1,4 +1,4 @@
-// 확정과 취소 보내기: 상세 버튼과 목록 행 메뉴가 같이 씀. 입고는 입고일 양식이 있어 ReceiveModal이 보냄
+// 상세의 확정과 취소 보내기. 입고는 입고일 양식이 있어 ReceiveModal이 보냄
 import { useActionRunner } from '@/features/order-recovery'
 import { useCancelPurchaseOrder, useConfirmPurchaseOrder } from '@/shared/api'
 import type { PurchaseOrderRecovery } from './orderRecovery'

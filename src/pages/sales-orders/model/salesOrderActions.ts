@@ -1,10 +1,10 @@
-// 상세 버튼과 목록 행 메뉴가 같이 쓰는 '이 주문에 지금 할 수 있는 일'
+// 상세와 출고, 도착 화면이 같이 쓰는 '이 주문에 지금 할 수 있는 일'
 // 막는 건 서버이고, 화면은 서버 권한과 같은 규칙으로 버튼만 그림
 import type { SalesOrderDetail, SalesOrderStatus } from '@/shared/api'
 import type { AuthUser } from '@/shared/auth'
 import { BRANCH, HQ, HQ_MANAGERS, type Role } from '@/shared/lib'
 
-// 상세와 목록 줄의 모양이 달라도 같은 함수를 쓰게 판단에 필요한 값만 받음
+// 판단에 필요한 값만 받음
 export type ActionTarget = {
     status: SalesOrderStatus
     branchCode: string // 요청 지점(수령 창고 코드)
@@ -91,22 +91,3 @@ export function actionNotDoneMessage(action: OrderAction, soNumber: string) {
     }
     return `${soNumber} 발주 요청이 ${ACTION_LABEL[action]}되지 않았습니다. 지금 상태를 확인한 뒤 다시 시도해 주세요.`
 }
-
-// 행 메뉴 항목. 재요청은 명세의 행 메뉴에 없어 넣지 않음
-// 취소 글자는 명세대로 '취소'(상세 버튼은 '발주 취소')
-export type RowAction = 'approve' | 'ship' | 'arrive' | 'reject' | 'cancel'
-export const ROW_ACTION_LABEL: Record<RowAction, string> = {
-    approve: '승인',
-    ship: '출고 처리',
-    arrive: '도착 확인',
-    reject: '거절',
-    cancel: '취소',
-}
-
-const GENERAL_ROW_ACTIONS = ['approve', 'ship', 'arrive'] as const
-const DANGER_ROW_ACTIONS = ['reject', 'cancel'] as const
-
-export const rowActionsOf = (actions: SalesOrderActions) => ({
-    general: GENERAL_ROW_ACTIONS.filter((action) => actions[action]),
-    danger: DANGER_ROW_ACTIONS.filter((action) => actions[action]), // 되돌리기 어려운 동작: 빨간 글자, 앞에 구분선
-})
