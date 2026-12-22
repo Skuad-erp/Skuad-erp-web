@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { IconCircleCheck, IconPlus, IconTruck } from '@tabler/icons-react'
+import { IconCircleCheck, IconClockExclamation, IconPlus, IconTruck } from '@tabler/icons-react'
 import {
     purchaseOrderKeys,
     useActiveVendorOptions,
@@ -19,6 +19,7 @@ import { formatNumber, periodOf, useLastPageFallback, useListParams } from '@/sh
 import {
     Button,
     DataTable,
+    FilterToggle,
     KpiTile,
     MultiSelect,
     PeriodFilter,
@@ -31,7 +32,7 @@ import {
     type SelectOption,
 } from '@/shared/ui'
 import {
-    DELAYED,
+    PURCHASE_ORDER_DEFAULT_STATUSES,
     PURCHASE_ORDER_LIST,
     PURCHASE_ORDER_PERIOD,
     PURCHASE_ORDER_STATUS_LABEL,
@@ -46,9 +47,8 @@ export function PurchaseOrderListPage() {
     const navigate = useNavigate()
     const user = useAuthStore((s) => s.user)
     const list = useListParams(PURCHASE_ORDER_LIST)
-    // 지연은 다른 상태와 같이 고를 수 없어 지연이면 상태는 안 봄(예전 주소 statuses=CONFIRMED&delayed=true도 지연만)
     const delayed = list.params.delayed === 'true'
-    const statuses = delayed ? undefined : statusesOf(list.params.statuses)
+    const statuses = statusesOf(list.params.statuses)
     const period = periodOf(list.params.startDate, list.params.endDate, PURCHASE_ORDER_PERIOD)
     const { page, size, sort, direction, keyword } = list.params
 
@@ -72,8 +72,9 @@ export function PurchaseOrderListPage() {
         sort,
         direction,
         keyword,
-        // 지연은 확정 중 예정일이 지난 것이라 statuses=CONFIRMED&delayed=true로 보냄(지연 숫자 상자와 같은 조건, 12/20)
-        statuses: delayed ? ['CONFIRMED'] : statuses,
+        // 지연은 확정 중 예정일이 지난 것이라 상태를 안 골랐으면 statuses=CONFIRMED&delayed=true로 보냄(12/20)
+        // 상태를 골랐으면 둘 다 맞는 주문만(확정을 뺀 상태와 지연을 같이 고르면 0건)
+        statuses: statuses ?? (delayed ? ['CONFIRMED'] : undefined),
         vendorCode,
         ...period.query,
         delayed: delayed || undefined,
@@ -86,19 +87,12 @@ export function PurchaseOrderListPage() {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.all })
 
     // 숫자 상자를 누르면 목록을 그 조건만으로(상자 숫자는 최근 기간 전체라 검색어, 공급사, 기간도 지움). 다시 누르면 기본 조건으로
-    const only = (status: PurchaseOrderStatus) => noOtherFilters && statuses?.length === 1 && statuses[0] === status
+    const only = (status: PurchaseOrderStatus) => noOtherFilters && !delayed && statuses?.length === 1 && statuses[0] === status
     const toggleStatus = (status: PurchaseOrderStatus) =>
         only(status) ? list.resetFilters() : list.resetFilters({ filters: { statuses: [status] } })
-    const onlyDelayed = noOtherFilters && delayed
+    const onlyDelayed = noOtherFilters && delayed && !statuses
     const toggleDelayed = () => (onlyDelayed ? list.resetFilters() : list.resetFilters({ filters: { delayed: 'true' } }))
     const kpi = summary.data
-
-    // 서버 delayed는 다른 조건과 '그리고'로만 걸려 '임시저장 또는 지연'을 못 받음. 그래서 지연은 혼자만:
-    // 지연을 새로 고르면 다른 상태를 풀고, 지연이 있을 때 다른 상태를 고르면 지연을 풂
-    const changeStatuses = (values: string[]) => {
-        if (!delayed && values.includes(DELAYED)) list.setFilters({ statuses: [], delayed: 'true' })
-        else list.setFilters({ statuses: values.filter((value) => value !== DELAYED), delayed: undefined })
-    }
 
     const recovery = usePurchaseOrderRecovery({
         dataUpdatedAt: orders.dataUpdatedAt,
@@ -153,7 +147,8 @@ export function PurchaseOrderListPage() {
                 />
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
+            {/* 필터 한 줄. 지연 버튼까지 1440에 넣으려고 검색칸만 줄어들고(최소 160) 나머지는 폭 고정(재고 이력과 같음) */}
+            <div className="flex shrink-0 items-center gap-3 rounded-lg border border-divider bg-white px-4 py-3">
                 {/* key: 숫자 상자로 조건을 지우면 아직 적용 전인 입력 글자도 비움 */}
                 <SearchInput
                     key={list.resetVersion}
@@ -163,15 +158,23 @@ export function PurchaseOrderListPage() {
                     value={keyword ?? ''}
                     onSearch={(value, options) => list.setFilter('keyword', value, options)}
                 />
-                {/* 아무것도 안 고르면 서버 기본(취소 제외). 취소된 주문은 여기서 골라 봄 */}
+                {/* 처음엔 서버 기본(취소 제외)이 체크된 모양. 취소된 주문은 '전체'나 '취소됨'으로 봄 */}
                 <MultiSelect
                     label="상태"
                     icon={IconCircleCheck}
-                    values={delayed ? [DELAYED] : (statuses ?? [])}
+                    values={statuses ?? []}
                     options={PURCHASE_ORDER_STATUS_OPTIONS}
-                    onChange={changeStatuses}
+                    onChange={(values) => list.setFilter('statuses', values)}
+                    selectAll
+                    defaultValues={PURCHASE_ORDER_DEFAULT_STATUSES}
                     emptyLabel="취소 제외"
                     className="w-50"
+                />
+                <FilterToggle
+                    label="지연"
+                    icon={IconClockExclamation}
+                    pressed={delayed}
+                    onChange={(on) => list.setFilter('delayed', on ? 'true' : undefined)}
                 />
                 <Select
                     label="공급사"
