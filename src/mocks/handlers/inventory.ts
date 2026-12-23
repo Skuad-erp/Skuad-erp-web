@@ -100,7 +100,7 @@ function summaryOf(user: MockUser): StockSummary {
         totalSkuCount: new Set(rows.map((r) => r.sku)).size,
         shortageCount: rows.filter((r) => r.status === 'SHORTAGE').length,
         outOfStockCount: rows.filter((r) => r.status === 'OUT').length,
-        // 최근 7일 조정 건수. 실재고 일치(변동 0)도 셈
+        // 최근 7일 조정 건수. 실사 일치(변동 0)도 셈
         recentAdjustmentCount: db.adjustments.filter(
             (a) => inScope(user, a.warehouseCode) && isActiveWarehouse(a.warehouseCode) && Date.now() - a.createdAtMs < WEEK_MS,
         ).length,
@@ -259,7 +259,7 @@ export const inventoryHandlers = [
         })
     }),
 
-    // 실재고 일치율(ADMIN, HQ_MANAGER). 실재고 보정 조정만 셈, 변동 0이면 일치. 기간은 조정 일시의 서울 날짜, 비우면 그쪽 끝 제한 없음
+    // 실재고 일치율(ADMIN, HQ_MANAGER). 실사 보정 조정만 셈, 변동 0이면 일치. 기간은 조정 일시의 서울 날짜, 비우면 그쪽 끝 제한 없음
     http.get(`${ADJUSTMENTS}/stocktake-match-rate`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error
@@ -356,7 +356,7 @@ export const inventoryHandlers = [
         const year = adjustedAt.slice(0, 4)
         const sequence = db.adjustments.filter((a) => a.adjustmentNo.startsWith(`ADJ-${year}-`)).length + 1
         const adjustmentNo = `ADJ-${year}-${String(sequence).padStart(4, '0')}`
-        // 실재고 일치(변동 0)도 최근 조정 일시를 고쳐 version이 오름
+        // 실사 일치(변동 0)도 최근 조정 일시를 고쳐 version이 오름
         stock.currentQuantity = after
         stock.version += 1
         stock.lastAdjustedAt = adjustedAt
@@ -375,7 +375,7 @@ export const inventoryHandlers = [
             adjustedAt,
             createdAtMs: Date.now(),
         })
-        // 수량이 바뀐 경우에만 이동 이력 1건. 실재고 일치는 조정 기록만
+        // 수량이 바뀐 경우에만 이동 이력 1건. 실사 일치는 조정 기록만
         if (after !== before) {
             db.movements.push({
                 sku: item.sku,

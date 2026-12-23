@@ -5,7 +5,7 @@ import { formatNumber } from '@/shared/lib'
 
 type KpiTileProps = {
     label: string
-    // 불러오는 중이면 undefined. null은 받았지만 낼 값이 없음(실재고 보정 0건의 일치율). 0과 구분해 긴 대시
+    // 불러오는 중이면 undefined. null은 받았지만 낼 값이 없음(실사 0건의 일치율). 0과 구분해 긴 대시
     value: number | null | undefined
     format?: (value: number) => string // 기본 천 단위 쉼표. 일치율은 '96.2%'
     aside?: ReactNode // 오른쪽 보조 글자(누를 수 없는 상자만, 실패면 '다시 시도'가 이 자리)

@@ -45,16 +45,16 @@ export type StockSummary = {
     totalSkuCount: number // 고유 SKU 수(≠ 표의 창고 × SKU 행 수)
     shortageCount: number // 부족 행 수
     outOfStockCount: number // 없음 행 수
-    recentAdjustmentCount: number // 최근 7일 완료 조정 건수(실재고 일치 포함, 초기 시드 제외)
+    recentAdjustmentCount: number // 최근 7일 완료 조정 건수(실사 일치 포함, 초기 시드 제외)
 }
 
 // 실재고 일치율(AD-API-03, 관리 권한. KPI 2). 기간을 안 보내면 전체 기간
 export type StocktakeMatchRate = {
     startDate: string | null
     endDate: string | null
-    stocktakeCount: number // 완료한 실재고 보정 수
-    matchedCount: number // 변동 0인 실재고 보정 수(실재고 일치)
-    matchRate: number | null // 일치 ÷ 실재고 보정 × 100, 소수 첫째 자리 반올림. 실재고 보정 0건이면 null
+    stocktakeCount: number // 완료 실사 수
+    matchedCount: number // 변동 0인 실사 수(실사 일치)
+    matchRate: number | null // 일치 ÷ 실사 × 100, 소수 첫째 자리 반올림. 실사 0건이면 null
 }
 // 화면이 보는 목표(백엔드 요구사항 7.4 프로젝트 KPI)
 export const MATCH_RATE_TARGET = 95
@@ -103,11 +103,11 @@ export type SafetyStockUpdate = {
 }
 
 // 재고 조정 유형과 사유(서버 DB 값 그대로)
-export const ADJUST_TYPES = ['INCREASE', 'DECREASE', 'STOCKTAKE'] as const // 증가, 감소, 실재고 보정(명세 이름은 실사 보정)
+export const ADJUST_TYPES = ['INCREASE', 'DECREASE', 'STOCKTAKE'] as const // 증가, 감소, 실사 보정
 export type AdjustType = (typeof ADJUST_TYPES)[number]
-export const ADJUST_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'STOCKTAKE', 'RETURNED', 'OTHER'] as const // 입고 누락, 파손, 실재고 보정, 반품, 기타
+export const ADJUST_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'STOCKTAKE', 'RETURNED', 'OTHER'] as const // 입고 누락, 파손, 실사 보정, 반품, 기타
 export type AdjustReason = (typeof ADJUST_REASONS)[number]
-// 수량 최대(증가, 감소는 1부터, 실재고 보정은 0부터)와 메모 최대 글자 수(DB 제약과 같음)
+// 수량 최대(증가, 감소는 1부터, 실사 보정은 0부터)와 메모 최대 글자 수(DB 제약과 같음)
 export const ADJUST_MAX_QUANTITY = 1_000_000
 export const ADJUST_MEMO_MAX = 500
 // Item을 못 불러 조정 전에 거절한 503(재고 안 바뀜)
@@ -118,7 +118,7 @@ export type StockAdjustmentBody = {
     sku: string
     warehouseCode: string
     adjustType: AdjustType
-    quantity: number // 증가, 감소는 바꿀 양, 실재고 보정은 센 수량(최종 수량)
+    quantity: number // 증가, 감소는 바꿀 양, 실사 보정은 센 수량(최종 수량)
     reason: AdjustReason
     memo: string | null
     version: number | null
@@ -132,7 +132,7 @@ export type StockAdjustmentResult = {
     adjustType: AdjustType
     beforeQuantity: number
     currentQuantity: number // 처리 후 현재고
-    delta: number // 0이면 실재고 일치(이동 이력 없음)
+    delta: number // 0이면 실사 일치(이동 이력 없음)
     version: number
 }
 
@@ -152,7 +152,7 @@ export const stockKeys = {
     all: ['stocks'] as const,
     list: (params: StockListParams) => ['stocks', 'list', params] as const,
     summary: ['stocks', 'summary'] as const,
-    // 재고 키 아래에 둬서 조정(실재고 보정)과 [새로고침]이 같이 다시 받음
+    // 재고 키 아래에 둬서 조정(실사 보정)과 [새로고침]이 같이 다시 받음
     matchRate: ['stocks', 'stocktake-match-rate'] as const,
     itemDetail: (sku: string) => ['stocks', 'item-detail', sku] as const,
     single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,

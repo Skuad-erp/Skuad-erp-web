@@ -310,12 +310,12 @@ const COLUMNS: readonly Column<StockRow, StockListSort>[] = [
 type MatchRateTileProps = { data: StocktakeMatchRate | undefined; isError: boolean; onRetry: () => void }
 
 // 실재고 일치율(KPI 2, 12/21 팀 요청). 전체 기간. 목표(95%) 이상이면 초록, 아래면 주황
-// 실재고 보정 0건이면 일치율이 null이라 0%로 보이지 않게 '—'와 '실재고 기록 없음'
+// 실사 0건이면 일치율이 null이라 0%로 보이지 않게 '—'와 '실사 기록 없음'
 function MatchRateTile({ data, isError, onRetry }: MatchRateTileProps) {
     const rate = data ? data.matchRate : undefined
     return (
         <KpiTile
-            label="실재고 일치율"
+            label="실사 일치율"
             value={rate}
             format={(value) => `${value.toFixed(1)}%`}
             valueTone={typeof rate === 'number' ? (rate >= MATCH_RATE_TARGET ? 'success' : 'warning') : undefined}
@@ -326,10 +326,10 @@ function MatchRateTile({ data, isError, onRetry }: MatchRateTileProps) {
                     // 아래쪽 맞춤: 큰 숫자와 같은 줄에 두어 위 이름표와 떨어지게
                     <span className="flex shrink-0 flex-col items-end gap-1 self-end text-caption text-text-secondary">
                         {data.stocktakeCount === 0 ? (
-                            '실재고 기록 없음'
+                            '실사 기록 없음'
                         ) : (
                             <>
-                                <span>실재고 {formatNumber(data.stocktakeCount)}건</span>
+                                <span>실사 {formatNumber(data.stocktakeCount)}건</span>
                                 <span>일치 {formatNumber(data.matchedCount)}건</span>
                             </>
                         )}
