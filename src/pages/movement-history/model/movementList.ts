@@ -58,7 +58,7 @@ export const MOVEMENT_REASON_LABEL: Record<MovementReason, string> = {
     SO_ARRIVAL: '발주 도착',
     MISSING_INBOUND: '입고 누락',
     DAMAGED: '파손',
-    STOCKTAKE: '실사 보정',
+    STOCKTAKE: '실재고 보정',
     RETURNED: '반품',
     OTHER: '기타',
     INITIAL_STOCK: '초기 재고',

@@ -187,9 +187,9 @@ export type MockAdjustment = {
     sku: string
     warehouseCode: string
     adjustType: AdjustType
-    requestedQuantity: number // 증감 수량 또는 실사 최종 수량
+    requestedQuantity: number // 증감 수량 또는 실재고 보정 최종 수량
     beforeQuantity: number
-    afterQuantity: number // 실사 일치면 beforeQuantity와 같음(이동 이력 없음)
+    afterQuantity: number // 실재고 일치면 beforeQuantity와 같음(이동 이력 없음)
     reason: AdjustReason
     memo: string | null
     actorEmployeeNo: string
