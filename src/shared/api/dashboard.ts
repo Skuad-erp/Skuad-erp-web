@@ -13,7 +13,7 @@ export type ActiveItemCount = { count: number }
 export type InventoryDashboard = {
     shortageCount: number // 부족 (부품 x 창고) 행 수
     outOfStockCount: number // 무재고 행 수
-    recentAdjustmentCount: number // 최근 7일 조정 건수(실사 일치 포함, 시드 제외)
+    recentAdjustmentCount: number // 최근 7일 조정 건수(실재고 일치 포함, 시드 제외)
 }
 
 // 구매 지연 줄. 판매 지연 줄과 합쳐 정렬함

@@ -10,12 +10,12 @@ import {
     type StockAdjustmentBody,
 } from '@/shared/api'
 
-export const ADJUST_TYPE_LABEL: Record<AdjustType, string> = { INCREASE: '증가', DECREASE: '감소', STOCKTAKE: '실사 보정' }
+export const ADJUST_TYPE_LABEL: Record<AdjustType, string> = { INCREASE: '증가', DECREASE: '감소', STOCKTAKE: '실재고 보정' }
 // 재고 이력의 사유 이름과 같지만 pages끼리 import할 수 없어 따로 둠
 export const ADJUST_REASON_LABEL: Record<AdjustReason, string> = {
     MISSING_INBOUND: '입고 누락',
     DAMAGED: '파손',
-    STOCKTAKE: '실사 보정',
+    STOCKTAKE: '실재고 보정',
     RETURNED: '반품',
     OTHER: '기타',
 }
@@ -58,7 +58,7 @@ export function parseQuantity(text: string): number | null {
     return /^\d+$/.test(trimmed) ? Number(trimmed) : null
 }
 
-// 증가, 감소는 1부터, 실사 보정은 0부터. 유형을 고르기 전에는 0부터로 봄
+// 증가, 감소는 1부터, 실재고 보정은 0부터. 유형을 고르기 전에는 0부터로 봄
 const minQuantityOf = (type: AdjustType | '') => (type === 'INCREASE' || type === 'DECREASE' ? 1 : 0)
 
 export const stockAdjustSchema = z

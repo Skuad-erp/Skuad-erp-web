@@ -49,7 +49,7 @@ type StockAdjustModalProps = {
 }
 
 // 결과를 모를 때 문구. 다시 받은 version이 보낸 것과 같으면 반영 안 됨, 다르면 단정 못 함
-// 변동 0인 실사는 이동 이력에 안 남아 최근 조정 일시도 함께 안내
+// 변동 0인 실재고 보정은 이동 이력에 안 남아 최근 조정 일시도 함께 안내
 const NOT_APPLIED = '저장 결과를 받지 못했지만 재고가 그대로라 조정은 반영되지 않았습니다. 다시 저장할 수 있습니다.'
 const MAYBE_APPLIED =
     '저장 결과를 확인하지 못했습니다. 그사이 이 재고에 처리가 있어 이 조정이 반영됐을 수 있습니다. 재고 이력이나 재고 조회의 최근 조정 일시에서 확인해 주세요.'
@@ -334,7 +334,7 @@ export function StockAdjustModal({ open, initialItem, initialWarehouseCode, onCl
                     {/* 수량과 사유는 짧은 칸이라 한 줄에 둘(모달이 길어 창 높이 785에서 모달 안에 스크롤이 생겼음) */}
                     <div className="grid grid-cols-2 items-start gap-4">
                         <TextField
-                            label={isStocktake ? '실사 수량' : '수량'}
+                            label={isStocktake ? '실재고 수량' : '수량'}
                             required
                             inputMode="numeric"
                             maxLength={9} // 앞뒤 공백, 앞의 0을 조금 받아 줌. 범위는 검사가 봄
@@ -570,7 +570,7 @@ function AfterValue({ current, adjustType, quantity, unit }: AfterValueProps) {
                 {formatNumber(after)} {unit}
             </span>{' '}
             <span className="text-caption text-text-secondary">
-                {delta !== 0 ? formatSignedNumber(delta) : adjustType === 'STOCKTAKE' ? '변동 없음, 실사 일치' : '변동 없음'}
+                {delta !== 0 ? formatSignedNumber(delta) : adjustType === 'STOCKTAKE' ? '변동 없음, 실재고 일치' : '변동 없음'}
             </span>
         </>
     )
