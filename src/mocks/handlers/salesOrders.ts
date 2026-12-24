@@ -451,7 +451,7 @@ export const salesOrdersHandlers = [
         return actionResult(order)
     }),
 
-    // 취소: 지점 역할만, 승인됨에서만, 재고 변화 없음. 지점장은 자기 지점 전체, 직원은 본인 작성 건만
+    // 취소: 지점 역할만, 승인됨에서만, 재고 변화 없음. 지점 매니저는 자기 지점 전체, 직원은 본인 작성 건만
     http.post(`${SALES_ORDERS}/:soNumber/cancel`, ({ request, params }) => {
         const { user, error } = guard(request)
         if (!user) return error

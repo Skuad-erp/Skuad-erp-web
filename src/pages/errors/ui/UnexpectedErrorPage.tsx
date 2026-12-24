@@ -11,7 +11,7 @@ export function UnexpectedErrorPage() {
         <ErrorView
             code="500"
             title="화면을 표시하지 못했습니다"
-            description={'일시적인 문제일 수 있습니다. 다시 시도해 주세요.\n계속되면 본사 관리자에게 알려 주세요.'}
+            description={'일시적인 문제일 수 있습니다. 다시 시도해 주세요.\n계속되면 시스템 관리자에게 알려 주세요.'}
             onRetry={reload}
         />
     )

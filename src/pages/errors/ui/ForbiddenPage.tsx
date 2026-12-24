@@ -6,7 +6,7 @@ export function ForbiddenPage() {
         <ErrorView
             code="403"
             title="접근 권한이 없습니다"
-            description={'이 화면은 현재 계정의 권한으로는 볼 수 없습니다.\n필요한 경우 본사 관리자에게 권한을 요청하세요.'}
+            description={'이 화면은 현재 계정의 권한으로는 볼 수 없습니다.\n필요한 경우 시스템 관리자에게 권한을 요청하세요.'}
         />
     )
 }
