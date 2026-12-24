@@ -259,7 +259,7 @@ export const inventoryHandlers = [
         })
     }),
 
-    // 실재고 일치율(ADMIN, HQ_MANAGER). 실사 보정 조정만 셈, 변동 0이면 일치. 기간은 조정 일시의 서울 날짜, 비우면 그쪽 끝 제한 없음
+    // 실재고 일치율(ADMIN, HQ_MANAGER). 실사 조정만 셈, 변동 0이면 일치. 기간은 조정 일시의 서울 날짜, 비우면 그쪽 끝 제한 없음
     http.get(`${ADJUSTMENTS}/stocktake-match-rate`, ({ request }) => {
         const { user, error } = guard(request)
         if (!user) return error

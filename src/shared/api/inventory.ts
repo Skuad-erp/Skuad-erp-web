@@ -103,11 +103,11 @@ export type SafetyStockUpdate = {
 }
 
 // 재고 조정 유형과 사유(서버 DB 값 그대로)
-export const ADJUST_TYPES = ['INCREASE', 'DECREASE', 'STOCKTAKE'] as const // 증가, 감소, 실사 보정
+export const ADJUST_TYPES = ['INCREASE', 'DECREASE', 'STOCKTAKE'] as const // 증가, 감소, 실사
 export type AdjustType = (typeof ADJUST_TYPES)[number]
-export const ADJUST_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'STOCKTAKE', 'RETURNED', 'OTHER'] as const // 입고 누락, 파손, 실사 보정, 반품, 기타
+export const ADJUST_REASONS = ['MISSING_INBOUND', 'DAMAGED', 'STOCKTAKE', 'RETURNED', 'OTHER'] as const // 입고 누락, 파손, 실사, 반품, 기타
 export type AdjustReason = (typeof ADJUST_REASONS)[number]
-// 수량 최대(증가, 감소는 1부터, 실사 보정은 0부터)와 메모 최대 글자 수(DB 제약과 같음)
+// 수량 최대(증가, 감소는 1부터, 실사는 0부터)와 메모 최대 글자 수(DB 제약과 같음)
 export const ADJUST_MAX_QUANTITY = 1_000_000
 export const ADJUST_MEMO_MAX = 500
 // Item을 못 불러 조정 전에 거절한 503(재고 안 바뀜)
@@ -118,7 +118,7 @@ export type StockAdjustmentBody = {
     sku: string
     warehouseCode: string
     adjustType: AdjustType
-    quantity: number // 증가, 감소는 바꿀 양, 실사 보정은 센 수량(최종 수량)
+    quantity: number // 증가, 감소는 바꿀 양, 실사는 센 수량(최종 수량)
     reason: AdjustReason
     memo: string | null
     version: number | null
@@ -152,7 +152,7 @@ export const stockKeys = {
     all: ['stocks'] as const,
     list: (params: StockListParams) => ['stocks', 'list', params] as const,
     summary: ['stocks', 'summary'] as const,
-    // 재고 키 아래에 둬서 조정(실사 보정)과 [새로고침]이 같이 다시 받음
+    // 재고 키 아래에 둬서 조정(실사)과 [새로고침]이 같이 다시 받음
     matchRate: ['stocks', 'stocktake-match-rate'] as const,
     itemDetail: (sku: string) => ['stocks', 'item-detail', sku] as const,
     single: (warehouseCode: string, sku: string) => ['stocks', 'single', { warehouseCode, sku }] as const,
