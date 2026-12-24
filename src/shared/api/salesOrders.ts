@@ -317,7 +317,7 @@ function useSalesOrderAction<V>(
 export const useApproveSalesOrder = () => useSalesOrderAction(salesOrdersApi.approve, (soNumber) => soNumber)
 // 거절: 사유나 메모가 틀리면 400 VALIDATION_ERROR + details
 export const useRejectSalesOrder = () => useSalesOrderAction(salesOrdersApi.reject, ({ soNumber }) => soNumber)
-// 지점 취소: 승인됨에서만. 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건
+// 지점 취소: 승인됨에서만. 지점 매니저는 자기 지점 전체, 지점 직원은 본인 작성 건
 export const useCancelSalesOrder = () => useSalesOrderAction(salesOrdersApi.cancel, (soNumber) => soNumber)
 // 본사 전량 출고: 한 품목이라도 모자라면 전체 거부(409 STOCK_INSUFFICIENT)
 export const useShipSalesOrder = () => useSalesOrderAction(salesOrdersApi.ship, ({ soNumber }) => soNumber, [stockKeys.all])

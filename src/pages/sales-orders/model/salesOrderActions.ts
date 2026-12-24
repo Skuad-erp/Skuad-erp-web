@@ -15,7 +15,7 @@ export type SalesOrderActions = {
     approve: boolean // 승인, 거절: 관리 권한(HQ_STAFF 제외)이고 요청됨
     reject: boolean
     ship: boolean // 출고 처리: 본사 전체, 승인됨
-    cancel: boolean // 승인됨에서 지점장은 자기 지점 전체, 지점 직원은 본인 작성 건. 본사 취소 없음
+    cancel: boolean // 승인됨에서 지점 매니저는 자기 지점 전체, 지점 직원은 본인 작성 건. 본사 취소 없음
     arrive: boolean // 도착 확인: 자기 지점, 출고됨
     reorder: boolean // 발주 요청 등록(새 번호로 접수): 자기 지점, 거절됨이나 취소됨
 }
