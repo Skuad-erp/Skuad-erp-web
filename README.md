@@ -4,6 +4,8 @@
 백엔드 서비스 5개(User/Auth, Item, Inventory, Procurement, Sales)는 API Gateway 하나로 부른다.
 
 - 배포 주소: https://skuaderp.com
+- 발표자료: [SKUad 발표자료(PDF)](https://drive.google.com/file/d/1UoVCRT8L775-U6lB37LtJz9clITXlYXy/view?usp=sharing)
+- 시연 영상: [SKUad 시연 영상](https://drive.google.com/file/d/1wD38DtXKJs9qPh0jhAYIsNVlKfP8wI3U/view?usp=sharing)
 - 관련 레포: [Infra(Gateway, Compose)](https://github.com/Skuad-erp/Skuad-erp-B-Infra), [모바일](https://github.com/Skuad-erp/Skuad-erp-mobile),
   백엔드 [User/Auth](https://github.com/Skuad-erp/Skuad-erp-B-User-auth), [Item](https://github.com/Skuad-erp/Skuad-erp-B-Item),
   [Inventory](https://github.com/Skuad-erp/Skuad-erp-B-Inventory), [Procurement](https://github.com/Skuad-erp/Skuad-erp-B-Procurement),
